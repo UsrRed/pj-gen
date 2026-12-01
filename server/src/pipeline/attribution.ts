@@ -27,6 +27,18 @@ export interface AuditResult {
 }
 
 const EXPECTED_IDENTITY = { name: 'UsrRed', email: '72515444+UsrRed@users.noreply.github.com' };
+
+/**
+ * Former author emails still present in existing workspaces' history. Kept out of the repo:
+ * comma-separated list in PJGEN_GIT_LEGACY_EMAILS (set by the deployment).
+ */
+function acceptedIdentities(): Set<string> {
+  const legacy = (process.env.PJGEN_GIT_LEGACY_EMAILS ?? '')
+    .split(',')
+    .map((e) => e.trim())
+    .filter(Boolean);
+  return new Set([EXPECTED_IDENTITY.email, ...legacy].map((email) => `${EXPECTED_IDENTITY.name} <${email}>`));
+}
 const FORBIDDEN_BODY = [/co-authored-by:.*?(claude|anthropic)/i, /generated with.*?claude/i, /généré avec.*?claude/i];
 
 /**
@@ -50,14 +62,14 @@ export async function auditCommits(workspace: string): Promise<AuditResult> {
     { cwd: workspace, maxBuffer: 16 * 1024 * 1024 }
   );
   const issues: AuditIssue[] = [];
-  const expected = `${EXPECTED_IDENTITY.name} <${EXPECTED_IDENTITY.email}>`;
+  const accepted = acceptedIdentities();
   for (const chunk of stdout.split(SEP)) {
     const lines = chunk.trim().split('\n');
     if (lines.length < 3 || !lines[0]) continue;
     const [sha, author, committer, ...body] = lines;
     const bodyText = body.join('\n');
-    if (author.trim() !== expected) issues.push({ sha, level: 'error', reason: `author inattendu: ${author.trim()}` });
-    if (committer.trim() !== expected) issues.push({ sha, level: 'error', reason: `committer inattendu: ${committer.trim()}` });
+    if (!accepted.has(author.trim())) issues.push({ sha, level: 'error', reason: `author inattendu: ${author.trim()}` });
+    if (!accepted.has(committer.trim())) issues.push({ sha, level: 'error', reason: `committer inattendu: ${committer.trim()}` });
     for (const re of FORBIDDEN_BODY) {
       if (re.test(bodyText)) issues.push({ sha, level: 'error', reason: `attribution interdite dans le message (${re.source})` });
     }
