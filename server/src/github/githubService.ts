@@ -248,6 +248,15 @@ export class GithubService {
       if (!this.isNonFastForward(err)) throw err;
       const branch = (await this.git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim() || 'main';
       await this.git(cwd, ['fetch', 'origin'], 30_000);
+      // No common ancestor = local history was rewritten (or is unrelated): merging would
+      // weld two copies of the whole project together, and the auto-resolution would push
+      // that to GitHub. Stop with an explicit message instead.
+      const base = await this.git(cwd, ['merge-base', 'HEAD', `origin/${branch}`]).catch(() => '');
+      if (!base.trim()) {
+        const detail = `L'historique local n'a plus aucun commit en commun avec origin/${branch} (historique réécrit ?) — publication bloquée. Rejouer les commits locaux sur origin/${branch} (cherry-pick) puis republier.`;
+        this.deps.bus.emitTransient('app.log', projectId, { lines: [`[github push] ${detail}`] });
+        throw conflict(detail);
+      }
       try {
         await this.git(cwd, ['merge', '--no-edit', `origin/${branch}`], 30_000);
       } catch {

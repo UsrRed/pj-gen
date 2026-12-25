@@ -73,6 +73,19 @@ describe('GithubService.push: auto-recovery from a diverged remote', () => {
     expect(project.github_last_push_sha).toBe((await git(workspacePath, ['rev-parse', 'HEAD'])).trim());
   });
 
+  it('refuses to merge (even with autoResolve) when local history shares no commit with origin', async () => {
+    const { c, id, workspacePath } = await setup();
+    // Simulates a filter-branch over the whole history: same content, brand new root.
+    const tree = (await git(workspacePath, ['rev-parse', 'HEAD^{tree}'])).trim();
+    const orphan = (await git(workspacePath, ['commit-tree', tree, '-m', 'rewritten root'])).trim();
+    await git(workspacePath, ['reset', '-q', '--hard', orphan]);
+
+    await expect(c.github.push(id, undefined, { autoResolve: true })).rejects.toThrow(/aucun commit en commun/);
+    expect((await git(workspacePath, ['rev-parse', 'HEAD'])).trim()).toBe(orphan);
+    const remoteBranches = await git(workspacePath, ['ls-remote', '--heads', 'origin']);
+    expect(remoteBranches).not.toMatch(/auto\/main-conflict-/);
+  });
+
   it('a genuine conflict aborts the merge and surfaces a clean error instead of a raw git stack', async () => {
     const { c, id, workspacePath } = await setup();
     // Local commit touching the SAME file the other clone already pushed a change for.

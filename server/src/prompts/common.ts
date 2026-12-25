@@ -8,6 +8,8 @@ export const SCOPE_RULES = `Périmètre: ne modifie rien en dehors du répertoir
 
 export const WORKFLOW_RULES = `CI: ne crée et ne modifie JAMAIS .github/workflows/* (pipelines GitHub Actions gérés par pj-gen; le jeton de push n'a pas le droit de les publier et le moindre commit qui les touche bloque toute la publication). Pour un test e2e, ajoute-le au dépôt et à la commande de test existante.`;
 
+export const HISTORY_RULES = `Historique git: ne réécris JAMAIS des commits déjà publiés (présents sur origin) — pas de git filter-branch / filter-repo, rebase, commit --amend, reset vers un commit antérieur ni push --force sur cette partie de l'historique. Le dépôt GitHub est partagé: une réécriture le désynchronise définitivement et bloque toute publication. Si un problème (auteur, message…) vient d'un commit déjà publié, ne le corrige pas: explique-le dans ta réponse finale.`;
+
 export const NAVIGATION_RULES = `Navigation: docs/ARCHITECTURE.md est la CARTE du dépôt — consulte-la pour localiser un fichier au lieu de chercher. INTERDIT: grep/rg récursif sur tout le dépôt, find global, listing/lecture de répertoires entiers. docs/INTERFACES.md recense les contrats d'interface clés (signatures, schémas API/WS, types partagés): consulte-le au lieu de rouvrir les sources pour retrouver une signature; si tu modifies un contrat, mets ce fichier à jour dans le même commit et note le changement dans docs/PROGRESS.md. Pour comprendre un GROS fichier (>~300 lignes) que tu ne vas PAS modifier, délègue au sous-agent "lecteur" (outil Task, quand il est disponible) avec une question précise au lieu de le lire en entier — sa réponse tient en quelques lignes dans ton contexte. JAMAIS pour un fichier que tu vas éditer (tu as besoin du texte exact), ni pour les docs/*.md de référence (petits, à lire en entier). Si la réponse du lecteur est insuffisante ou douteuse, lis le fichier toi-même.`;
 
 /**
@@ -36,7 +38,7 @@ export function budgetRule(caps: { maxTurns: number; timeoutMs: number }): strin
 
 /** Appended (via --append-system-prompt) to every build/deploy session; pass the step caps for tool sessions so the model knows its budget. */
 export function commonSystemPrompt(caps?: { maxTurns: number; timeoutMs: number }): string {
-  const rules = [ATTRIBUTION_RULES, TOKEN_ECONOMY_RULES, LANGUAGE_RULES, SCOPE_RULES, WORKFLOW_RULES, PROCESS_HYGIENE_RULES, NAVIGATION_RULES];
+  const rules = [ATTRIBUTION_RULES, TOKEN_ECONOMY_RULES, LANGUAGE_RULES, SCOPE_RULES, WORKFLOW_RULES, HISTORY_RULES, PROCESS_HYGIENE_RULES, NAVIGATION_RULES];
   if (caps) rules.push(budgetRule(caps));
   return ['Règles impératives:', ...rules.map((r, i) => `${i + 1}. ${r}`)].join('\n');
 }
@@ -51,6 +53,7 @@ Projet généré automatiquement par pj-gen.
 - ${TOKEN_ECONOMY_RULES}
 - ${LANGUAGE_RULES}
 - ${WORKFLOW_RULES}
+- ${HISTORY_RULES}
 - ${PROCESS_HYGIENE_RULES}
 - ${NAVIGATION_RULES}
 - Commits atomiques par tâche: \`feat(Txx): ...\` ; scaffolding: \`chore: ...\` ; docs: \`docs: ...\`.

@@ -50,7 +50,7 @@ import {
   WORKTREE_RULES,
 } from '../prompts/steps.js';
 import { commonSystemPrompt } from '../prompts/common.js';
-import { auditCommits } from './attribution.js';
+import { auditCommits, snapshotHistory, undoPublishedRewrite } from './attribution.js';
 import { profileFor } from './sizing.js';
 import { accessBlock } from '../prompts/access.js';
 import { blockingEdges, dagWidth, overlappingPairs, pickBatch, readySet } from './taskBatch.js';
@@ -200,6 +200,7 @@ async function runToolStep(ctx: StepCtx, o: ToolOpts): Promise<StepFlow> {
     if (ctx.signal.aborted) return { status: 'halted', mode: haltMode(ctx.signal) };
 
     const headBefore = await ws.headSha(workRoot);
+    const historyBefore = await snapshotHistory(workRoot);
     let session: ExecSession;
     let prompt: string;
     const isWrapUp = wrapUpSessionId !== null;
@@ -238,6 +239,19 @@ async function runToolStep(ctx: StepCtx, o: ToolOpts): Promise<StepFlow> {
         tools: 'default',
       },
       validate: async () => {
+        // Hard stop whatever the prompt said: a session that rewrote published history is
+        // undone (rewritten branch kept aside), otherwise the workspace can never push again.
+        const rewritten = await undoPublishedRewrite(workRoot, historyBefore);
+        if (rewritten) {
+          deps.bus.emitTransient('app.log', ctx.projectId, {
+            lines: [`[git] la session a réécrit l'historique publié — annulé, version réécrite gardée sur ${rewritten}`],
+          });
+          return {
+            ok: false,
+            kind: 'verify_failed',
+            message: `historique publié réécrit (filter-branch/rebase/amend sur des commits déjà sur origin) — annulé. Ne touche pas aux commits publiés; corrige seulement par de nouveaux commits.`,
+          };
+        }
         if (o.requireNewCommit && !config.fakeCli) {
           const hasNew = await ws.hasNewCommitSince(workRoot, headBefore);
           if (!hasNew) return { ok: false, kind: 'verify_failed', message: 'aucun nouveau commit créé par la session' };
