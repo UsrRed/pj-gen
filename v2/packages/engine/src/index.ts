@@ -1,0 +1,12 @@
+export { Engine } from './engine.ts';
+export type { EngineOptions, StartOptions, GateAnswer } from './engine.ts';
+export { Store } from './store.ts';
+export type { RunRow, RunStatus, StepRow, GateRow, EventRow } from './store.ts';
+export { FakeAdapter, FULL_CAPS } from './adapter.ts';
+export type { ModelAdapter, RunRequest, RunOutcome, AdapterEvent, Capabilities, Failure, FailureKind, Usage, FakeReply, FakeScript } from './adapter.ts';
+export type { HandlerCtx, HandlerResult, HandlerFn, HandlerSpec, PromptBuilder } from './handlers.ts';
+export { HandlerError } from './handlers.ts';
+export { coreBuiltins } from './builtins.ts';
+export type { CoreServices, Verdict } from './builtins.ts';
+export { FakeServices } from './fakes.ts';
+export type { FakeServicesOptions } from './fakes.ts';
