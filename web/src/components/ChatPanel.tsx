@@ -179,7 +179,7 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
           <Textarea
             rows={1}
-            className={cx('max-h-48 sm:min-h-11 sm:flex-1 sm:focus:min-h-11', input ? 'min-h-20' : 'min-h-11 focus:min-h-20')}
+            className={cx('max-h-48 max-sm:max-h-28 sm:min-h-11 sm:flex-1 sm:focus:min-h-11', input ? 'min-h-16' : 'min-h-11 focus:min-h-16')}
             aria-label={T.chatPlaceholder}
             placeholder={T.chatPlaceholder}
             value={input}
@@ -192,7 +192,8 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
               }
             }}
           />
-          <div className="flex flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+          {/* Phone: « Envoyer » keeps its natural width, the next step takes the rest of the same row. */}
+          <div className="flex flex-wrap gap-2 [&>*]:flex-1 [&>*:first-child]:flex-none sm:[&>*]:flex-none">
             <Button
               variant={(sendSecondary && !hasDraft) || (hasDraft && draftSecondary) ? 'secondary' : 'primary'}
               icon="send"
@@ -206,7 +207,9 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
             {typeof headerActions === 'function' ? headerActions(hasDraft, () => send()) : headerActions}
           </div>
         </div>
-        {hasDraft && draftHint && <div className="mt-2 text-caption text-fg-muted">{draftHint}</div>}
+        {/* Wide screens only: on a phone this explanation would cover the questions being answered
+            (the buttons' own labels already say what each one does). */}
+        {hasDraft && draftHint && <div className="mt-2 hidden text-caption text-fg-muted sm:block">{draftHint}</div>}
       </div>
     </Card>
   );

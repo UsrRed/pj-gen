@@ -153,7 +153,6 @@ export const T = {
   cancel: 'Annuler',
   abandon: 'Abandonner le projet',
   moreActions: 'Autres actions',
-  moreActionsShort: 'Actions',
   buildOptions: 'Options de construction',
   sizeAutoShort: 'à déterminer au cadrage',
   abandonTitle: 'Abandonner ce projet ?',
@@ -223,6 +222,7 @@ export const T = {
   slugTag: 'Dossier',
   slugHint: 'Nom technique du projet : celui de son dossier et de son dépôt git.',
   currentStepTag: 'Étape en cours',
+  failedStepTag: 'Étape échouée',
   taskRef: (key: string) => `tâche ${key}`,
   logsTechToggle: 'Afficher les détails techniques',
   logsTechHidden: (n: number) => `${n} ligne${n > 1 ? 's' : ''} technique${n > 1 ? 's' : ''} masquée${n > 1 ? 's' : ''} (commandes, identifiants de session)`,
@@ -268,6 +268,8 @@ export const T = {
   attemptHint:
     'Nombre de fois où cette étape a été relancée. Quand une étape échoue pour une raison passagère, pj-gen la relance tout seul avant de te la signaler ; tes propres relances comptent aussi.',
   stepStarting: (step: string) => `L’étape « ${step} » démarre — le journal s’affichera ici dès les premières actions de l’IA.`,
+  recentDoneLabel: 'Dernières étapes terminées',
+  stepDoneIn: (step: string, dur: string) => `${step} terminée en ${dur}`,
   logsNoRun: 'Journal — aucune exécution sélectionnée',
   logsEmpty: 'Aucune ligne de journal pour cette exécution.',
   buildDoneSummary: (n: number) => `${n}/${n} étapes terminées`,
@@ -315,7 +317,7 @@ export const T = {
   parallelRuns: (n: number) => `${n} assistants en parallèle :`,
   sTaskParallelism: 'Tâches en parallèle par projet',
   sTaskParallelismHint:
-    'Réalise plusieurs tâches indépendantes à la fois, chacune dans sa propre copie du projet, puis les réunit au fil de l’eau. 1 = une tâche après l’autre. La taille du projet (petit, MVP…) peut réduire cette valeur.',
+    'Réalise plusieurs tâches indépendantes à la fois, chacune dans sa propre copie du projet, puis les réunit au fil de l’eau. 1 = une tâche après l’autre. La taille du projet (petit, produit minimal…) peut réduire cette valeur.',
   sDefaultModel: 'Modèle d’IA par défaut',
   sDefaultModelHint: 'Opus : le plus capable et le plus coûteux. Sonnet : équilibré. Haiku : rapide et économe.',
   sAutoResume: 'Reprise automatique au démarrage',
@@ -351,7 +353,7 @@ export const T = {
   sStepModels: 'Modèle par étape',
   sStepModelsHint:
     'Choisis le modèle d’IA de chaque étape selon le coût et la vitesse : Opus pour la conception, Sonnet pour la réalisation, Haiku pour les tâches de routine. Le modèle choisi à la création d’un projet s’applique aux étapes sans réglage dédié.',
-  modelForceHint: 'force les étapes sans réglage dédié (voir Réglages → Modèle par étape)',
+  modelForceHint: 'Modèle d’IA utilisé pour ce projet (sinon : celui des réglages).',
   initialPrompt: 'Décris ton projet…',
   createTitle: 'Titre du projet',
   create: 'Créer et démarrer le cadrage',

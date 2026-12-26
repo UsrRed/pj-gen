@@ -49,6 +49,11 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
   // switch between live sessions instead of silently following whichever came first.
   const liveRuns = detail.stepRuns.filter((r) => r.status === 'running');
   const liveRun = liveRuns[0];
+  // The last steps finished, newest first: recapped in the log frame while the live step is still silent.
+  const recentDone = detail.stepRuns
+    .filter((r) => r.status === 'succeeded')
+    .sort((a, b) => b.id - a.id)
+    .slice(0, 3);
   const latestRun = detail.stepRuns.reduce<StepRunDto | undefined>((a, r) => (!a || r.id > a.id ? r : a), undefined);
   const shownRun = selectedRun ?? liveRun?.id ?? latestRun?.id ?? null;
   // A new live session (relaunch, next step) takes over the log view: never keep showing a stale crash.
@@ -283,6 +288,19 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
             const r = detail.stepRuns.find((x) => x.id === shownRun);
             return r && r.status === 'running' ? T.stepStarting(STEP_LABELS[r.stepKey]) : undefined;
           })()}
+          emptyDetail={
+            // While the live step has nothing to show yet, the frame recaps what was just finished.
+            shownRun !== null && liveRuns.some((r) => r.id === shownRun) && recentDone.length > 0 ? (
+              <ul className="mx-auto w-fit space-y-1 text-caption text-fg-muted" aria-label={T.recentDoneLabel}>
+                {recentDone.map((r) => (
+                  <li key={r.id} className="flex items-center gap-1.5">
+                    <Icon name="circle-check" size={14} className="shrink-0 text-success-fg" />
+                    {T.stepDoneIn(r.taskKey && /\d/.test(r.taskKey) ? `${STEP_LABELS[r.stepKey]} ${r.taskKey}` : STEP_LABELS[r.stepKey], fmtDuration(r.startedAt, r.endedAt))}
+                  </li>
+                ))}
+              </ul>
+            ) : undefined
+          }
         />
       </div>
     </div>
@@ -297,6 +315,12 @@ function attemptNumber(run: StepRunDto, runs: StepRunDto[] | undefined): number 
   return Math.max(run.attempt, same.length);
 }
 
+/** First line of a run's failure cause, kept short for the meta line (the full text is in the step detail). */
+function shortCause(raw: string): string {
+  const line = describeError(raw).cause.split('\n')[0].trim();
+  return line.length > 80 ? `${line.slice(0, 79)}…` : line;
+}
+
 export function RunMeta({ run, live, runs }: { run?: StepRunDto; live: boolean; runs?: StepRunDto[] }) {
   if (!run) return null;
   const hasTokens = Boolean(run.tokens?.total);
@@ -305,7 +329,8 @@ export function RunMeta({ run, live, runs }: { run?: StepRunDto; live: boolean; 
     <span className="flex flex-wrap items-center gap-x-2 text-caption text-fg-muted">
       {live && <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent-solid" />}
       {STEP_LABELS[run.stepKey]}
-      {run.taskKey ? ` ${run.taskKey}` : ''} · {T.stepRunStatus[run.status] ?? run.status}
+      {/* Only real task numbers (T01, M02…): an internal sub-key (« audit ») would just repeat the step name. */}
+      {run.taskKey && /\d/.test(run.taskKey) ? ` ${run.taskKey}` : ''} · {T.stepRunStatus[run.status] ?? run.status}
       {/* A first attempt carries no information: the count only shows once the step was retried. */}
       {attempt > 1 && (
         <>
@@ -324,7 +349,8 @@ export function RunMeta({ run, live, runs }: { run?: StepRunDto; live: boolean; 
           </span>
         </>
       )}
-      {run.errorKind ? ` · ${T.errorKinds[run.errorKind] ?? run.errorKind}` : ''}
+      {/* The same cause as the failure banner (its message), the generic kind only when there is none. */}
+      {run.errorMessage ? ` · ${shortCause(run.errorMessage)}` : run.errorKind ? ` · ${T.errorKinds[run.errorKind] ?? run.errorKind}` : ''}
     </span>
   );
 }

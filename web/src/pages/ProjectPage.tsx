@@ -54,7 +54,20 @@ function initialTab(status: string): Tab {
 /** Read-only preview of docs/SPEC.md right in the Cadrage tab, so it can be reviewed before launching.
  *  Never scrolls the page by itself: it sits right under the tabs, the launch action lives in the
  *  sticky reply bar below. */
-function SpecPreview({ projectId, version, fresh, onOpenArtifacts }: { projectId: string; version: string; fresh: boolean; onOpenArtifacts: () => void }) {
+function SpecPreview({
+  projectId,
+  version,
+  fresh,
+  onOpenArtifacts,
+  phoneAction,
+}: {
+  projectId: string;
+  version: string;
+  fresh: boolean;
+  onOpenArtifacts: () => void;
+  /** Phone only: the launch action right under the « ready » notice (the sticky reply bar sits below the SPEC, off screen). */
+  phoneAction?: React.ReactNode;
+}) {
   const [content, setContent] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
   useEffect(() => {
@@ -74,14 +87,17 @@ function SpecPreview({ projectId, version, fresh, onOpenArtifacts }: { projectId
       }
       description={
         // Just generated: the confirmation lives IN the SPEC block (no banner pushing it down the screen).
-        fresh ? (
-          <span className="inline-flex items-start gap-1.5 text-success-fg">
-            <Icon name="check" className="mt-1 shrink-0" />
-            {T.specReadyNotice}
-          </span>
-        ) : (
-          T.specPreviewHint
-        )
+        <>
+          {fresh ? (
+            <span className="inline-flex items-start gap-1.5 text-success-fg">
+              <Icon name="check" className="mt-1 shrink-0" />
+              {T.specReadyNotice}
+            </span>
+          ) : (
+            T.specPreviewHint
+          )}
+          {phoneAction && <span className="mt-3 flex sm:hidden [&>*]:flex-1">{phoneAction}</span>}
+        </>
       }
       actions={
         <Button variant="ghost" size="sm" icon="file" onClick={onOpenArtifacts}>
@@ -91,7 +107,8 @@ function SpecPreview({ projectId, version, fresh, onOpenArtifacts }: { projectId
     >
       {open && (
         <div tabIndex={0} aria-label={T.specPreview} className="prose-chat max-h-[55vh] overflow-y-auto rounded-md bg-surface-2 px-4 py-3">
-          <Markdown>{content}</Markdown>
+          {/* The document's own top heading (« # Spécification — … ») would repeat the section title. */}
+          <Markdown>{content.replace(/^\s*#\s[^\n]*\n+/, '')}</Markdown>
         </div>
       )}
     </Section>
@@ -152,20 +169,18 @@ function MoreActions({ disabled, busy, onAbandon }: { disabled: boolean; busy: b
   }, [open]);
   return (
     <div ref={ref} className="relative">
-      {/* A real button, always with visible text. Phone: short « Actions » on the title row (outlined,
-          so it reads as a control); wider: « Autres actions ». The accessible name is the same everywhere. */}
+      {/* A real button, same label and same secondary style on every screen size (the chevron only
+          from sm, to keep the title row roomy on a phone). */}
       <button
         type="button"
         aria-expanded={open}
         aria-haspopup="true"
-        aria-label={T.moreActions}
         onClick={() => setOpen((o) => !o)}
-        className={cx(buttonClass({ variant: 'ghost' }), 'max-sm:!px-2.5 max-sm:ring-1 max-sm:ring-line-strong')}
+        className={cx(buttonClass({ variant: 'secondary' }), 'max-sm:!px-2.5')}
       >
         {busy ? <Spinner /> : <Icon name="more" />}
-        <span className="sm:hidden">{T.moreActionsShort}</span>
-        <span className="hidden sm:inline">{T.moreActions}</span>
-        <Icon name="chevron-down" />
+        <span className="whitespace-nowrap">{T.moreActions}</span>
+        <Icon name="chevron-down" className="max-sm:hidden" />
       </button>
       {open && (
         <div className="absolute right-0 z-30 mt-1 min-w-56 rounded-md bg-surface-2 p-1 shadow-overlay">
@@ -314,11 +329,17 @@ export function ProjectPage() {
   const appRunning = useStore((s) => s.app.running);
   // Short acknowledgement after « Relancer l'étape échouée », so the click never looks unheard.
   const [retryNotice, setRetryNotice] = useState<string | null>(null);
+  // Step that was relaunched: the notice goes as soon as the build has moved past it.
+  const retriedStep = useRef<string | null>(null);
   useEffect(() => {
     if (!retryNotice) return;
     const t = setTimeout(() => setRetryNotice(null), 8000);
     return () => clearTimeout(t);
   }, [retryNotice]);
+  const liveStepKey = detail?.id === id ? detail.currentStepKey : null;
+  useEffect(() => {
+    if (retryNotice && retriedStep.current && liveStepKey && liveStepKey !== retriedStep.current) setRetryNotice(null);
+  }, [liveStepKey, retryNotice]);
   useSse(id);
 
   // « Envoyer et générer la spécification »: the reply is sent, then the SPEC is generated as soon as
@@ -427,6 +448,7 @@ export function ProjectPage() {
   const retry = () =>
     act('retry', async () => {
       const step = failure?.stepLabel ?? null;
+      retriedStep.current = detail.currentStepKey ?? null;
       await api.retry(id);
       setTab('pipeline');
       setRetryNotice(T.retryStarted(step));
@@ -520,9 +542,10 @@ export function ProjectPage() {
                 {T.tokens} : {fmtTokens(detail.tokens)}
               </span>
             )}
-            {detail.currentStepKey && (
-              <span>
-                {T.currentStepTag} : {STEP_LABELS[detail.currentStepKey]}
+            {detail.currentStepKey && !DEPLOY_STATUSES.includes(detail.status) && (
+              <span className={cx(failedNow && 'text-danger-fg')}>
+                {/* A failed step is never « en cours »; the tag stays glued to its value when wrapping. */}
+                <span className="whitespace-nowrap">{failedNow ? T.failedStepTag : T.currentStepTag} :</span> {STEP_LABELS[detail.currentStepKey]}
                 {detail.currentTaskKey ? ` (${T.taskRef(detail.currentTaskKey)})` : ''}
               </span>
             )}
@@ -619,15 +642,21 @@ export function ProjectPage() {
         {activeTab === 'cadrage' && (
           <>
             {detail.status === 'spec_ready' && !specBusy && (
-              <SpecPreview projectId={id} version={`${detail.status}-${detail.specGenerating}`} fresh={specFresh} onOpenArtifacts={() => setTab('artifacts')} />
+              <SpecPreview
+                projectId={id}
+                version={`${detail.status}-${detail.specGenerating}`}
+                fresh={specFresh}
+                onOpenArtifacts={() => setTab('artifacts')}
+                phoneAction={validateButton()}
+              />
             )}
             <ChatPanel
               projectId={id}
               messages={detail.messages}
               kind="cadrage"
               sendSecondary={(readyForSpec && detail.status === 'draft') || canValidate}
-              /* The assistant has what it needs: « Envoyer et générer » is the move, « Envoyer » stays secondary. */
-              draftSecondary={readyForSpec && detail.status === 'draft'}
+              /* A typed reply in draft: « Envoyer et générer » (one action instead of two) is the move, « Envoyer » stays secondary. */
+              draftSecondary={detail.status === 'draft'}
               disabled={!inCadrage || quotaLimited}
               disabledHint={quotaLimited ? T.chatQuotaHint : !inCadrage ? T.chatClosedHint : undefined}
               draftHint={inCadrage ? (canValidate ? T.unsentDraftHintSpec : T.unsentDraftHint) : undefined}
@@ -637,7 +666,7 @@ export function ProjectPage() {
                     <Button
                       /* Primary when it is the next move. With a typed reply in draft, it sends the reply first
                          (one action instead of two); otherwise « Envoyer » takes the primary role. */
-                      variant={detail.status === 'draft' && (readyForSpec || (specBusy && !hasDraft)) ? 'primary' : 'secondary'}
+                      variant={detail.status === 'draft' && (readyForSpec || hasDraft || specBusy) ? 'primary' : 'secondary'}
                       icon={canValidate ? 'refresh' : 'file'}
                       title={specBusy ? T.specGenerating : T.specHint}
                       busy={specBusy}
@@ -666,9 +695,10 @@ export function ProjectPage() {
         )}
         {activeTab === 'pipeline' && (
           <>
-            {/* Progress first. The quick change only once the build is done (never while it runs or has failed). */}
-            <PipelinePanel detail={detail} />
+            {/* The quick change only once the build is done (never while it runs or has failed) — and
+                then on top, on the first screen, since the progress is complete. */}
             {['deployed', 'awaiting_deploy_approval'].includes(detail.status) && <MicroPanel projectId={id} requests={detail.microRequests} />}
+            <PipelinePanel detail={detail} />
           </>
         )}
         {activeTab === 'artifacts' && <ArtifactsPanel projectId={id} workspacePath={detail.workspacePath} />}

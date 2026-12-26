@@ -1,12 +1,28 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LogLineDto } from '@pjgen/shared';
 import { api } from '../api/client.js';
 import { useStore } from '../store/useStore.js';
 import { T } from '../i18n/fr.js';
-import { EmptyState } from '../ui/index.js';
+import { CheckboxField, cx, EmptyState, Icon, type IconName } from '../ui/index.js';
 
 /** Stable empty reference — an inline `?? []` makes the zustand snapshot unstable (render loop). */
 const EMPTY_LINES: LogLineDto[] = [];
+
+/** The server prefixes log lines with a status glyph: the UI shows the matching icon instead. */
+const GLYPH_ICONS: [string, IconName][] = [
+  ['⚠', 'alert'],
+  ['✗', 'circle-x'],
+  ['✓', 'circle-check'],
+  ['■', 'circle-check'],
+  ['▶', 'play'],
+  ['●', 'circle-dot'],
+  ['→', 'arrow-right'],
+];
+
+function splitGlyph(display: string): { icon: IconName | null; text: string } {
+  const hit = GLYPH_ICONS.find(([g]) => display.startsWith(g));
+  return hit ? { icon: hit[1], text: display.slice(hit[0].length).trimStart() } : { icon: null, text: display };
+}
 
 function lineClass(display: string): string {
   if (display.startsWith('⚠') || display.startsWith('✗')) return 'text-danger-fg';
@@ -23,7 +39,18 @@ function isTechnical(display: string): boolean {
   return display.startsWith('▶ session') || display.startsWith('→');
 }
 
-export function LogViewer({ runId, emptyHint, live }: { runId: number | null; emptyHint?: string; live?: boolean }) {
+export function LogViewer({
+  runId,
+  emptyHint,
+  live,
+  emptyDetail,
+}: {
+  runId: number | null;
+  emptyHint?: string;
+  live?: boolean;
+  /** Shown under the hint while the run has no line yet (e.g. a recap of the finished steps). */
+  emptyDetail?: ReactNode;
+}) {
   const lines = useStore((s) => (runId !== null ? (s.logs[runId] ?? EMPTY_LINES) : EMPTY_LINES));
   const seedLogs = useStore((s) => s.seedLogs);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -61,30 +88,37 @@ export function LogViewer({ runId, emptyHint, live }: { runId: number | null; em
         }}
         tabIndex={0}
         aria-label={T.logs}
-        className="h-72 overflow-y-auto rounded-lg bg-surface-1 p-3"
+        // No line yet: the frame shrinks to its content instead of a tall empty box.
+        className={cx('overflow-y-auto rounded-lg bg-surface-1 p-3', shown.length === 0 ? 'max-h-72' : 'h-72')}
       >
         {shown.length === 0 && (
-          <div className="flex h-full items-center justify-center gap-2 text-center text-fg-soft" role="status">
-            {live && <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-accent-solid" aria-hidden="true" />}
-            {emptyHint ?? T.logsEmpty}
+          <div className="space-y-3 py-2">
+            <div className="flex items-center justify-center gap-2 text-center text-fg-soft" role="status">
+              {live && <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-accent-solid" aria-hidden="true" />}
+              {emptyHint ?? T.logsEmpty}
+            </div>
+            {emptyDetail}
           </div>
         )}
-        {shown.map((l) => (
+        {shown.map((l) => {
           // Sentences read in the UI font; only commands and session ids stay monospaced.
-          <div
-            key={l.seq}
-            className={`whitespace-pre-wrap ${isTechnical(l.display) ? 'break-all font-mono text-caption' : 'break-words'} ${lineClass(l.display)}`}
-          >
-            {l.display}
-          </div>
-        ))}
+          const { icon, text } = splitGlyph(l.display);
+          return (
+            <div key={l.seq} className={cx('flex gap-2', lineClass(l.display))}>
+              {icon && <Icon name={icon} size={14} className="mt-1 shrink-0" />}
+              <span className={cx('min-w-0 whitespace-pre-wrap', isTechnical(l.display) ? 'break-all font-mono text-caption' : 'break-words')}>{text}</span>
+            </div>
+          );
+        })}
       </div>
       {(hiddenCount > 0 || showTech) && (
-        <label className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 text-caption text-fg-muted">
-          <input type="checkbox" className="h-5 w-5" checked={showTech} onChange={(e) => setShowTech(e.target.checked)} />
-          {T.logsTechToggle}
-          {!showTech && <span>— {T.logsTechHidden(hiddenCount)}</span>}
-        </label>
+        <CheckboxField
+          className="sm:max-w-md"
+          label={T.logsTechToggle}
+          hint={!showTech ? T.logsTechHidden(hiddenCount) : undefined}
+          checked={showTech}
+          onChange={(e) => setShowTech(e.target.checked)}
+        />
       )}
     </div>
   );

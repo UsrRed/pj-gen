@@ -1,5 +1,6 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cx } from './cx.js';
+import { Icon } from './Icon.js';
 
 const CONTROL =
   'w-full min-h-11 rounded-md bg-surface-2 px-3 py-2 text-body text-fg ring-1 ring-inset ring-line-strong placeholder:text-fg-muted transition-shadow focus:outline-none focus:ring-2 focus:ring-focus disabled:cursor-not-allowed disabled:text-fg-disabled aria-[invalid=true]:ring-danger-fg';
@@ -12,8 +13,14 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
   return <textarea ref={ref} className={cx(CONTROL, 'resize-y', className)} {...rest} />;
 });
 
+/** Native select (keyboard, mobile pickers) without the system arrow: the design-system chevron instead. */
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, ...rest }, ref) {
-  return <select ref={ref} className={cx(CONTROL, 'w-auto max-w-full pr-8', className)} {...rest} />;
+  return (
+    <span className="relative inline-flex max-w-full">
+      <select ref={ref} className={cx(CONTROL, 'w-auto max-w-full cursor-pointer appearance-none pr-10', className)} {...rest} />
+      <Icon name="chevron-down" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-fg-muted" />
+    </span>
+  );
 });
 
 export interface ControlProps {
