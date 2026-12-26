@@ -53,7 +53,10 @@
       "description": "Inventory of named TypeScript handlers the bundle relies on (imperative code the format does not express). Every handler used must be declared here.",
       "type": "object",
       "propertyNames": {
-        "pattern": "^[a-z][a-z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$"
+        "pattern": "^[a-z][a-z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$",
+        "not": {
+          "pattern": "^core\\."
+        }
       },
       "additionalProperties": {
         "type": "object",
@@ -74,6 +77,13 @@
               "workspace",
               "external"
             ]
+          },
+          "writes_run": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "$run fields this handler updates (taint analysis)"
           }
         }
       }
@@ -191,8 +201,8 @@
     },
     "handler": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$",
-      "description": "Named TypeScript function registered in the engine (e.g. pjgen.writeArchitecture). Transitional escape hatch."
+      "pattern": "^(core|[a-z][a-z0-9_]*)(\\.[a-zA-Z][a-zA-Z0-9_]*)+$",
+      "description": "core.* = builtin provided by the engine (see WORKFLOW-FORMAT.md § Builtins); other namespaces = TypeScript handler registered by the host and declared in `handlers`."
     },
     "modelRef": {
       "type": "string",
@@ -975,6 +985,24 @@
         },
         "description": {
           "type": "string"
+        },
+        "write": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(\\.|[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*)$"
+          },
+          "description": "artifact name → field path inside this output ('.' = whole output as text). The engine writes the file after the step succeeds (empty values skipped)."
+        },
+        "publish": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "$run field → field path inside this output (e.g. stack: stack)"
         }
       }
     },
@@ -1559,6 +1587,30 @@
         },
         "bound": {
           "$ref": "#/$defs/boundSpec"
+        },
+        "commit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "message"
+          ],
+          "properties": {
+            "message": {
+              "type": "string",
+              "description": "may contain {name} placeholders"
+            },
+            "vars": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/binding"
+              }
+            },
+            "allow_empty": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "description": "core.git.commit after the step succeeds and its writes are applied (requires effects: workspace)"
         }
       },
       "allOf": [

@@ -42,43 +42,27 @@ config:
 
 # ── Code impératif restant (handlers) ─────────────────────────────────────────────
 # Inventaire honnête : ce que le format délègue encore à du TypeScript nommé.
+# Écrire un artefact, committer, git/GitHub et les contrôles simples sont des
+# builtins `core.*` du moteur (WORKFLOW-FORMAT.md § Builtins) et ne figurent pas ici.
 handlers:
-  pjgen.cadrage.applyReply:      { does: "stocke le message, upsert access_requirements, taille suggérée si non figée", source: cadrage/chatService.ts, effects: workspace }
-  pjgen.spec.apply:              { does: "écrit docs/SPEC.md + docs/ACCESS.md, commit, statut spec_ready", source: cadrage/specService.ts, effects: workspace }
+  pjgen.cadrage.applyReply:      { does: "stocke le message, upsert access_requirements, taille suggérée si non figée", source: cadrage/chatService.ts, effects: workspace, writes_run: [messages, access_inventory] }
+  pjgen.spec.recordAccess:       { does: "docs/ACCESS.md (noms de clés) + accès en base + statut spec_ready", source: cadrage/specService.ts, effects: workspace, writes_run: [access_inventory] }
   pjgen.spec.freeze:             { does: "spec_sha256, size figée, spec_ready → queued", source: cadrage/specService.ts, effects: workspace }
   pjgen.sizing.resolveProfile:   { does: "SIZE_PROFILES[size] + overrides : skip_steps, modèles, multiplicateur, parallélisme, bornes de tâches, rounds", source: pipeline/sizing.ts }
   pjgen.access.requireComplete:  { does: "409 si un accès requis manque (porte de déploiement)", source: deploy/deployService.ts }
   pjgen.project.markDeployed:    { does: "deploying|deploy_failed → deployed, ferme la session deploy", source: deploy/deployService.ts, effects: workspace }
-  pjgen.design.writeBenchmark:   { does: "docs/design/BENCHMARK.md + commit", source: pipeline/steps.ts, effects: workspace }
-  pjgen.design.writeReference:   { does: "docs/design/mockup.html + NOTES.md + commit", source: pipeline/steps.ts, effects: workspace }
-  pjgen.arch.apply:              { does: "ARCHITECTURE.md (stack + risques), INTERFACES.md, projects.stack, commit", source: pipeline/steps.ts, effects: workspace }
-  pjgen.tasks.apply:             { does: "tâches en base (remplacement ou ajout renuméroté), docs/tasks.json, commit", source: pipeline/steps.ts, effects: workspace }
-  pjgen.tasks.settleDone:        { does: "tâche done + sha, tasks.json, commit chore: track tXX done", source: pipeline/steps.ts, effects: workspace }
-  pjgen.audit.write:             { does: "docs/FEATURE_AUDIT.md + commit", source: pipeline/steps.ts, effects: workspace }
-  pjgen.micro.writeCheck:        { does: "docs/request-checks/<tk>.md", source: pipeline/steps.ts, effects: workspace }
+  pjgen.tasks.apply:             { does: "tâches en base (remplacement ou ajout renuméroté) + docs/tasks.json", source: pipeline/steps.ts, effects: workspace, writes_run: [tasks] }
+  pjgen.tasks.markDone:          { does: "tâche done + sha, docs/tasks.json réécrit", source: pipeline/steps.ts, effects: workspace, writes_run: [tasks] }
+  pjgen.audit.write:             { does: "rend docs/FEATURE_AUDIT.md depuis le JSON d'audit", source: pipeline/steps.ts, effects: workspace }
+  pjgen.micro.writeCheck:        { does: "rend docs/request-checks/<tk>.md depuis le verdict", source: pipeline/steps.ts, effects: workspace }
   pjgen.micro.settleCheck:       { does: "verdict final : missing → seule cette requête passe failed", source: pipeline/steps.ts, effects: workspace }
   pjgen.micro.settleForProject:  { does: "solde les micro-requêtes (done/failed) en fin de cycle", source: db/repos/micro.ts, effects: workspace }
   pjgen.micro.tryEscalate:       { does: "échec de micro hors périmètre → requêtes escalated + reopen (itération complète)", source: pipeline/engine.ts, effects: workspace }
-  pjgen.micro.appendTask:        { does: "ajoute T<n+1>, ligne Micro-révisions dans SPEC.md, commit ; 'appended' si une construction tourne", source: micro/microService.ts, effects: workspace }
+  pjgen.micro.appendTask:        { does: "ajoute T<n+1>, ligne Micro-révisions dans SPEC.md, commit ; 'appended' si une construction tourne", source: micro/microService.ts, effects: workspace, writes_run: [tasks] }
   pjgen.micro.markNeedsClarification: { does: "micro-requête needs_clarification avec la question", source: micro/microService.ts }
-  pjgen.verify.finalCommit:      { does: "commit chore: final verification passed", source: pipeline/steps.ts, effects: workspace }
   pjgen.github.listOpenIssues:   { does: "gh issue list --state open, upsert, éligibilité auto (auto_mode+privé ou auteur de confiance)", source: github/issuePoller.ts }
-  pjgen.github.buildIssueRequest: { does: "10 derniers commentaires (2000 car.), 8 pièces jointes ≤15 Mo, texte PDF ; tout marqué non fiable", source: github/issuePoller.ts }
-  pjgen.github.comment:          { does: "commentaire sur l'issue (marqueur IA)", source: github/githubService.ts, effects: external }
   pjgen.github.issueRepliers:    { does: "qui peut répondre : tout le monde (privé) ; auteur, propriétaire, utilisateurs de confiance (public)", source: github/issuePoller.ts }
-  pjgen.github.push:             { does: "git push ; non-fast-forward → fetch + merge ; renvoie pushed|conflict|workflow_scope", source: github/githubService.ts, effects: external }
-  pjgen.github.saveConflictBranch: { does: "pousse auto/<branche>-conflict-<ts> avant toute résolution", source: github/githubService.ts, effects: external }
-  pjgen.github.fastForwardAndPush: { does: "fast-forward de la branche après résolution vérifiée, push", source: github/githubService.ts, effects: external }
-  pjgen.github.remoteHasCommit:  { does: "le commit est-il sur le remote (mode manuel)", source: github/issuePoller.ts }
-  pjgen.github.ciState:          { does: "gh run list --commit : none|pending|success|failure ; has_workflows", source: github/githubService.ts }
-  pjgen.github.close:            { does: "commentaire de clôture (verdict request_check, réserve éventuelle) + gh issue close", source: github/issuePoller.ts, effects: external }
-  pjgen.checks.mockupMinLength:  { does: "mockup_html ≥ 500 caractères", source: pipeline/steps.ts }
-  pjgen.checks.stackHasTest:     { does: "stack.test_cmd non vide", source: pipeline/steps.ts }
   pjgen.checks.taskDag:          { does: "checkTaskDag(+Append) : doublons, dépendances inconnues, cycles, phase ; nombre de tâches dans les bornes du profil", source: pipeline/steps.ts }
-  pjgen.checks.docsPresent:      { does: "README ≥ 200 car., DEPLOY ≥ 100 car.", source: pipeline/steps.ts }
-  pjgen.checks.newCommit:        { does: "au moins un nouveau commit", source: pipeline/steps.ts }
-  pjgen.checks.noHistoryRewrite: { does: "annule toute réécriture d'historique publié", source: pipeline/steps.ts }
-  pjgen.checks.verifyStack:      { does: "install (si manifeste changé) / build / test, 10 min chacun", source: pipeline/verify.ts }
   pjgen.checks.auditCommits:     { does: "audit d'attribution des commits", source: pipeline/steps.ts }
 
 # ── Politiques d'outils et de sandbox ─────────────────────────────────────────────
@@ -156,14 +140,13 @@ schemas:
 
 # ── Évaluateurs (module 4) ────────────────────────────────────────────────────────
 evaluators:
-  new_commit:         { kind: builtin, handler: pjgen.checks.newCommit }
-  no_history_rewrite: { kind: builtin, handler: pjgen.checks.noHistoryRewrite }
-  verify_stack:       { kind: command, handler: pjgen.checks.verifyStack, description: "with.kinds = [install, build, test]" }
+  new_commit:         { kind: builtin, handler: core.git.new_commit }
+  no_history_rewrite: { kind: builtin, handler: core.git.no_history_rewrite }
+  verify_stack:       { kind: command, handler: core.verify_stack, description: "with.kinds ⊂ [install, build, test] ; commandes de $run.stack" }
+  min_length:         { kind: builtin, handler: core.check.min_length, description: "with: { value, min }" }
+  nonempty:           { kind: builtin, handler: core.check.nonempty, description: "with: { value }" }
   commit_attribution: { kind: builtin, handler: pjgen.checks.auditCommits }
-  mockup_min_length:  { kind: builtin, handler: pjgen.checks.mockupMinLength }
-  stack_has_test:     { kind: builtin, handler: pjgen.checks.stackHasTest }
   task_dag:           { kind: builtin, handler: pjgen.checks.taskDag }
-  docs_present:       { kind: builtin, handler: pjgen.checks.docsPresent }
 
 # ── Artefacts (fichiers du dépôt généré) ──────────────────────────────────────────
 artifacts:
@@ -257,9 +240,10 @@ workflows:
                 current_spec: { artifact: spec, optional: true }
                 iteration: $params.iteration
             outputs:
-              spec: { schema: spec_output, artifact: spec }
-            handler: pjgen.spec.apply
+              spec: { schema: spec_output, write: { spec: spec_markdown } }
+            handler: pjgen.spec.recordAccess
             effects: workspace
+            commit: { message: "docs: project spec" }
             budget: { max_turns: 8, max_duration: 8m }
             retry: { max_attempts: 1 }
             on_failure: $continue   # sortie illisible → retour au cadrage (« cliquez à nouveau »)
@@ -317,9 +301,9 @@ workflows:
         policy: web_research
         prompt: { builder: pjgen.prompts.designBenchmarkPrompt, vars: { spec: { artifact: spec } } }
         outputs:
-          benchmark: { schema: benchmark, artifact: design_benchmark }
-        handler: pjgen.design.writeBenchmark
+          benchmark: { schema: benchmark, write: { design_benchmark: benchmark_markdown } }   # vide si non applicable → rien d'écrit
         effects: workspace
+        commit: { message: "docs: design benchmark" }
         budget: { max_turns: 8, max_duration: 5m, scale: $params.profile.cap_multiplier }
         retry: { max_attempts: 1 }
         on_failure: $next      # n'est jamais bloquante
@@ -336,10 +320,10 @@ workflows:
             spec: { artifact: spec }
             benchmark: { artifact: design_benchmark, optional: true, max_chars: 4000 }
         outputs:
-          design: { schema: design_output }
-        handler: pjgen.design.writeReference
+          design: { schema: design_output, write: { design_mockup: mockup_html, design_notes: design_notes_markdown } }
         effects: workspace
-        evaluators: [{ use: mockup_min_length }]
+        commit: { message: "docs: design reference" }
+        evaluators: [{ use: min_length, with: { value: $steps.design.output.design.mockup_html, min: { value: 500 } } }]
         budget: { max_turns: 8, max_duration: 12m, scale: $params.profile.cap_multiplier }
         retry: { max_attempts: 2, on: [schema_invalid, evaluator_rejected, overloaded, app_error, timeout] }
 
@@ -357,10 +341,13 @@ workflows:
             mockup: { artifact: design_mockup, optional: true, max_chars: 12000 }
             scope_guidance: $params.profile.scope_guidance
         outputs:
-          arch: { schema: arch_output }
-        handler: pjgen.arch.apply
+          arch:
+            schema: arch_output
+            write: { architecture: architecture_markdown, interfaces: interfaces_markdown }   # ÉCART : pj-gen y ajoute le bloc Stack + Risques
+            publish: { stack: stack }
         effects: workspace
-        evaluators: [{ use: stack_has_test }]
+        commit: { message: "docs: architecture" }
+        evaluators: [{ use: nonempty, with: { value: $steps.architecture.output.arch.stack.test_cmd } }]
         budget: { max_turns: 8, max_duration: 8m, scale: $params.profile.cap_multiplier }
         retry: { max_attempts: 2, on: [schema_invalid, evaluator_rejected, overloaded, app_error, timeout] }
 
@@ -379,6 +366,7 @@ workflows:
           breakdown: { schema: breakdown }
         handler: pjgen.tasks.apply
         effects: workspace
+        commit: { message: "docs: task breakdown" }
         evaluators: [{ use: task_dag, with: { bounds: $params.profile } }]
         budget: { max_turns: 8, max_duration: 8m, scale: $params.profile.cap_multiplier }
         retry: { max_attempts: 2, on: [schema_invalid, evaluator_rejected, overloaded, app_error, timeout] }
@@ -434,7 +422,8 @@ workflows:
                 stack: $run.stack
                 interfaces: { artifact: interfaces, max_chars: 8000 }
             effects: workspace
-            handler: pjgen.tasks.settleDone
+            handler: pjgen.tasks.markDone
+            commit: { message: "chore: track {task_key} done", vars: { task_key: $item.task_key } }
             evaluators:
               - { use: no_history_rewrite }
               - { use: new_commit }
@@ -502,6 +491,7 @@ workflows:
               audit: { schema: feature_audit, artifact: feature_audit_doc }
             handler: pjgen.audit.write
             effects: workspace
+            commit: { message: "docs: feature audit (round {round})", vars: { round: $loop.round } }
             budget: { max_turns: 60, max_duration: 25m, scale: $params.profile.cap_multiplier }
             retry: { max_attempts: 1 }
             on_failure: $continue   # ÉCART : pj-gen échoue si c'est le dernier tour
@@ -589,7 +579,9 @@ workflows:
           readme: { artifact: readme }
           deploy_doc: { artifact: deploy_doc }
         effects: workspace
-        evaluators: [{ use: docs_present }]
+        evaluators:
+          - { use: min_length, with: { value: { artifact: readme }, min: { value: 200 } } }
+          - { use: min_length, with: { value: { artifact: deploy_doc }, min: { value: 100 } } }
         budget: { max_turns: 25, max_duration: 10m, scale: $params.profile.cap_multiplier }
         retry: *tool_retry2
 
@@ -627,7 +619,8 @@ workflows:
       - &final_commit
         id: final_commit
         kind: command
-        handler: pjgen.verify.finalCommit
+        handler: core.git.commit
+        inputs: { message: { value: "chore: final verification passed" }, allow_empty: { value: true } }
         effects: workspace
 
   # ════════════════════════════════════════════════════════════════════════════════
@@ -823,14 +816,21 @@ workflows:
               - { to: context }
           - id: blocked
             kind: command
-            handler: pjgen.github.comment
+            handler: core.github.comment
             inputs: { reason: $steps.security.output.verdict.reason, decision: { value: blocked_security } }
             effects: external
             idempotency: { key: [$params.issue.id] }
             next: $end
           - id: context
             kind: command
-            handler: pjgen.github.buildIssueRequest
+            handler: core.github.issue_context
+            inputs:
+              issue: $params.issue
+              max_comments: { value: 10 }
+              max_comment_chars: { value: 2000 }
+              max_attachments: { value: 8 }
+              max_attachment_mb: { value: 15 }
+              pdf_text_chars: { value: 4000 }
             outputs:
               request: { type: text }
             next:
@@ -882,7 +882,7 @@ workflows:
       - id: push
         kind: command
         when: { all: [{ eq: [$config.github_auto_mode, true] }, { eq: [$config.github_private, true] }] }
-        handler: pjgen.github.push
+        handler: core.git.push
         outputs: { result: { type: json } }
         effects: external
         idempotency: { key: [$params.issue.id, $run.head_sha] }
@@ -890,7 +890,7 @@ workflows:
       - id: save_conflict
         kind: command
         when: &on_conflict { eq: [$steps.push.output.result, conflict] }
-        handler: pjgen.github.saveConflictBranch
+        handler: core.git.save_branch
         effects: external
         idempotency: { key: [$params.issue.id, $run.head_sha] }
       - id: merge_resolve
@@ -907,7 +907,7 @@ workflows:
       - id: fast_forward
         kind: command
         when: *on_conflict
-        handler: pjgen.github.fastForwardAndPush
+        handler: core.git.fast_forward_push
         effects: external
         idempotency: { key: [$params.issue.id, $run.head_sha] }
         on_failure: fail_comment
@@ -915,7 +915,7 @@ workflows:
         kind: command
         description: "mode manuel : attendre que l'utilisateur pousse"
         when: { not: { all: [{ eq: [$config.github_auto_mode, true] }, { eq: [$config.github_private, true] }] } }
-        handler: pjgen.github.remoteHasCommit
+        handler: core.git.remote_has_commit
         outputs: { state: { type: json } }
         poll:
           every: $config.issue_poll_interval
@@ -924,7 +924,7 @@ workflows:
           bound: { channels: [ui], on_stop: fail_comment }
       - id: ci
         kind: command
-        handler: pjgen.github.ciState
+        handler: core.github.ci_state
         outputs: { ci: { type: json } }
         poll:
           every: $config.issue_poll_interval
@@ -939,20 +939,20 @@ workflows:
           - { to: close }
       - id: close
         kind: command
-        handler: pjgen.github.close
+        handler: core.github.close
         effects: external
         idempotency: { key: [$params.issue.id] }
         next: $end
       - id: close_unconfirmed
         kind: command
-        handler: pjgen.github.close
+        handler: core.github.close
         inputs: { caveat: { value: "Statut CI non confirmé" } }
         effects: external
         idempotency: { key: [$params.issue.id] }
         next: $end
       - id: fail_comment
         kind: command
-        handler: pjgen.github.comment
+        handler: core.github.comment
         inputs: { decision: { value: failed } }
         effects: external
         idempotency: { key: [$params.issue.id, $run.id] }

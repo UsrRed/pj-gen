@@ -224,6 +224,45 @@ refuse une étape dont l'adaptateur ne sait pas appliquer la politique (par exem
   `session_not_found` → relance en session fraîche une fois, sans consommer de
   tentative ; `aborted` → arrêt (pause ou annulation de l'utilisateur).
 
+### Écriture, commit et builtins (`core.*`)
+
+Ce qui était du code par étape (écrire un fichier, committer, appeler git ou
+GitHub, vérifier une longueur) est désormais **déclaré**, puis exécuté par le
+moteur.
+
+```yaml
+outputs:
+  arch:
+    schema: arch_output
+    write: { architecture: architecture_markdown, interfaces: interfaces_markdown }   # artefact ← champ
+    publish: { stack: stack }                                                         # $run.stack ← champ
+effects: workspace
+commit: { message: "chore: track {task_key} done", vars: { task_key: $item.task_key } }
+```
+
+`write` et `commit` exigent `effects: workspace`. Le moteur écrit les artefacts
+**après** la validation de la sortie et le passage des évaluateurs bloquants, puis
+committe. Une valeur vide n'est pas écrite.
+
+| Builtin | Sorte | Rôle |
+|---|---|---|
+| `core.write_artifact` | command | écrire explicitement un artefact (`artifact`, `content`) |
+| `core.git.commit` | command | commit (`message`, `allow_empty`) |
+| `core.git.push` | command, externe | push ; non-fast-forward → fetch + merge ; sortie `pushed \| conflict \| workflow_scope` |
+| `core.git.save_branch` | command, externe | sauvegarde de l'état local sur une branche jetable poussée |
+| `core.git.fast_forward_push` | command, externe | fast-forward de la branche, puis push |
+| `core.git.remote_has_commit` | command | le commit local est-il sur le remote |
+| `core.github.comment` / `core.github.close` | command, externe | commentaire / clôture d'issue (marqueur IA) |
+| `core.github.ci_state` | command | `none \| pending \| success \| failure`, `has_workflows` |
+| `core.github.issue_context` | command | demande d'issue bornée (commentaires, pièces jointes, texte PDF), sortie `untrusted` |
+| `core.git.new_commit` / `core.git.no_history_rewrite` | évaluateur | au moins un commit / historique publié intact |
+| `core.verify_stack` | évaluateur | `install`/`build`/`test` de `$run.stack`, dans la sandbox de l'étape |
+| `core.check.min_length` / `core.check.nonempty` | évaluateur | contrôles de valeur (`value`, `min`) |
+
+Un handler `core.*` inconnu est refusé par le validateur. Les autres namespaces
+sont des handlers de l'hôte, déclarés dans `handlers` (avec `writes_run` : les
+champs de `$run` qu'ils modifient, pour l'analyse de contamination).
+
 ### Évaluateurs attachés
 
 ```yaml
@@ -297,18 +336,18 @@ par une mutation volontaire du fichier pj-gen, toutes rejetées) :
 
 Premier passage sur `pj-gen.workflow.yaml` : une vraie erreur trouvée (le texte
 d'une issue arrivait dans `project.initial_prompt`, qui n'était pas déclaré non
-fiable), corrigée. État actuel : `OK pj_gen@0.1.0: 6 workflows, 74 steps, 37
+fiable), corrigée. État actuel : `OK pj_gen@0.1.0: 6 workflows, 74 steps, 19
 handlers`.
 
 ## Lacunes : ce que le format n'exprime pas encore bien
 
 Constatées en écrivant `pj-gen.workflow.yaml` (marquées `ÉCART` dans le fichier).
 
-1. **37 handlers TypeScript.** L'*application* des sorties (écrire SPEC.md,
-   committer, mettre à jour la base), les contrôles sémantiques et les accès à
-   GitHub restent du code. C'est voulu pour la transition, mais c'est la mesure de
-   ce qui reste figé. Cible : des étapes génériques `write_artifact` et `git_commit`
-   pour la moitié d'entre eux.
+1. **19 handlers TypeScript** (37 avant les builtins `core.*` du 2026-12-26).
+   Restent : la mise à jour de la base de pj-gen (tâches, accès, statuts), le rendu
+   Markdown de verdicts JSON (`audit.write`, `micro.writeCheck`), le contrôle du
+   DAG de tâches, le calcul du profil de gabarit et la politique GitHub propre à
+   pj-gen (éligibilité, qui peut répondre). C'est la mesure de ce qui reste figé.
 2. **Les prompts sont des builders TS** (`pjgen.prompts.archPrompt`), et le choix de
    variante est caché dedans (`archUpdatePrompt` si iteration > 1,
    `specRevisionPrompt`…). Il faut des gabarits Markdown versionnés pour que le

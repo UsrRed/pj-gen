@@ -50,6 +50,11 @@ const RUN_FIELDS = new Set(['id', 'tasks', 'stack', 'messages', 'access_inventor
   'project', 'open_micro_requests', 'tasks_summary', 'terminal_step']);
 const LOOP_FIELDS = new Set(['round', 'max_rounds', 'first', 'last', 'retrying']);
 const GATE_OUTPUTS = new Set(['action', 'text', 'actor', 'at']);
+// Builtins provided by the engine (WORKFLOW-FORMAT.md § Builtins).
+export const CORE_BUILTINS = new Set(['core.write_artifact', 'core.git.commit', 'core.git.new_commit',
+  'core.git.no_history_rewrite', 'core.git.push', 'core.git.save_branch', 'core.git.fast_forward_push',
+  'core.git.remote_has_commit', 'core.github.comment', 'core.github.close', 'core.github.ci_state',
+  'core.github.issue_context', 'core.check.min_length', 'core.check.nonempty', 'core.verify_stack']);
 
 const has = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
 const handlers = b.handlers ?? {};
@@ -86,6 +91,7 @@ function checkModel(where, m) {
 }
 function checkHandler(where, h) {
   if (!h) return;
+  if (h.startsWith('core.')) { if (!CORE_BUILTINS.has(h)) err(where, `unknown builtin '${h}'`); return; }
   usedHandlers.add(h);
   if (!has(handlers, h)) err(where, `handler '${h}' not declared in handlers`);
 }
@@ -147,6 +153,9 @@ function checkStep(s, where, ctx, forward) {
   for (const [o, d] of Object.entries(s.outputs ?? {})) {
     if (d.schema && !has(b.schemas, d.schema)) err(`${where}.outputs.${o}`, `unknown schema '${d.schema}'`);
     if (d.artifact && !has(b.artifacts, d.artifact)) err(`${where}.outputs.${o}`, `unknown artifact '${d.artifact}'`);
+    for (const a of Object.keys(d.write ?? {})) if (!has(b.artifacts, a)) err(`${where}.outputs.${o}.write`, `unknown artifact '${a}'`);
+    for (const f of Object.keys(d.publish ?? {})) if (!RUN_FIELDS.has(f)) err(`${where}.outputs.${o}.publish`, `unknown run field '${f}'`);
+    if ((d.write || d.artifact) && s.effects !== 'workspace') err(`${where}.outputs.${o}`, 'writing an artifact requires effects: workspace');
   }
   if (s.kind === 'generate' && !Object.values(s.outputs ?? {}).some((d) => d.schema))
     err(where, 'generate step needs an output with a schema');
@@ -158,6 +167,11 @@ function checkStep(s, where, ctx, forward) {
   if (s.kind === 'call') {
     if (!has(b.workflows, s.workflow)) err(where, `unknown workflow '${s.workflow}'`);
     else checkCallTrust(where, s, ctx);
+  }
+  if (s.commit) {
+    if (s.effects !== 'workspace') err(`${where}.commit`, 'commit requires effects: workspace');
+    if (s.commit.vars) walkRefs(s.commit.vars, `${where}.commit`, ctx);
+    for (const m of s.commit.message.matchAll(/\{([a-z_]+)\}/g)) if (!has(s.commit.vars ?? {}, m[1])) err(`${where}.commit`, `placeholder {${m[1]}} has no var`);
   }
   if (s.effects === 'external' && !s.idempotency) err(where, 'effects: external requires an idempotency key');
   if (s.gate) {
@@ -304,6 +318,7 @@ for (const e of b.evaluators ? Object.entries(b.evaluators) : []) {
   if (ev.model) checkModel(`evaluators.${name}`, ev.model);
   if (ev.schema && !has(b.schemas, ev.schema)) err(`evaluators.${name}`, `unknown schema '${ev.schema}'`);
 }
+for (const [h, d] of Object.entries(handlers)) for (const f of d.writes_run ?? []) if (!RUN_FIELDS.has(f)) err(`handlers.${h}`, `unknown run field '${f}'`);
 for (const h of Object.keys(handlers)) if (!usedHandlers.has(h)) warnings.push(`handler '${h}' declared but unused`);
 
 report();
