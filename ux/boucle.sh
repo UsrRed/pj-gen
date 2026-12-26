@@ -162,7 +162,15 @@ corriger() { # corriger RUN
   (cd "$SRC" && claude -p "$(cat "$run/prompt-correcteur.md")" "${MODELE[@]}" \
       --strict-mcp-config --tools "Read,Edit,Write,Glob,Grep" --permission-mode acceptEdits \
       >"$run/correcteur.md" 2>"$run/correcteur.err") || echo "  ! correcteur : code $?" >&2
-  "$HERE/app.sh" check >"$run/check.log" 2>&1 || { echo "  ! typecheck/tests KO après correction — voir $run/check.log" >&2; return 1; }
+  if ! "$HERE/app.sh" check >"$run/check.log" 2>&1; then
+    # Une seule passe de réparation : le correcteur reçoit la fin du journal du check.
+    echo "  check KO : passe de réparation…"
+    (cd "$SRC" && claude -p "Le typecheck ou les tests web échouent après tes corrections UX. Corrige UNIQUEMENT ces erreurs, sans autre changement, sans commit. Fin du journal :
+$(grep -v '^npm notice' "$run/check.log" | tail -60)" "${MODELE[@]}" \
+        --strict-mcp-config --tools "Read,Edit,Write,Glob,Grep" --permission-mode acceptEdits \
+        >"$run/correcteur-reparation.md" 2>>"$run/correcteur.err") || true
+    "$HERE/app.sh" check >"$run/check.log" 2>&1 || { echo "  ! typecheck/tests KO après réparation — voir $run/check.log (arbre de travail laissé tel quel)" >&2; return 1; }
+  fi
   if ! git -C "$SRC" diff --quiet -- web server shared; then
     git -C "$SRC" add -- web server shared
     git -C "$SRC" commit -q -m "fix(ux): address UX judge findings ($(basename "$run"))"

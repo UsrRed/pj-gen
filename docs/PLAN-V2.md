@@ -57,10 +57,18 @@ Outillage : `ux/` (voir `ux/README.md`), une commande : `ux/boucle.sh [--tours N
       testeur + scénarios + grille (dossier temporaire hors dépôt, outil Read seul)
 - [x] Captures archivées par itération (`ux/runs/<date>-iterN/`), 3 tours max
 - [x] Rapport initial : 50.9/100 (`ux/runs/2026-12-26-iter1/rapport.md`)
-- [ ] Itérations de correction jusqu'à ≥ 90 — 3 tours le 2026-12-26 :
-      50.9 → 71.2 → 80.4 (`ux/runs/HISTORIQUE.md`) ; reste à faire : auto-défilement
-      qui masque titre/action principale, jargon, contraste, cibles tactiles
-      mobiles, état des étapes pour lecteurs d'écran (`ux/runs/2026-12-26-iter3/rapport.md`)
+- [x] Grille v2 (2026-12-26) : axe G « Qualité visuelle » (15 pts, niveaux ancrés),
+      confirmation par médiane de 3 jugements dès qu'un tour atteint 90,
+      comparatif N vs N−1 anti-régression (hors score, priorité au correcteur)
+- [ ] Itérations de correction jusqu'à médiane ≥ 90. Grille v1 : 50.9 → 71.2 → 80.4.
+      Grille v2 : base 75.5 (iter4) → 75.8 → 78.8 → 81.5 → 78.8 (iter8) après
+      4 corrections — plateau vers 80, régressions mobiles à chaque tour
+      (`ux/runs/HISTORIQUE.md`). Reste : cadrage écrasé sur mobile, deux actions
+      principales dans Réglages, jargon, cadres/bordures en excès, icônes Unicode,
+      typographie irrégulière, cibles tactiles (`ux/runs/2026-12-26-iter8/rapport.md`).
+      Piste : au-delà des corrections ponctuelles, un passage « système de design »
+      (tokens d'espacement/typo, jeu d'icônes SVG, composants communs) — c'est
+      précisément ce que la nouvelle UI (module 6) devra faire.
 - [ ] Plus tard : en faire une étape `ux_check` des projets générés (via le
       relais preview) = premier évaluateur du module 4
 
