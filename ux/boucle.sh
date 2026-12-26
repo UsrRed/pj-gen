@@ -49,11 +49,14 @@ PY
 
 mcp_config() { # mcp_config PROFIL DOSSIER_CAPTURES -> JSON
   local opts
-  if [ "$1" = mobile ]; then opts='"--device","iPhone 13"'; else opts='"--viewport-size","1440x900"'; fi
+  # Mobile : viewport FIXE 390×844 (navigateur-mobile.json) — le profil « iPhone 13 »
+  # donnait 390×664 ou 390×844 selon les tours, ce qui faisait varier les verdicts.
+  local vol="" opts='"--isolated","--viewport-size","1440x900"'
+  if [ "$1" = mobile ]; then vol=',"-v","'"$HERE"'/navigateur-mobile.json:/cfg/mobile.json:ro"'; opts='"--config","/cfg/mobile.json"'; fi
   cat <<EOF
 {"mcpServers":{"navigateur":{"command":"docker","args":["run","-i","--rm","--init",
- "--network","pjgen-ux","-v","$2:/out","$MCP_IMAGE",
- "--isolated",$opts,"--output-dir","/out","--allow-unrestricted-file-access"]}}}
+ "--network","pjgen-ux","-v","$2:/out"$vol,"$MCP_IMAGE",
+ $opts,"--output-dir","/out","--allow-unrestricted-file-access"]}}}
 EOF
 }
 
