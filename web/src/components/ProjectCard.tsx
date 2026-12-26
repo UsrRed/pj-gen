@@ -46,9 +46,11 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
               </span>
             )}
             {p.queuePosition !== null && <span>{T.queuePosition(p.queuePosition)}</span>}
-            <span className="ml-auto" title={tokensTitle(p.tokens)}>
-              {T.tokens} : {fmtTokens(p.tokens)}
-            </span>
+            {Boolean(p.tokens?.total) && (
+              <span className="ml-auto" title={tokensTitle(p.tokens)}>
+                {T.tokens} : {fmtTokens(p.tokens)}
+              </span>
+            )}
           </div>
           {showProgress && (
             <div className="mt-2">

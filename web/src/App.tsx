@@ -61,29 +61,29 @@ function Shell({ children }: { children: React.ReactNode }) {
   const links = (
     <>
       <NavLink to="/" end className={navCls}>
-        🏠 {T.dashboard}
+        {T.dashboard}
       </NavLink>
       <NavLink to="/github" className={navCls}>
-        🐙 {T.github}
+        {T.github}
       </NavLink>
       <NavLink
         to="/console?debloquer=1"
         title={T.consoleAssist}
         className={() => `whitespace-nowrap ${location.pathname === '/console' && location.search.includes('debloquer') ? 'font-semibold text-zinc-100' : 'text-zinc-400 hover:text-zinc-100'}`}
       >
-        🛠 {T.unblock}
+        {T.unblock}
       </NavLink>
       <NavLink
         to="/console"
         className={() => `whitespace-nowrap ${location.pathname === '/console' && !location.search.includes('debloquer') ? 'font-semibold text-zinc-100 underline decoration-indigo-400 underline-offset-4' : 'text-zinc-400 hover:text-zinc-100'}`}
       >
-        ⌨ {T.console}
+        {T.console}
       </NavLink>
       <NavLink to="/stats" className={navCls}>
-        📊 {T.stats}
+        {T.stats}
       </NavLink>
       <NavLink to="/settings" className={navCls}>
-        ⚙ {T.settings}
+        {T.settings}
       </NavLink>
     </>
   );

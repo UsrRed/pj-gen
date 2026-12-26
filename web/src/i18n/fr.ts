@@ -76,13 +76,13 @@ export const SIZE_BADGES: Record<ProjectSize, string> = {
 
 /** Task phases: the ordering barrier that keeps polish work from starting too early. */
 export const TASK_PHASE_LABELS: Record<TaskPhase, string> = {
-  foundation: 'fondations',
+  foundation: 'socle technique',
   core: 'cœur',
   polish: 'finition',
 };
 
 export const TASK_PHASE_HINTS: Record<TaskPhase, string> = {
-  foundation: 'Fondations: modèle de données, boucle principale, plomberie dont tout le reste dépend.',
+  foundation: 'Socle technique : modèle de données, boucle principale, plomberie dont tout le reste dépend.',
   core: 'Cœur: les fonctionnalités. À la fin de cette phase le produit doit être utilisable.',
   polish: 'Finition: animations, transitions, micro-interactions — démarre seulement quand tout le reste est terminé.',
 };
@@ -132,7 +132,7 @@ export const T = {
   quotaBanner: (time: string) => `Quota Claude épuisé — reprise automatique estimée à ${time}`,
   quotaProbe: 'Réessayer maintenant',
   authBanner: 'Authentification claude invalide — exécute `claude auth login` dans l\'onglet Console, puis « Revérifier l\'auth claude ».',
-  tabs: { cadrage: 'Cadrage', pipeline: 'Pipeline', artifacts: 'Artefacts', apercu: 'Aperçu', deploy: 'Déploiement' },
+  tabs: { cadrage: 'Cadrage', pipeline: 'Construction', artifacts: 'Artefacts', apercu: 'Aperçu', deploy: 'Déploiement' },
   chatPlaceholder: 'Précisions, réponses aux questions…',
   send: 'Envoyer',
   generateSpec: 'Générer la spécification',
@@ -141,7 +141,7 @@ export const T = {
   validateSpecConfirm: 'Valider la spécification et lancer la construction 100 % autonome ?',
   validateTitle: 'Lancer la construction ?',
   validateDesc: (size: string) =>
-    `La spécification sera figée et la construction démarrera seule, étape par étape, sans autre intervention de ta part (gabarit : ${size}). Tu pourras la suspendre à tout moment.`,
+    `La spécification sera figée et la construction démarrera seule, étape par étape, sans autre intervention de ta part (taille du projet : ${size}). Tu pourras la suspendre à tout moment.`,
   validateGo: 'Lancer',
   back: 'Revenir',
   specPreview: 'Spécification générée',
@@ -203,12 +203,12 @@ export const T = {
   createMissingTitle: 'Indique un titre pour pouvoir créer le projet.',
   createMissingPrompt: 'Décris ton projet pour pouvoir le créer.',
   initialPromptLabel: 'Description du projet',
-  sizeTag: 'Gabarit',
+  sizeTag: 'Taille',
   logsTechToggle: 'Afficher les détails techniques',
   logsTechHidden: (n: number) => `${n} ligne${n > 1 ? 's' : ''} technique${n > 1 ? 's' : ''} masquée${n > 1 ? 's' : ''} (commandes, identifiants de session)`,
   artifactsShortcuts: 'Documents clés',
-  artifactsReport: 'Rapport de fin',
-  artifactsReportHint: 'Ce qui a été construit, vérifié, et ce qu’il reste à faire',
+  artifactsReport: 'Audit de conformité',
+  artifactsReportHint: 'Chaque fonctionnalité de la spécification, vérifiée une à une',
   artifactsSpec: 'Spécification',
   artifactsProgress: 'Journal de progression',
   breadcrumbHome: 'Tableau de bord',
@@ -228,8 +228,11 @@ export const T = {
   logs: 'Journal',
   tokens: 'Consommation',
   tokensHint: 'Volume de texte lu et écrit par l’IA, décompté de ton quota Claude.',
-  turns: 'échanges',
+  turns: (n: number) => `${n} échange${n > 1 ? 's' : ''} avec l’IA`,
   attempt: 'tentative',
+  stepStarting: (step: string) => `L’étape « ${step} » démarre — le journal s’affichera ici dès les premières actions de l’IA.`,
+  logsEmpty: 'Aucune ligne de journal pour cette exécution.',
+  buildDoneSummary: (n: number) => `${n}/${n} étapes terminées`,
   queuePosition: (n: number) => `position ${n}`,
   loading: 'Chargement…',
   save: 'Enregistrer',
@@ -240,8 +243,8 @@ export const T = {
   sizeAuto: 'Auto — laisser le cadrage décider',
   sizeAutoHint:
     'Le cadrage évaluera la taille et te la proposera. Le gabarit pilote le nombre de tâches, les budgets, les étapes du pipeline et le périmètre autorisé.',
-  sizeFrozen: 'Gabarit figé à la validation de la spécification',
-  sizeProposed: 'Gabarit proposé',
+  sizeFrozen: 'Taille figée à la validation de la spécification',
+  sizeProposed: 'Taille proposée',
   sizeApply: 'Appliquer',
 
   // Accès & secrets
@@ -330,7 +333,7 @@ export const T = {
   improveSubmit: "Ouvrir l'itération",
   iteration: (n: number) => `Itération ${n}`,
   // Micro-modifications
-  microTitle: 'Micro-modification en direct',
+  microTitle: 'Petite modification rapide',
   microDesc:
     'Petite modification sans refaire le cycle complet: la demande devient une tâche unique, implémentée puis vérifiée. Si une construction est en cours, elle s’y ajoute; sinon le projet rejoint la file en mode micro.',
   microPlaceholder: 'Ex. : corrige le libellé du bouton d’export ; ajoute un raccourci clavier R pour recommencer…',
@@ -426,7 +429,7 @@ gh auth login
   // Jauge fenêtre 5 h + stats
   stats: 'Statistiques',
   statsTitle: 'Statistiques de consommation',
-  windowGauge: (tokens: string) => `Quota des 5 dernières heures : ${tokens} consommés`,
+  windowGauge: (tokens: string) => `Quota des 5 dernières heures : ${tokens} jetons consommés`,
   windowHint:
     'Ton abonnement Claude limite la consommation sur des fenêtres glissantes de 5 h. Une fois le quota atteint, les constructions se mettent en pause et reprennent seules à la remise à zéro.',
   windowReset: (time: string) => `remise à zéro à ${time}`,

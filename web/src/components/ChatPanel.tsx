@@ -21,8 +21,10 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const list = messages.filter((m) => m.sessionKind === kind);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const all = messages.filter((m) => m.sessionKind === kind);
+  // A "⏳ … en cours" notice is superseded by whatever came after it: only the result stays in the thread.
+  const list = all.filter((m, i) => !(m.role === 'system' && m.content.startsWith('⏳') && i < all.length - 1));
   const lastAssistant = [...list].reverse().find((m) => m.role === 'assistant');
   const waitingReply = list.length > 0 && list[list.length - 1].role === 'user';
   const assistants = list.filter((m) => m.role === 'assistant');
@@ -37,8 +39,11 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
     .join('\n');
   const isAnswered = (q: string) => repeated || answeredText.includes(q.toLowerCase().slice(0, 40));
 
+  // Scroll the thread itself, never the page: scrollIntoView moved the whole window and hid the
+  // project title, the tabs and the SPEC heading under the sticky header.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [list.length]);
 
   const send = async (text?: string) => {
@@ -58,7 +63,7 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
 
   return (
     <div className="card flex h-[calc(100vh-16rem)] min-h-96 flex-col">
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">
+      <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-4">
         {list.length === 0 && <div className="py-8 text-center text-sm text-zinc-500">{emptyHint ?? T.emptyChat}</div>}
         {list.map((m) => (
           <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
@@ -84,7 +89,6 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
             {T.loading}
           </div>
         )}
-        <div ref={bottomRef} />
       </div>
 
       {lastAssistant?.structured?.suggested_size && (

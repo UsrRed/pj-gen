@@ -15,7 +15,7 @@ export function effectiveTokens(t: TokenUsage): number {
 // `t` may be undefined: replayed SSE events recorded before the tokens migration carry old DTO shapes.
 export function fmtTokens(t: TokenUsage | null | undefined): string {
   if (!t?.total) return '—';
-  return fmtCount(effectiveTokens(t));
+  return `${fmtCount(effectiveTokens(t))} jetons`;
 }
 
 /** Native tooltip text with the in/out/cache breakdown. */

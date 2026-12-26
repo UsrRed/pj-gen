@@ -171,7 +171,7 @@ export function IssuePage() {
       <div>
         <div className="mb-1.5 flex items-center justify-between text-sm text-zinc-400">
           <h2 className="font-semibold text-zinc-300">{T.logs}</h2>
-          {shownRun !== null && <RunMeta run={runs.find((r) => r.id === shownRun)} live={liveRun?.id === shownRun} />}
+          {shownRun !== null && <RunMeta run={runs.find((r) => r.id === shownRun)} live={liveRun?.id === shownRun} runs={runs} />}
         </div>
         <LogViewer runId={shownRun} />
       </div>

@@ -453,7 +453,7 @@ export function SettingsPage() {
                     }
                   />
                   <span className="text-xs text-zinc-400" aria-hidden="true">
-                    {T.turns}
+                    échanges
                   </span>
                 </label>
                 <label className="flex items-center gap-1.5">

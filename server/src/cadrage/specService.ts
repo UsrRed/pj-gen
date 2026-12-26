@@ -72,7 +72,7 @@ export class SpecService {
       if (!project) return;
       if (project.status !== 'draft' && project.status !== 'spec_ready') return;
       if (this.chat.quotaBlocked(projectId, 'cadrage')) return;
-      this.chat.systemMessage(projectId, 'cadrage', '⏳ Génération de la spécification en cours (30 à 90 s)…');
+      this.chat.systemMessage(projectId, 'cadrage', '⏳ Génération de la spécification en cours…');
 
       const sessionId = randomUUID();
       repos.sessions.insert(sessionId, projectId, 'cadrage');

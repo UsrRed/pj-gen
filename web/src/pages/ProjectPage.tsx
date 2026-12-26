@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Markdown } from '../components/Markdown.js';
 import { PROJECT_SIZES, REOPENABLE_STATUSES, type MicroRequestDto, type ProjectSize } from '@pjgen/shared';
@@ -31,7 +31,18 @@ function initialTab(status: string): Tab {
 }
 
 /** Read-only preview of docs/SPEC.md right in the Cadrage tab, so it can be reviewed before launching. */
-function SpecPreview({ projectId, version, onOpenArtifacts }: { projectId: string; version: string; onOpenArtifacts: () => void }) {
+function SpecPreview({
+  projectId,
+  version,
+  onOpenArtifacts,
+  validateAction,
+}: {
+  projectId: string;
+  version: string;
+  onOpenArtifacts: () => void;
+  /** The next step, right where the SPEC is read: never out of sight at the top of the page. */
+  validateAction?: React.ReactNode;
+}) {
   const [content, setContent] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
   useEffect(() => {
@@ -42,22 +53,26 @@ function SpecPreview({ projectId, version, onOpenArtifacts }: { projectId: strin
   }, [projectId, version]);
   if (!content) return null;
   return (
-    <div className="card p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <button className="text-left text-sm font-semibold text-zinc-200" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          {open ? '▾' : '▸'} 📄 {T.specPreview}
+    <section className="card p-4" aria-labelledby="spec-preview-title">
+      <h2 id="spec-preview-title" className="text-base font-semibold text-zinc-100">
+        <button className="min-h-11 text-left" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <span aria-hidden="true" className="mr-1.5 text-zinc-400">{open ? '▾' : '▸'}</span>
+          {T.specPreview}
         </button>
-        <button className="ml-auto text-xs text-indigo-300 underline hover:text-indigo-200" onClick={onOpenArtifacts}>
-          {T.specPreviewOpen}
-        </button>
-      </div>
-      <p className="mt-1 text-xs text-zinc-400">{T.specPreviewHint}</p>
+      </h2>
+      <p className="text-sm text-zinc-300">{T.specPreviewHint}</p>
       {open && (
-        <div className="prose-chat mt-3 max-h-[28rem] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
+        <div className="prose-chat mt-3 max-h-[28rem] overflow-y-auto rounded-lg bg-zinc-950/50 px-4 py-3">
           <Markdown>{content}</Markdown>
         </div>
       )}
-    </div>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+        {validateAction}
+        <button className="btn-ghost min-h-11 justify-center" onClick={onOpenArtifacts}>
+          {T.specPreviewOpen}
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -183,7 +198,19 @@ export function ProjectPage() {
   const [confirm, setConfirm] = useState<'validate' | 'abandon' | null>(null);
   const patchDetail = useStore((s) => s.patchDetail);
   const appRunning = useStore((s) => s.app.running);
+  const tabsRef = useRef<HTMLElement>(null);
   useSse(id);
+
+  // Keep the active tab inside the (horizontally scrollable) tab bar on narrow screens.
+  useEffect(() => {
+    const nav = tabsRef.current;
+    const el = tab ? nav?.querySelector<HTMLElement>(`[data-tab="${tab}"]`) : null;
+    if (!nav || !el) return;
+    const n = nav.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (r.right > n.right) nav.scrollLeft += r.right - n.right + 16;
+    else if (r.left < n.left) nav.scrollLeft -= n.left - r.left + 16;
+  }, [tab]);
 
   const refresh = useCallback(() => {
     void api
@@ -234,6 +261,21 @@ export function ProjectPage() {
   };
 
   const specBusy = detail.specGenerating || busyAction === 'spec';
+  const validateButton = (
+    <button
+      className="btn-primary min-h-11 justify-center"
+      disabled={specBusy || busyAction !== null}
+      onClick={() => setConfirm('validate')}
+    >
+      {busyAction === 'validate' ? (
+        <>
+          <Spinner /> Lancement…
+        </>
+      ) : (
+        <>▶ {T.validateSpec}</>
+      )}
+    </button>
+  );
 
   return (
     <div className="space-y-4">
@@ -248,10 +290,14 @@ export function ProjectPage() {
             <span>
               {T.model}: {detail.model ?? 'défaut'}
             </span>
-            <span>·</span>
-            <span title={tokensTitle(detail.tokens)} className="cursor-help underline decoration-dotted underline-offset-2">
-              {T.tokens} : {fmtTokens(detail.tokens)}
-            </span>
+            {Boolean(detail.tokens?.total) && (
+              <>
+                <span>·</span>
+                <span title={tokensTitle(detail.tokens)} className="cursor-help underline decoration-dotted underline-offset-2">
+                  {T.tokens} : {fmtTokens(detail.tokens)}
+                </span>
+              </>
+            )}
             {detail.currentStepKey && (
               <>
                 <span>·</span>
@@ -319,30 +365,18 @@ export function ProjectPage() {
           </span>
         )}
 
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        {/* Phone: one full-width column (primary, secondary, then the dangerous one last).
+            From sm: a single aligned row, all buttons the same height. */}
+        <div className="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:flex-wrap sm:items-center [&>button]:min-h-11 [&>button]:justify-center">
           {(detail.status === 'failed' || detail.status === 'deploy_failed') && (
             <button className="btn-primary" title={T.retryHint} disabled={busyAction !== null} onClick={() => act('retry', async () => {
               await api.retry(id);
               setTab('pipeline');
             })}>
-              {busyAction === 'retry' ? <Spinner /> : '↻'} {T.retry}
+              {busyAction === 'retry' ? <Spinner /> : <span aria-hidden="true">↻</span>} {T.retry}
             </button>
           )}
-          {canValidate && (
-            <button
-              className="btn-primary"
-              disabled={specBusy || busyAction !== null}
-              onClick={() => setConfirm('validate')}
-            >
-              {busyAction === 'validate' ? (
-                <>
-                  <Spinner /> Lancement…
-                </>
-              ) : (
-                <>▶ {T.validateSpec}</>
-              )}
-            </button>
-          )}
+          {canValidate && validateButton}
           {REOPENABLE_STATUSES.includes(detail.status) && (
             <button
               className="btn-ghost"
@@ -350,12 +384,12 @@ export function ProjectPage() {
               disabled={busyAction !== null}
               onClick={() => setShowImprove(true)}
             >
-              🔄 {T.improve}
+              {T.improve}
             </button>
           )}
           {(detail.status === 'building' || detail.status === 'queued') && (
             <button className="btn-ghost" disabled={busyAction !== null} onClick={() => act('pause', () => api.pause(id))}>
-              ⏸ {T.pause}
+              {T.pause}
             </button>
           )}
           {(detail.status === 'paused_user' || detail.status === 'interrupted') && (
@@ -364,15 +398,13 @@ export function ProjectPage() {
             </button>
           )}
           {!['deployed', 'canceled'].includes(detail.status) && (
-            <span className="ml-2 border-l border-zinc-800 pl-4">
-              <button
-                className="btn-ghost min-h-11 !border-red-500/40 !px-3 !py-1.5 text-xs !text-red-300"
-                disabled={busyAction !== null}
-                onClick={() => setConfirm('abandon')}
-              >
-                {busyAction === 'cancel' ? <Spinner /> : null} {T.abandon}
-              </button>
-            </span>
+            <button
+              className="btn-danger"
+              disabled={busyAction !== null}
+              onClick={() => setConfirm('abandon')}
+            >
+              {busyAction === 'cancel' ? <Spinner /> : null} {T.abandon}
+            </button>
           )}
           {detail.status === 'canceled' && (
             <span title={T.deleteProjectHint}>
@@ -424,18 +456,24 @@ export function ProjectPage() {
         <MicroPanel projectId={id} requests={detail.microRequests} />
       )}
 
-      {/* Wraps instead of scrolling: on a phone every tab stays visible, none is cut to « D… ». */}
-      <nav className="flex flex-wrap gap-1 border-b border-zinc-800" role="tablist">
+      {/* One line, scrolled sideways on a phone (the active tab is brought into view) instead of
+          wrapping « Déploiement » alone onto a second row. */}
+      <nav
+        ref={tabsRef}
+        className="-mx-4 flex gap-1 overflow-x-auto border-b border-zinc-800 px-4 [scrollbar-width:none] sm:mx-0 sm:px-0"
+        role="tablist"
+      >
         {(['cadrage', 'pipeline', 'artifacts', 'apercu', 'deploy'] as Tab[]).map((t) => (
           <button
             key={t}
             role="tab"
+            data-tab={t}
             aria-selected={activeTab === t}
             onClick={() => setTab(t)}
-            className={`min-h-11 shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors sm:rounded-b-none sm:px-4 ${
+            className={`min-h-11 shrink-0 whitespace-nowrap rounded-t-lg border-b-2 px-3 py-2 text-sm font-medium transition-colors sm:px-4 ${
               activeTab === t
-                ? 'border border-zinc-700 bg-zinc-900 text-zinc-100 underline decoration-indigo-400 underline-offset-4 sm:border-b-0 sm:border-zinc-800'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? 'border-indigo-400 bg-zinc-900 text-zinc-100'
+                : 'border-transparent text-zinc-400 hover:text-zinc-200'
             }`}
           >
             {T.tabs[t === 'artifacts' ? 'artifacts' : t]}
@@ -448,7 +486,7 @@ export function ProjectPage() {
       {activeTab === 'cadrage' && (
         <div className="space-y-4">
         {detail.status === 'spec_ready' && !specBusy && (
-          <SpecPreview projectId={id} version={`${detail.status}-${detail.specGenerating}`} onOpenArtifacts={() => setTab('artifacts')} />
+          <SpecPreview projectId={id} version={`${detail.status}-${detail.specGenerating}`} onOpenArtifacts={() => setTab('artifacts')} validateAction={canValidate ? validateButton : undefined} />
         )}
         <ChatPanel
           projectId={id}

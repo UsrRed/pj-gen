@@ -22,7 +22,7 @@ function isTechnical(display: string): boolean {
   return display.startsWith('▶ session') || display.startsWith('→');
 }
 
-export function LogViewer({ runId }: { runId: number | null }) {
+export function LogViewer({ runId, emptyHint, live }: { runId: number | null; emptyHint?: string; live?: boolean }) {
   const lines = useStore((s) => (runId !== null ? (s.logs[runId] ?? EMPTY_LINES) : EMPTY_LINES));
   const seedLogs = useStore((s) => s.seedLogs);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -60,7 +60,12 @@ export function LogViewer({ runId }: { runId: number | null }) {
         }}
         className="card h-64 overflow-y-auto p-3 font-mono text-xs leading-relaxed"
       >
-        {shown.length === 0 && <div className="text-zinc-400">…</div>}
+        {shown.length === 0 && (
+          <div className="flex h-full items-center justify-center gap-2 text-center font-sans text-sm text-zinc-300" role="status">
+            {live && <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-indigo-400" aria-hidden="true" />}
+            {emptyHint ?? T.logsEmpty}
+          </div>
+        )}
         {shown.map((l) => (
           <div key={l.seq} className={`whitespace-pre-wrap break-all ${lineClass(l.display)}`}>
             {l.display}

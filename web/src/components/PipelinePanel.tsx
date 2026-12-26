@@ -117,7 +117,8 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
           <div className="mb-3">
             <div className={`flex justify-between gap-3 text-sm ${failedNow ? 'text-red-300' : 'text-zinc-300'}`}>
               <span>
-                {allDone ? `✓ ${T.buildDoneBanner}` : failedNow ? `✗ ${counter} — ${T.stepRunStatus.failed}` : counter}
+                {/* Neutral summary: the call to action lives once, in the green banner above the tabs. */}
+                {allDone ? T.buildDoneSummary(total) : failedNow ? `✗ ${counter} — ${T.stepRunStatus.failed}` : counter}
               </span>
               <span className="text-xs text-zinc-400">{Math.round((doneCount / total) * 100)} %</span>
             </div>
@@ -277,25 +278,47 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 text-sm text-zinc-400">
           <h3 className="font-semibold text-zinc-300">{T.logs}</h3>
           {shownRun !== null && (
-            <RunMeta run={detail.stepRuns.find((r) => r.id === shownRun)} live={liveRun?.id === shownRun} />
+            <RunMeta run={detail.stepRuns.find((r) => r.id === shownRun)} live={liveRun?.id === shownRun} runs={detail.stepRuns} />
           )}
         </div>
-        <LogViewer runId={shownRun} />
+        <LogViewer
+          runId={shownRun}
+          live={shownRun !== null && liveRuns.some((r) => r.id === shownRun)}
+          emptyHint={(() => {
+            const r = detail.stepRuns.find((x) => x.id === shownRun);
+            return r && r.status === 'running' ? T.stepStarting(STEP_LABELS[r.stepKey]) : undefined;
+          })()}
+        />
       </div>
     </div>
   );
 }
 
-export function RunMeta({ run, live }: { run?: StepRunDto; live: boolean }) {
+/** Attempt number counted over every run of the same step/task, so a relaunch reads « tentative 3 »
+ *  after two failed ones instead of restarting at 1 (run.attempt is per execution). */
+function attemptNumber(run: StepRunDto, runs: StepRunDto[] | undefined): number {
+  if (!runs) return run.attempt;
+  const same = runs.filter((r) => r.stepKey === run.stepKey && (r.taskKey ?? null) === (run.taskKey ?? null) && r.id <= run.id);
+  return Math.max(run.attempt, same.length);
+}
+
+export function RunMeta({ run, live, runs }: { run?: StepRunDto; live: boolean; runs?: StepRunDto[] }) {
   if (!run) return null;
+  const hasTokens = Boolean(run.tokens?.total);
   return (
     <span className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-400">
       {live && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-400" />}
       {STEP_LABELS[run.stepKey]}
-      {run.taskKey ? ` ${run.taskKey}` : ''} · {T.stepRunStatus[run.status] ?? run.status} · {T.attempt} {run.attempt} · {run.numTurns} {T.turns} ·{' '}
-      <span title={tokensTitle(run.tokens)} className="cursor-help underline decoration-dotted underline-offset-2">
-        {T.tokens} : {fmtTokens(run.tokens)}
-      </span>
+      {run.taskKey ? ` ${run.taskKey}` : ''} · {T.stepRunStatus[run.status] ?? run.status} · {T.attempt} {attemptNumber(run, runs)}
+      {run.numTurns > 0 ? ` · ${T.turns(run.numTurns)}` : ''}
+      {hasTokens && (
+        <>
+          {' · '}
+          <span title={tokensTitle(run.tokens)} className="cursor-help underline decoration-dotted underline-offset-2">
+            {T.tokens} : {fmtTokens(run.tokens)}
+          </span>
+        </>
+      )}
       {run.errorKind ? ` · ${T.errorKinds[run.errorKind] ?? run.errorKind}` : ''}
     </span>
   );

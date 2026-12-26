@@ -4,6 +4,11 @@
   color-scheme: dark;
 }
 
+/* Any in-page scroll (anchors, scrollIntoView) stops below the sticky header instead of under it. */
+html {
+  scroll-padding-top: 5rem;
+}
+
 body {
   @apply bg-zinc-950 text-zinc-100 antialiased;
   background-image:

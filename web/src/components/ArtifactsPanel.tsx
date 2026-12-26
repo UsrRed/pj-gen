@@ -137,10 +137,12 @@ export function ArtifactsPanel({ projectId, workspacePath }: { projectId: string
                     className={`flex min-h-11 w-full flex-col justify-center rounded px-2 py-1 text-left hover:bg-zinc-800/60 ${
                       selected === s.path ? 'bg-zinc-800 text-indigo-300' : 'text-zinc-200'
                     }`}
+                    aria-label={`${s.label} — ${s.hint}`}
+                    aria-current={selected === s.path ? 'true' : undefined}
                     onClick={() => setSelected(s.path)}
                   >
-                    <span className="text-sm font-medium">📘 {s.label}</span>
-                    <span className="text-xs text-zinc-400">{s.hint}</span>
+                    <span className="block text-sm font-medium">{s.label}</span>
+                    <span className="block text-xs text-zinc-400">{s.hint}</span>
                   </button>
                 </li>
               ))}
@@ -155,9 +157,11 @@ export function ArtifactsPanel({ projectId, workspacePath }: { projectId: string
         {selected && !error && (
           <>
             <div className="mb-2 border-b border-zinc-800 pb-2 text-xs text-zinc-400">
-              {selectedShortcut && <span className="mr-2 text-sm font-semibold text-zinc-200">{selectedShortcut.label}</span>}
-              <span className="font-mono">{selected}</span>
-              {truncated ? ' (tronqué)' : ''}
+              {selectedShortcut && <h3 className="text-sm font-semibold text-zinc-200">{selectedShortcut.label}</h3>}
+              <p>
+                <span className="font-mono">{selected}</span>
+                {truncated ? ' (tronqué)' : ''}
+              </p>
             </div>
             {isMd ? (
               <div className="prose-chat">
