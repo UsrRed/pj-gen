@@ -1,22 +1,12 @@
 #!/bin/sh
-# Valide un bundle de workflow v0 dans un conteneur jetable (pas de node sur l'hôte).
+# Valide un bundle de workflow v0 avec le paquet v2/packages/workflow, dans un
+# conteneur jetable (pas de node sur l'hôte).
 # Usage : docs/v2/schema/validate.sh [bundle.yaml]   (défaut : docs/v2/pj-gen.workflow.yaml)
-# Dépendances (yaml, ajv) installées dans un cache jetable, versions épinglées,
-# sans scripts d'installation. DEPS_CACHE=<dossier> pour réutiliser un cache.
+# Le schéma et le validateur vivent dans v2/packages/workflow/ (schema/, src/validate.ts).
 set -eu
-here=$(cd "$(dirname "$0")" && pwd)
-repo=$(cd "$here/../../.." && pwd)
+repo=$(cd "$(dirname "$0")/../../.." && pwd)
 bundle=${1:-docs/v2/pj-gen.workflow.yaml}
-image=${IMAGE:-local/pj-gen:latest}
-cache=${DEPS_CACHE:-$(mktemp -d)}
-
-if [ ! -d "$cache/node_modules/yaml" ] || [ ! -d "$cache/node_modules/ajv" ]; then
-  docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$cache:/deps" -w /deps \
-    --entrypoint npm "$image" install --no-save --ignore-scripts --no-audit --no-fund \
-    --prefix /deps yaml@2.8.1 ajv@8.17.1 >/dev/null
+if [ ! -d "$repo/v2/node_modules/yaml" ]; then
+  "$repo/v2/run.sh" --net npm ci --ignore-scripts --no-audit --no-fund >/dev/null
 fi
-
-docker run --rm --network none --read-only --user "$(id -u):$(id -g)" \
-  -v "$repo:/repo:ro" -v "$cache:/deps:ro" -e DEPS_DIR=/deps -w /repo \
-  --entrypoint node "$image" docs/v2/schema/validate.mjs "$bundle" \
-  --builders server/src/prompts/steps.ts
+exec "$repo/v2/run.sh" node packages/workflow/src/cli.ts "../$bundle" --builders ../server/src/prompts/steps.ts

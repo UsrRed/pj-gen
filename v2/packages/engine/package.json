@@ -1,0 +1,9 @@
+{
+  "name": "@pjgen/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Durable executor for pjgen.workflow/v0 bundles (SQLite, node:sqlite)",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@pjgen/workflow": "0.1.0" }
+}

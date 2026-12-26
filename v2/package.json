@@ -1,0 +1,21 @@
+{
+  "name": "pjgen-v2",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/workflow",
+    "packages/engine"
+  ],
+  "scripts": {
+    "test": "node --test --test-concurrency=1 packages/*/test/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "validate": "node packages/workflow/src/cli.ts ../docs/v2/pj-gen.workflow.yaml --builders ../server/src/prompts/steps.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
+}
