@@ -47,20 +47,21 @@ body {
 .prose-chat ol {
   @apply list-decimal;
 }
-/* Headings stand out from the body text (size and weight), so a SPEC can be skimmed. */
+/* Headings stand out from the body text (size and weight), so a SPEC can be skimmed — but always
+   below the page title (text-display): a document heading never outranks the screen it sits in. */
 .prose-chat h1,
 .prose-chat h2,
 .prose-chat h3 {
   @apply mb-1.5 text-fg;
 }
 .prose-chat h1 {
-  @apply mt-4 text-display font-bold;
-}
-.prose-chat h2 {
   @apply mt-4 text-title font-bold;
 }
+.prose-chat h2 {
+  @apply mt-4 text-body font-bold;
+}
 .prose-chat h3 {
-  @apply mt-3 text-body font-semibold;
+  @apply mt-3 text-body font-semibold text-fg-soft;
 }
 .prose-chat > :first-child {
   @apply mt-0;

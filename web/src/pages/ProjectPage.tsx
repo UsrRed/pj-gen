@@ -54,7 +54,7 @@ function initialTab(status: string): Tab {
 /** Read-only preview of docs/SPEC.md right in the Cadrage tab, so it can be reviewed before launching.
  *  Never scrolls the page by itself: it sits right under the tabs, the launch action lives in the
  *  sticky reply bar below. */
-function SpecPreview({ projectId, version, onOpenArtifacts }: { projectId: string; version: string; onOpenArtifacts: () => void }) {
+function SpecPreview({ projectId, version, fresh, onOpenArtifacts }: { projectId: string; version: string; fresh: boolean; onOpenArtifacts: () => void }) {
   const [content, setContent] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
   useEffect(() => {
@@ -72,7 +72,17 @@ function SpecPreview({ projectId, version, onOpenArtifacts }: { projectId: strin
           {T.specPreview}
         </button>
       }
-      description={T.specPreviewHint}
+      description={
+        // Just generated: the confirmation lives IN the SPEC block (no banner pushing it down the screen).
+        fresh ? (
+          <span className="inline-flex items-start gap-1.5 text-success-fg">
+            <Icon name="check" className="mt-1 shrink-0" />
+            {T.specReadyNotice}
+          </span>
+        ) : (
+          T.specPreviewHint
+        )
+      }
       actions={
         <Button variant="ghost" size="sm" icon="file" onClick={onOpenArtifacts}>
           {T.specPreviewOpen}
@@ -126,12 +136,12 @@ function ImproveModal({
 
 /** « Autres actions » menu of the header: the rare, destructive actions, one click away. */
 function MoreActions({ disabled, busy, onAbandon }: { disabled: boolean; busy: boolean; onAbandon: () => void }) {
-  const ref = useRef<HTMLDetailsElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
+    if (!open) return;
     const close = (e: MouseEvent | KeyboardEvent) => {
-      const el = ref.current;
-      if (!el?.open) return;
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !el.contains(e.target as Node)) el.open = false;
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener('mousedown', close);
     document.addEventListener('keydown', close);
@@ -139,29 +149,39 @@ function MoreActions({ disabled, busy, onAbandon }: { disabled: boolean; busy: b
       document.removeEventListener('mousedown', close);
       document.removeEventListener('keydown', close);
     };
-  }, []);
+  }, [open]);
   return (
-    <details ref={ref} className="relative">
-      {/* Never full width: on a phone it shares one row with « Demander une amélioration », aligned on the title. */}
-      <summary title={T.abandon} className={cx(buttonClass({ variant: 'ghost' }), 'cursor-pointer list-none [&::-webkit-details-marker]:hidden')}>
-        {busy ? <Spinner /> : <Icon name="more" />} {T.moreActions}
-        <Icon name="chevron-down" />
-      </summary>
-      <div className="absolute right-0 z-30 mt-1 min-w-56 rounded-md bg-surface-2 p-1 shadow-overlay">
-        <button
-          type="button"
-          className="flex min-h-11 w-full items-center gap-2 rounded-sm px-3 text-left text-danger-fg hover:bg-danger-bg disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={disabled}
-          onClick={() => {
-            if (ref.current) ref.current.open = false;
-            onAbandon();
-          }}
-        >
-          <Icon name="trash" />
-          {T.abandon}…
-        </button>
-      </div>
-    </details>
+    <div ref={ref} className="relative">
+      {/* A real button. Phone: icon only (named for screen readers), on the title row; wider: icon + text. */}
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="true"
+        title={T.moreActions}
+        onClick={() => setOpen((o) => !o)}
+        className={cx(buttonClass({ variant: 'ghost' }), 'max-sm:w-11 max-sm:!px-0')}
+      >
+        {busy ? <Spinner /> : <Icon name="more" />}
+        <span className="sr-only sm:not-sr-only">{T.moreActions}</span>
+        <Icon name="chevron-down" className="hidden sm:block" />
+      </button>
+      {open && (
+        <div className="absolute right-0 z-30 mt-1 min-w-56 rounded-md bg-surface-2 p-1 shadow-overlay">
+          <button
+            type="button"
+            className="flex min-h-11 w-full items-center gap-2 rounded-sm px-3 text-left text-danger-fg hover:bg-danger-bg disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={disabled}
+            onClick={() => {
+              setOpen(false);
+              onAbandon();
+            }}
+          >
+            <Icon name="trash" />
+            {T.abandon}…
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -239,6 +259,8 @@ function MicroPanel({ projectId, requests }: { projectId: string; requests: Micr
         {T.microTitle}
         <Icon name={open ? 'chevron-down' : 'chevron-right'} className="ml-auto text-fg-muted" />
       </button>
+      {/* Always visible, even folded: how it differs from « Demander une amélioration ». */}
+      <p className="px-1 text-caption text-fg-muted">{T.microVsImprove}</p>
       {open && (
         <div className="mt-2 space-y-3 px-1 pb-1">
           <p className="text-fg-muted">{T.microDesc}</p>
@@ -285,6 +307,7 @@ export function ProjectPage() {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [showImprove, setShowImprove] = useState(false);
   const [confirm, setConfirm] = useState<'validate' | 'abandon' | null>(null);
+  const [showRaw, setShowRaw] = useState(false);
   const patchDetail = useStore((s) => s.patchDetail);
   const appRunning = useStore((s) => s.app.running);
   // Short acknowledgement after « Relancer l'étape échouée », so the click never looks unheard.
@@ -321,16 +344,20 @@ export function ProjectPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [specAfterReply, cadrageMsgs.length, lastCadrage?.role, detail?.status]);
 
-  // A SPEC generated during this visit is announced (it appears above the conversation): the
+  // A SPEC generated during this visit is announced inside the SPEC block itself, right under the
+  // tabs (plus a screen-reader status): no banner above the tabs pushing the SPEC down, and the
   // page never scrolls by itself, so the title, the status and the actions stay where they are.
   // (The wait for the reply before generating does not count: a failed reply turn must not announce a SPEC.)
   const specBusyNow = Boolean(detail?.id === id && detail.specGenerating) || busyAction === 'spec';
   const wasSpecBusy = useRef(false);
+  const [specFresh, setSpecFresh] = useState(false);
   useEffect(() => {
-    if (specBusyNow) wasSpecBusy.current = true;
-    else if (wasSpecBusy.current) {
+    if (specBusyNow) {
+      wasSpecBusy.current = true;
+      setSpecFresh(false);
+    } else if (wasSpecBusy.current) {
       wasSpecBusy.current = false;
-      setRetryNotice(T.specReadyNotice);
+      setSpecFresh(true);
     }
   }, [specBusyNow]);
 
@@ -444,12 +471,13 @@ export function ProjectPage() {
           />
         </span>
       )}
-      {/* Rare and destructive: one click away, in every state where it applies, never a red button. */}
-      {!['deployed', 'canceled'].includes(detail.status) && (
-        <MoreActions disabled={busyAction !== null} busy={busyAction === 'cancel'} onAbandon={() => setConfirm('abandon')} />
-      )}
     </>
   );
+  // Rare and destructive: one click away, in every state where it applies, never a red button.
+  const menu = !['deployed', 'canceled'].includes(detail.status) ? (
+    <MoreActions disabled={busyAction !== null} busy={busyAction === 'cancel'} onAbandon={() => setConfirm('abandon')} />
+  ) : undefined;
+  const hasSecondary = REOPENABLE_STATUSES.includes(detail.status) || ['building', 'queued', 'canceled'].includes(detail.status);
 
   const TABS: Tab[] = ['cadrage', 'pipeline', 'artifacts', 'apercu', 'deploy'];
 
@@ -496,8 +524,9 @@ export function ProjectPage() {
             )}
           </>
         }
-        secondaryActions={secondaryActions}
+        secondaryActions={hasSecondary ? secondaryActions : undefined}
         primaryAction={primaryAction}
+        menu={menu}
       />
 
       {failure && (
@@ -515,15 +544,31 @@ export function ProjectPage() {
           <div>{failure.cause}</div>
           {failedNow && <div className="mt-1 text-fg-muted">{T.failedNext}</div>}
           {failure.stepLabel && (
-            <details className="mt-1">
-              <summary className="inline-flex min-h-11 cursor-pointer items-center underline underline-offset-4">{T.details}</summary>
-              <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-caption text-fg-soft">{failure.raw}</pre>
-            </details>
+            <div className="mt-1">
+              <button
+                type="button"
+                aria-expanded={showRaw}
+                aria-controls="failure-details"
+                onClick={() => setShowRaw((o) => !o)}
+                className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-md px-1 underline underline-offset-4"
+              >
+                <Icon name={showRaw ? 'chevron-down' : 'chevron-right'} />
+                {T.details}
+              </button>
+              {showRaw && (
+                <pre id="failure-details" className="mt-1 whitespace-pre-wrap break-words font-mono text-caption text-fg-soft">
+                  {failure.raw}
+                </pre>
+              )}
+            </div>
           )}
         </Alert>
       )}
       {actionError && <Alert tone="danger">{actionError}</Alert>}
-      <Toast message={retryNotice && !failure ? retryNotice : null} busy={retryNotice !== T.specReadyNotice} icon="check" tone={retryNotice === T.specReadyNotice ? 'success' : 'accent'} />
+      <Toast message={retryNotice && !failure ? retryNotice : null} busy icon="check" tone="accent" />
+      <div role="status" className="sr-only">
+        {specFresh && detail.status === 'spec_ready' ? T.specReadyNotice : ''}
+      </div>
 
       {/* Same state header on every tab; the button only where it leads somewhere else. */}
       {awaitingDeploy && (
@@ -549,6 +594,8 @@ export function ProjectPage() {
         onChange={setTab}
         tabs={TABS.map((t) => ({
           id: t,
+          // The approval waits in « Déploiement »: on a phone that tab is scrolled into view.
+          attention: t === 'deploy' && awaitingDeploy,
           label: (
             <>
               {T.tabs[t]}
@@ -567,7 +614,7 @@ export function ProjectPage() {
         {activeTab === 'cadrage' && (
           <>
             {detail.status === 'spec_ready' && !specBusy && (
-              <SpecPreview projectId={id} version={`${detail.status}-${detail.specGenerating}`} onOpenArtifacts={() => setTab('artifacts')} />
+              <SpecPreview projectId={id} version={`${detail.status}-${detail.specGenerating}`} fresh={specFresh} onOpenArtifacts={() => setTab('artifacts')} />
             )}
             <ChatPanel
               projectId={id}

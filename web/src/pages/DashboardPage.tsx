@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client.js';
 import { useSse } from '../api/sse.js';
 import { useStore } from '../store/useStore.js';
-import { ProjectCard } from '../components/ProjectCard.js';
+import { needsAction, ProjectCard } from '../components/ProjectCard.js';
 import { NewProjectModal } from '../components/NewProjectModal.js';
 import { QuotaBanner, QuotaGauge } from '../components/QuotaBanner.js';
 import { T } from '../i18n/fr.js';
@@ -41,6 +41,8 @@ export function DashboardPage() {
     () => Object.values(projects).sort((a, b) => urgency(a.status) - urgency(b.status) || b.createdAt - a.createdAt),
     [projects],
   );
+  const todo = all.filter((p) => needsAction(p.status));
+  const others = all.filter((p) => !needsAction(p.status));
   const active = queue.activeIds.map((id) => projects[id]).filter(Boolean);
   const queued = queue.queuedIds.map((id) => projects[id]).filter(Boolean);
   const slots = settings?.maxConcurrentBuilds ?? 2;
@@ -96,7 +98,18 @@ export function DashboardPage() {
         </Section>
       )}
 
-      <Section card={false} className="order-2 md:order-none" title={T.allProjects}>
+      {/* Projects waiting on the user get their own group, first: the one to handle is found at a glance. */}
+      {todo.length > 0 && (
+        <Section card={false} className="order-1 md:order-none" title={T.todoProjects(todo.length)} description={T.todoProjectsHint}>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {todo.map((p) => (
+              <ProjectCard key={p.id} p={p} />
+            ))}
+          </div>
+        </Section>
+      )}
+
+      <Section card={false} className="order-2 md:order-none" title={todo.length > 0 ? T.otherProjects : T.allProjects}>
         {all.length === 0 ? (
           <EmptyState
             icon="folder"
@@ -107,9 +120,11 @@ export function DashboardPage() {
               </Button>
             }
           />
+        ) : others.length === 0 ? (
+          <p className="text-fg-muted">{T.noOtherProjects}</p>
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {all.map((p) => (
+            {others.map((p) => (
               <ProjectCard key={p.id} p={p} />
             ))}
           </div>

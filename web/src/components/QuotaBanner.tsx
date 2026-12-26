@@ -46,6 +46,8 @@ function WindowGauge({ onScheduleCut }: { onScheduleCut: () => void }) {
         </span>
       </div>
       {pct !== null && <ProgressBar className="mt-2" value={pct} tone={tone} label={T.windowCeiling(fmtCount(w.estimatedCeiling ?? 0), pct)} />}
+      {/* « jetons » and « quota » said in plain words, visible (not only in a tooltip). */}
+      <p className="mt-1.5 text-caption text-fg-muted">{T.windowExplain}</p>
     </Card>
   );
 }

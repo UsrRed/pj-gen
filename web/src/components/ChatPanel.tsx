@@ -163,8 +163,13 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
         )}
       </div>
 
-      {/* Sticky composer: the reply field and the next step stay on screen while reading. */}
-      <div className="sticky bottom-0 z-20 rounded-b-lg bg-surface-1/95 p-3 shadow-overlay backdrop-blur" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+      {/* Sticky composer: the reply field and the next step stay on screen while reading. Opaque and
+          set off by a top rule, so it never blends into the thread; on a phone the field is one line
+          until it is focused or filled, so it covers as little of the conversation as possible. */}
+      <div
+        className="sticky bottom-0 z-20 rounded-b-lg border-t border-line-strong bg-surface-1 p-3 shadow-overlay"
+        style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+      >
         {disabled && disabledHint && <div className="mb-2 text-caption text-warning-fg">{disabledHint}</div>}
         {error && (
           <Alert tone="danger" className="mb-2">
@@ -173,7 +178,8 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
         )}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
           <Textarea
-            className="max-h-48 min-h-20 sm:min-h-11 sm:flex-1"
+            rows={1}
+            className={cx('max-h-48 sm:min-h-11 sm:flex-1 sm:focus:min-h-11', input ? 'min-h-20' : 'min-h-11 focus:min-h-20')}
             aria-label={T.chatPlaceholder}
             placeholder={T.chatPlaceholder}
             value={input}

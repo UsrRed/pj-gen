@@ -4,7 +4,7 @@ import { StatusBadge } from './StatusBadge.js';
 import { STEP_LABELS, T } from '../i18n/fr.js';
 import { fmtTokens, tokensTitle } from '../lib/format.js';
 import { describeError } from '../lib/errorText.js';
-import { Icon, interactiveCardClass, ProgressBar } from '../ui/index.js';
+import { attentionCardClass, cx, Icon, interactiveCardClass, ProgressBar } from '../ui/index.js';
 
 /** What the user is expected to do next, for statuses that wait on them. */
 const ACTION_HINTS: Partial<Record<ProjectSummary['status'], string>> = {
@@ -16,6 +16,9 @@ const ACTION_HINTS: Partial<Record<ProjectSummary['status'], string>> = {
   interrupted: 'À reprendre',
   paused_user: 'À reprendre',
 };
+
+/** The project waits on the user (an action label is shown on its card). */
+export const needsAction = (s: ProjectSummary['status']) => ACTION_HINTS[s] !== undefined;
 
 const DONE_STATUSES = ['awaiting_deploy_approval', 'deploying', 'deploy_failed', 'deployed'];
 
@@ -30,7 +33,7 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
   const failed = p.status === 'failed' || p.status === 'deploy_failed';
   const tone = failed ? 'danger' : allDone ? 'success' : 'accent';
   return (
-    <Link to={`/projects/${p.id}`} className={interactiveCardClass}>
+    <Link to={`/projects/${p.id}`} className={cx(interactiveCardClass, !compact && needsAction(p.status) && attentionCardClass)}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-title font-semibold text-fg">{p.title}</div>
@@ -63,12 +66,12 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
                   {`Étape ${allDone ? total : curIdx + 1}/${total}`}
                   {p.tasksTotal > 0 && ` · ${T.tasks} ${p.tasksDone}/${p.tasksTotal}`}
                 </span>
-                <span className="tabular-nums">{progress} %</span>
+                {/* The bar below carries the value for screen readers (named « Progression NN % »). */}
+                <span aria-hidden="true" className="tabular-nums">
+                  {progress} %
+                </span>
               </div>
-              {/* Inside a link the bar's value would be read a second time (« 31 % 31 »): the text above says it. */}
-              <div aria-hidden="true">
-                <ProgressBar className="mt-1" value={progress} tone={tone} label={`${T.progress} ${progress} %`} />
-              </div>
+              <ProgressBar className="mt-1" value={progress} tone={tone} label={`${T.progress} ${progress} %`} />
             </div>
           )}
           {p.errorMessage &&
@@ -83,8 +86,8 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
               );
             })()}
           {ACTION_HINTS[p.status] && (
-            // Accent = « your move » (the call-to-act colour); amber stays for warnings only.
-            <div className="mt-3 flex items-center gap-1.5 font-medium text-accent-fg">
+            // Amber = « your move », distinct from the accent of links and identifiers (DESIGN-SYSTEM rule 7).
+            <div className="mt-3 flex items-center gap-1.5 font-semibold text-warning-fg">
               <Icon name="arrow-right" />
               {ACTION_HINTS[p.status]}
             </div>

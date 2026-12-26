@@ -65,8 +65,8 @@
   /* Type: four levels + mono. Weight is set by the components (PageHeader, Section…). */
   --font-sans: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
-  --text-display: 1.375rem; /* 22 px — page title */
-  --text-display--line-height: 1.875rem;
+  --text-display: 1.5rem; /* 24 px — page title (the only text at this size: content headings stop at `title`) */
+  --text-display--line-height: 2rem;
   --text-title: 1.0625rem; /* 17 px — section title, dialog title */
   --text-title--line-height: 1.5rem;
   --text-body: 0.875rem; /* 14 px — everything else */

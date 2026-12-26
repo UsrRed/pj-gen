@@ -154,11 +154,13 @@ function Shell({ children }: { children: React.ReactNode }) {
         <div role="note" className="border-b border-line bg-surface-1">
           <p className="mx-auto flex max-w-6xl items-start gap-2 px-4 py-2 text-caption text-fg-soft">
             <Icon name="info" className="mt-0.5 shrink-0 text-info-fg" />
-            {T.demoBanner}
+            {/* Phone: one short line, so the page content starts higher; the full sentence on wider screens. */}
+            <span className="sm:hidden">{T.demoBannerShort}</span>
+            <span className="hidden sm:inline">{T.demoBanner}</span>
           </p>
         </div>
       )}
-      <main className="mx-auto min-w-0 max-w-6xl px-4 py-6">{children}</main>
+      <main className="mx-auto min-w-0 max-w-6xl px-4 py-4 sm:py-6">{children}</main>
     </div>
   );
 }

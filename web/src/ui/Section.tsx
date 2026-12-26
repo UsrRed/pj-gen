@@ -15,7 +15,7 @@ export interface SectionProps {
   children?: ReactNode;
 }
 
-/** A titled block: the same section title style everywhere (text-title, semibold). */
+/** A titled block: the same section title style everywhere (text-title, bold — clearly above body text). */
 export function Section({ title, description, actions, card = true, id, className, children }: SectionProps) {
   const auto = useId();
   const titleId = `${id ?? auto}-title`;
@@ -23,7 +23,7 @@ export function Section({ title, description, actions, card = true, id, classNam
     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
       {/* basis-60: on a phone the actions drop under the title instead of squeezing it into a narrow column. */}
       <div className="min-w-0 flex-1 basis-60">
-        <h2 id={titleId} className="text-title font-semibold text-fg">
+        <h2 id={titleId} className="text-title font-bold text-fg">
           {title}
         </h2>
         {description && <p className="mt-0.5 text-fg-muted">{description}</p>}

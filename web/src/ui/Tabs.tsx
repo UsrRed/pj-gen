@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { cx } from './cx.js';
+import { Icon } from './Icon.js';
 
 export interface TabItem<K extends string> {
   id: K;
   label: ReactNode;
   /** Small indicator after the label (dot, count). Decorative: describe it in `label` if it matters. */
   indicator?: ReactNode;
+  /** The tab holds the user's next action: on a narrow screen it is scrolled into view too (with the active one). */
+  attention?: boolean;
 }
 
 export interface TabsProps<K extends string> {
@@ -25,8 +28,8 @@ export const panelId = (prefix: string, id: string) => `${prefix}-panel-${id}`;
 /**
  * WAI-ARIA tabs (automatic activation): ← → Home End move and select, only the active tab is in
  * the Tab order. Flat (underline on the active tab, no card around the bar). Always ONE row: on a
- * narrow screen the bar scrolls sideways, keeps the active tab in view, and a fade on the edge
- * shows that more tabs follow.
+ * narrow screen the bar scrolls sideways, keeps the active (and `attention`) tab in view, and a
+ * fade + chevron on the edge shows that more tabs follow.
  */
 export function Tabs<K extends string>({ tabs, value, onChange, label, idPrefix, className }: TabsProps<K>) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -46,16 +49,32 @@ export function Tabs<K extends string>({ tabs, value, onChange, label, idPrefix,
     return () => window.removeEventListener('resize', measure);
   }, [measure, tabs.length]);
 
+  // Keep the active tab in view — and the tab that waits on the user as well, when both fit.
+  const attentionId = tabs.find((t) => t.attention)?.id;
   useEffect(() => {
     const list = listRef.current;
     const el = list?.querySelector<HTMLElement>('[aria-selected="true"]');
     if (!list || !el) return;
-    const left = el.offsetLeft - list.offsetLeft;
-    const right = left + el.offsetWidth;
+    const span = (n: HTMLElement) => [n.offsetLeft - list.offsetLeft, n.offsetLeft - list.offsetLeft + n.offsetWidth];
+    let [left, right] = span(el);
+    const attId = attentionId !== undefined ? tabId(idPrefix, attentionId) : null;
+    const att = attId ? Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]')).find((n) => n.id === attId) : undefined;
+    if (att && att !== el) {
+      const [aLeft, aRight] = span(att);
+      if (Math.max(right, aRight) - Math.min(left, aLeft) + 16 <= list.clientWidth) {
+        left = Math.min(left, aLeft);
+        right = Math.max(right, aRight);
+      }
+    }
     if (left < list.scrollLeft) list.scrollLeft = left - 8;
     else if (right > list.scrollLeft + list.clientWidth) list.scrollLeft = right - list.clientWidth + 8;
     measure();
-  }, [value, measure]);
+  }, [value, attentionId, idPrefix, measure]);
+
+  const scrollBy = (dir: 1 | -1) => {
+    const list = listRef.current;
+    if (list) list.scrollBy({ left: dir * list.clientWidth * 0.6, behavior: 'smooth' });
+  };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = tabs.findIndex((t) => t.id === value);
@@ -93,7 +112,7 @@ export function Tabs<K extends string>({ tabs, value, onChange, label, idPrefix,
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(t.id)}
               className={cx(
-                'inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-3 font-medium transition-colors sm:px-4',
+                'inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 font-medium transition-colors sm:px-4',
                 selected ? 'border-accent-solid text-fg' : 'border-transparent text-fg-muted hover:border-line-strong hover:text-fg',
               )}
             >
@@ -103,9 +122,26 @@ export function Tabs<K extends string>({ tabs, value, onChange, label, idPrefix,
           );
         })}
       </div>
-      {/* Edge fades: decorative hint that the row scrolls (the tabs stay reachable by keyboard). */}
-      {more.left && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-linear-to-r from-page" />}
-      {more.right && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-linear-to-l from-page" />}
+      {/* Edge cues: a fade plus a chevron show that the row scrolls; tapping one scrolls it. Hidden from
+          assistive tech and out of the Tab order — every tab stays reachable with the arrow keys. */}
+      {more.left && (
+        <span
+          aria-hidden="true"
+          onClick={() => scrollBy(-1)}
+          className="absolute inset-y-0 left-0 flex w-11 cursor-pointer items-center justify-start bg-linear-to-r from-page from-50% text-fg-soft"
+        >
+          <Icon name="chevron-left" />
+        </span>
+      )}
+      {more.right && (
+        <span
+          aria-hidden="true"
+          onClick={() => scrollBy(1)}
+          className="absolute inset-y-0 right-0 flex w-11 cursor-pointer items-center justify-end bg-linear-to-l from-page from-50% text-fg-soft"
+        >
+          <Icon name="chevron-right" />
+        </span>
+      )}
     </div>
   );
 }

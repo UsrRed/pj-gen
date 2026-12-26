@@ -27,3 +27,7 @@ export function Card({ level = 1, padding = 'md', as: As = 'div', className, chi
 /** Class string for a clickable card (links): hover lift + raised shadow. */
 export const interactiveCardClass =
   'block rounded-lg bg-surface-1 p-4 sm:p-5 transition-[background-color,box-shadow] duration-150 ease-out hover:bg-surface-2 hover:shadow-raised';
+
+/** Added to a card that waits on the user (« à toi de jouer »): amber edge on the left, never alone —
+ *  the card also says what is expected in words. */
+export const attentionCardClass = 'border-l-4 border-warning-solid';

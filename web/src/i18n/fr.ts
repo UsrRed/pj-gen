@@ -101,6 +101,10 @@ export const T = {
   activeBuilds: 'Constructions actives',
   queue: "File d'attente",
   allProjects: 'Tous les projets',
+  todoProjects: (n: number) => `À traiter (${n})`,
+  todoProjectsHint: 'Ces projets attendent une action de ta part, les plus urgents d’abord.',
+  otherProjects: 'Autres projets',
+  noOtherProjects: 'Tous tes projets attendent une action : ils sont listés ci-dessus.',
   noProjects: 'Aucun projet pour l’instant — crée le premier.',
   emptySlot: 'Emplacement de construction libre',
   noActiveBuilds: 'Aucune construction en cours.',
@@ -163,10 +167,10 @@ export const T = {
   details: 'Détails techniques',
   buildDoneBanner: 'Construction terminée — prochaine étape : approuver le déploiement.',
   buildDoneGo: 'Voir le déploiement',
-  specReadyNotice: 'La spécification est prête : relis-la ci-dessous, puis valide-la pour lancer la construction.',
+  specReadyNotice: 'La spécification est prête : relis-la, puis valide-la pour lancer la construction.',
   stepCounter: (i: number, n: number, label: string) => `Étape ${i}/${n} — ${label}`,
   stepNotRun: 'Étape pas encore exécutée',
-  stepDoneNoLogShort: 'auto',
+  stepDoneNoLogShort: 'automatique',
   stepDoneNoLog: 'Étape validée automatiquement (contrôle sans session d’IA, ou non requise pour cette taille de projet) : elle n’a pas de journal.',
   stepDetail: 'Détail de l’étape',
   stepsListLabel: 'Étapes de la construction',
@@ -202,6 +206,7 @@ export const T = {
   menu: 'Menu',
   demoBanner:
     'Mode démonstration : aucune IA n’est appelée. Les réponses du cadrage, la spécification et la construction sont simulées — leur contenu ne reflète pas ta demande.',
+  demoBannerShort: 'Mode démonstration : aucune IA appelée, tout est simulé.',
   sendEmptyHint: 'Écris d’abord ta réponse dans le champ',
   unsentDraftHint:
     'Ta réponse n’est pas encore envoyée : « Envoyer » la transmet à l’assistant, « Envoyer et générer la spécification » la transmet puis rédige la spécification dès qu’il a répondu.',
@@ -355,7 +360,8 @@ export const T = {
   openFolder: 'Ouvrir le dossier',
   openFolderHint: 'Ouvre le gestionnaire de fichiers sur la machine qui héberge pj-gen',
   improve: 'Demander une amélioration',
-  improveHint: 'Ouvre une nouvelle itération : tu décris ce qu’il faut réviser ou ajouter, puis le projet repasse en cadrage.',
+  improveHint:
+    'Pour un changement de fond : ouvre une nouvelle itération, tu décris ce qu’il faut réviser ou ajouter, puis le projet repasse en cadrage. Pour une simple retouche, utilise « Petite modification rapide » (onglet Construction).',
   improveTitle: 'Améliorer le projet',
   improveDesc:
     "Décris ce que tu veux réviser/ajouter. Le projet repasse en cadrage (itération suivante), puis rejoint la file de construction autonome — seules les nouvelles tâches seront implémentées.",
@@ -368,6 +374,8 @@ export const T = {
   microTitle: 'Petite modification rapide',
   microDesc:
     'Petite modification sans refaire le cycle complet : la demande devient une tâche unique, réalisée puis vérifiée. Si une construction est en cours, elle s’y ajoute ; sinon le projet rejoint la file.',
+  microVsImprove:
+    'Une retouche précise (un libellé, un réglage), réalisée tout de suite sans repasser par le cadrage. Pour revoir ou agrandir le projet, utilise plutôt « Demander une amélioration ».',
   microPlaceholder: 'Ex. : corrige le libellé du bouton d’export ; ajoute un raccourci clavier R pour recommencer…',
   microSubmit: 'Lancer',
   microAppended: (t: string) => `Tâche ${t} ajoutée à la construction en cours.`,
@@ -470,6 +478,8 @@ gh auth login
     'Ton abonnement Claude limite la consommation sur des fenêtres glissantes de 5 h. Une fois le quota atteint, les constructions se mettent en pause et reprennent seules à la remise à zéro.',
   windowReset: (time: string) => `remise à zéro à ${time}`,
   windowCeiling: (ceiling: string, pct: number) => `plafond estimé ~${ceiling} (${pct} %)`,
+  windowExplain:
+    'Jetons = unité de consommation de l’IA (le texte qu’elle lit et écrit). Ton abonnement Claude en autorise un volume par fenêtre de 5 h ; au-delà, les constructions attendent la remise à zéro.',
   windowNoData: 'Quota des 5 dernières heures : consommation inconnue (aucune session récente)',
   statsDays: 'Consommation par jour (14 derniers jours)',
   statsPerStep: 'Consommation par étape de la construction',
