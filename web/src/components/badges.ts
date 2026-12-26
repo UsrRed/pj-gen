@@ -49,9 +49,9 @@ export const ACCESS_STATUS_TONES: Record<AccessStatus, Tone> = {
   skipped: 'neutral',
 };
 
-/** Task phases are information, not states: neutral except the two barrier phases. */
+/** Task phases are information, not states: always neutral (the cyan `info` belongs to statuses). */
 export const TASK_PHASE_TONES: Record<TaskPhase, Tone> = {
-  foundation: 'info',
+  foundation: 'neutral',
   core: 'neutral',
   polish: 'neutral',
 };

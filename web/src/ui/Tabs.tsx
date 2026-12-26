@@ -19,6 +19,9 @@ export interface TabsProps<K extends string> {
   label: string;
   /** Prefix of the tab / panel ids (`${idPrefix}-tab-${id}`, `${idPrefix}-panel-${id}`). */
   idPrefix: string;
+  /** Names of the edge chevrons. Given: they are real buttons (touch + screen readers). Absent: the
+   *  chevrons are a purely decorative cue (hidden, not clickable). */
+  scrollLabels?: { prev: string; next: string };
   className?: string;
 }
 
@@ -31,7 +34,7 @@ export const panelId = (prefix: string, id: string) => `${prefix}-panel-${id}`;
  * narrow screen the bar scrolls sideways, keeps the active (and `attention`) tab in view, and a
  * fade + chevron on the edge shows that more tabs follow.
  */
-export function Tabs<K extends string>({ tabs, value, onChange, label, idPrefix, className }: TabsProps<K>) {
+export function Tabs<K extends string>({ tabs, value, onChange, label, idPrefix, scrollLabels, className }: TabsProps<K>) {
   const listRef = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState({ left: false, right: false });
 
@@ -111,8 +114,10 @@ export function Tabs<K extends string>({ tabs, value, onChange, label, idPrefix,
               aria-controls={panelId(idPrefix, t.id)}
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(t.id)}
+              /* Phone: caption size, tight padding and an even share of the width, so five short tabs fit
+                 a 360 px screen without scrolling; wider: body size, roomy padding, left-aligned. */
               className={cx(
-                'inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 font-medium transition-colors sm:px-4',
+                'inline-flex min-h-11 shrink-0 grow items-center justify-center gap-1 whitespace-nowrap border-b-2 px-1.5 text-caption font-medium transition-colors sm:grow-0 sm:gap-1.5 sm:px-4 sm:text-body',
                 selected ? 'border-accent-solid text-fg' : 'border-transparent text-fg-muted hover:border-line-strong hover:text-fg',
               )}
             >
@@ -122,26 +127,33 @@ export function Tabs<K extends string>({ tabs, value, onChange, label, idPrefix,
           );
         })}
       </div>
-      {/* Edge cues: a fade plus a chevron show that the row scrolls; tapping one scrolls it. Hidden from
-          assistive tech and out of the Tab order — every tab stays reachable with the arrow keys. */}
-      {more.left && (
-        <span
-          aria-hidden="true"
-          onClick={() => scrollBy(-1)}
-          className="absolute inset-y-0 left-0 flex w-11 cursor-pointer items-center justify-start bg-linear-to-r from-page from-50% text-fg-soft"
-        >
-          <Icon name="chevron-left" />
-        </span>
-      )}
-      {more.right && (
-        <span
-          aria-hidden="true"
-          onClick={() => scrollBy(1)}
-          className="absolute inset-y-0 right-0 flex w-11 cursor-pointer items-center justify-end bg-linear-to-l from-page from-50% text-fg-soft"
-        >
-          <Icon name="chevron-right" />
-        </span>
-      )}
+      {/* Edge cues: a fade plus a chevron show that the row scrolls. With `scrollLabels` each one is a
+          named button (out of the Tab order — the arrow keys already reach every tab); without, a
+          decorative, non-clickable cue. */}
+      {(['left', 'right'] as const).map((side) => {
+        if (!more[side]) return null;
+        const cls = cx(
+          'absolute inset-y-0 flex w-11 items-center text-fg-soft',
+          side === 'left' ? 'left-0 justify-start bg-linear-to-r from-page from-50%' : 'right-0 justify-end bg-linear-to-l from-page from-50%',
+        );
+        const icon = <Icon name={side === 'left' ? 'chevron-left' : 'chevron-right'} />;
+        return scrollLabels ? (
+          <button
+            key={side}
+            type="button"
+            tabIndex={-1}
+            aria-label={side === 'left' ? scrollLabels.prev : scrollLabels.next}
+            onClick={() => scrollBy(side === 'left' ? -1 : 1)}
+            className={cls}
+          >
+            {icon}
+          </button>
+        ) : (
+          <span key={side} aria-hidden="true" className={cx(cls, 'pointer-events-none')}>
+            {icon}
+          </span>
+        );
+      })}
     </div>
   );
 }

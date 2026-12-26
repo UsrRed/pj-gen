@@ -54,14 +54,16 @@ body {
 .prose-chat h3 {
   @apply mb-1.5 text-fg;
 }
+/* Three distinct levels within the `title` cap: h1 = title size, bold, underlined by a rule;
+   h2 = title size, semibold; h3 = body size, bold. Body text stays text-body regular. */
 .prose-chat h1 {
-  @apply mt-4 text-title font-bold;
+  @apply mt-5 border-b border-line pb-1.5 text-title font-bold;
 }
 .prose-chat h2 {
-  @apply mt-4 text-body font-bold;
+  @apply mt-5 text-title font-semibold;
 }
 .prose-chat h3 {
-  @apply mt-3 text-body font-semibold text-fg-soft;
+  @apply mt-3 text-body font-bold text-fg-soft;
 }
 .prose-chat > :first-child {
   @apply mt-0;

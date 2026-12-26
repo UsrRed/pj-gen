@@ -50,16 +50,16 @@ export function DashboardPage() {
   const quota = useStore((s) => s.quota);
   const consumed = quota?.window.tokensInWindow.total ?? 0;
 
-  // Mobile: the projects (sorted by urgency) come first, the gauge and build slots after them,
-  // so a project needing action is visible without scrolling — and a one-line summary under the
-  // title keeps « is something building, how much quota is left » visible at a glance.
+  // One order for every width, DOM = visual order (no CSS `order`): projects to handle, then the
+  // running builds, the queue, the other projects, and the quota gauge last. A one-line summary
+  // under the title keeps « is something building, how much quota is left » visible at a glance.
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title={T.dashboard}
         compact
         meta={
-          <a href="#activite" className="inline-flex min-h-11 items-center gap-2 text-fg-soft underline-offset-4 hover:underline md:hidden">
+          <a href="#activite" className="inline-flex min-h-11 items-center gap-2 text-fg-soft underline-offset-4 hover:underline">
             <Icon name={active.length ? 'loader' : 'clock'} className={active.length ? 'animate-spin text-accent-fg' : ''} />
             {T.dashboardSummary(active.length, slots, consumed ? fmtCount(consumed) : null)}
           </a>
@@ -72,11 +72,18 @@ export function DashboardPage() {
       />
       <QuotaBanner gauge={false} />
 
-      <div id="activite" className="order-3 scroll-mt-24 md:order-none">
-        <QuotaGauge />
-      </div>
+      {/* Projects waiting on the user get their own group, first: the one to handle is found at a glance. */}
+      {todo.length > 0 && (
+        <Section card={false} title={T.todoProjects(todo.length)} description={T.todoProjectsHint}>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {todo.map((p) => (
+              <ProjectCard key={p.id} p={p} />
+            ))}
+          </div>
+        </Section>
+      )}
 
-      <Section card={false} className="order-4 md:order-none" title={`${T.activeBuilds} (${active.length}/${slots})`}>
+      <Section card={false} title={`${T.activeBuilds} (${active.length}/${slots})`}>
         {active.length === 0 ? (
           <EmptyState compact icon="clock" title={T.noActiveBuilds} description={T.noActiveBuildsHint} />
         ) : (
@@ -89,7 +96,7 @@ export function DashboardPage() {
       </Section>
 
       {queued.length > 0 && (
-        <Section card={false} className="order-5 md:order-none" title={`${T.queue} (${queued.length})`}>
+        <Section card={false} title={`${T.queue} (${queued.length})`}>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
             {queued.map((p) => (
               <ProjectCard key={p.id} p={p} compact />
@@ -98,18 +105,7 @@ export function DashboardPage() {
         </Section>
       )}
 
-      {/* Projects waiting on the user get their own group, first: the one to handle is found at a glance. */}
-      {todo.length > 0 && (
-        <Section card={false} className="order-1 md:order-none" title={T.todoProjects(todo.length)} description={T.todoProjectsHint}>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {todo.map((p) => (
-              <ProjectCard key={p.id} p={p} />
-            ))}
-          </div>
-        </Section>
-      )}
-
-      <Section card={false} className="order-2 md:order-none" title={todo.length > 0 ? T.otherProjects : T.allProjects}>
+      <Section card={false} title={todo.length > 0 ? T.otherProjects : T.allProjects}>
         {all.length === 0 ? (
           <EmptyState
             icon="folder"
@@ -130,6 +126,11 @@ export function DashboardPage() {
           </div>
         )}
       </Section>
+
+      {/* Background information last; the one-line summary under the title keeps it visible at a glance. */}
+      <div id="activite" className="scroll-mt-24">
+        <QuotaGauge />
+      </div>
 
       {showNew && <NewProjectModal onClose={() => setShowNew(false)} />}
     </div>

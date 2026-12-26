@@ -24,7 +24,8 @@ export function EmptyState({
         <Icon name={icon} size={18} />
         <div className="min-w-0 flex-1">
           <span className="text-fg-soft">{title}</span>
-          {description && <span className="ml-1">{description}</span>}
+          {/* A real space (not a margin): the two sentences must not run together in the text read aloud. */}
+          {description && <>{' '}<span>{description}</span></>}
         </div>
         {action}
       </div>

@@ -230,7 +230,7 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
       </Card>
 
       {detail.tasks.length > 0 && (
-        <Section title={T.tasks}>
+        <Section title={T.tasks} description={T.tasksHint}>
           <ul className="space-y-1">
             {detail.tasks.map((t) => {
               // Why a task hasn't started yet: the keys (or phase) it is still waiting on.

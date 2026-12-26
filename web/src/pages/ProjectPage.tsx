@@ -152,18 +152,20 @@ function MoreActions({ disabled, busy, onAbandon }: { disabled: boolean; busy: b
   }, [open]);
   return (
     <div ref={ref} className="relative">
-      {/* A real button. Phone: icon only (named for screen readers), on the title row; wider: icon + text. */}
+      {/* A real button, always with visible text. Phone: short « Actions » on the title row (outlined,
+          so it reads as a control); wider: « Autres actions ». The accessible name is the same everywhere. */}
       <button
         type="button"
         aria-expanded={open}
         aria-haspopup="true"
-        title={T.moreActions}
+        aria-label={T.moreActions}
         onClick={() => setOpen((o) => !o)}
-        className={cx(buttonClass({ variant: 'ghost' }), 'max-sm:w-11 max-sm:!px-0')}
+        className={cx(buttonClass({ variant: 'ghost' }), 'max-sm:!px-2.5 max-sm:ring-1 max-sm:ring-line-strong')}
       >
         {busy ? <Spinner /> : <Icon name="more" />}
-        <span className="sr-only sm:not-sr-only">{T.moreActions}</span>
-        <Icon name="chevron-down" className="hidden sm:block" />
+        <span className="sm:hidden">{T.moreActionsShort}</span>
+        <span className="hidden sm:inline">{T.moreActions}</span>
+        <Icon name="chevron-down" />
       </button>
       {open && (
         <div className="absolute right-0 z-30 mt-1 min-w-56 rounded-md bg-surface-2 p-1 shadow-overlay">
@@ -418,7 +420,7 @@ export function ProjectPage() {
   const failedNow = detail.status === 'failed' || detail.status === 'deploy_failed';
   const inCadrage = ['draft', 'spec_ready'].includes(detail.status);
   const validateButton = (variant: 'primary' | 'secondary' = 'primary') => (
-    <Button variant={variant} icon="play" busy={busyAction === 'validate'} busyLabel={T.validateBusy} disabled={specBusy || busyAction !== null} onClick={() => setConfirm('validate')}>
+    <Button variant={variant} icon="play" aria-haspopup="dialog" busy={busyAction === 'validate'} busyLabel={T.validateBusy} disabled={specBusy || busyAction !== null} onClick={() => setConfirm('validate')}>
       {T.validateSpec}
     </Button>
   );
@@ -489,7 +491,7 @@ export function ProjectPage() {
       <PageHeader
         title={detail.title}
         breadcrumb={
-          <Link to="/" className="inline-flex min-h-11 items-center gap-1 underline-offset-4 hover:text-fg hover:underline sm:min-h-0">
+          <Link to="/" className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-md px-2 underline-offset-4 hover:text-fg hover:underline sm:min-h-0 pointer-coarse:min-h-11">
             <Icon name="chevron-left" size={14} />
             {T.breadcrumbHome}
           </Link>
@@ -502,7 +504,9 @@ export function ProjectPage() {
         }
         meta={
           <>
-            <span className="hidden break-all font-mono sm:inline">{detail.slug}</span>
+            <span className="hidden cursor-help break-all sm:inline" title={T.slugHint}>
+              {T.slugTag} : <span className="font-mono text-fg-soft">{detail.slug}</span>
+            </span>
             <span title={detail.size ? `${SIZE_HINTS[detail.size]}${inCadrage ? '' : `\n${T.sizeFrozen}`}` : T.sizeAutoHint}>
               {T.sizeTag} : {detail.size ? SIZE_LABELS[detail.size] : T.sizeAutoShort}
             </span>
@@ -518,8 +522,8 @@ export function ProjectPage() {
             )}
             {detail.currentStepKey && (
               <span>
-                {STEP_LABELS[detail.currentStepKey]}
-                {detail.currentTaskKey ? ` ${detail.currentTaskKey}` : ''}
+                {T.currentStepTag} : {STEP_LABELS[detail.currentStepKey]}
+                {detail.currentTaskKey ? ` (${T.taskRef(detail.currentTaskKey)})` : ''}
               </span>
             )}
           </>
@@ -590,6 +594,7 @@ export function ProjectPage() {
       <Tabs
         label={T.projectTabsLabel}
         idPrefix="project"
+        scrollLabels={{ prev: T.tabsPrev, next: T.tabsNext }}
         value={activeTab}
         onChange={setTab}
         tabs={TABS.map((t) => ({
@@ -661,10 +666,9 @@ export function ProjectPage() {
         )}
         {activeTab === 'pipeline' && (
           <>
-            {['deployed', 'awaiting_deploy_approval', 'building', 'failed'].includes(detail.status) && (
-              <MicroPanel projectId={id} requests={detail.microRequests} />
-            )}
+            {/* Progress first. The quick change only once the build is done (never while it runs or has failed). */}
             <PipelinePanel detail={detail} />
+            {['deployed', 'awaiting_deploy_approval'].includes(detail.status) && <MicroPanel projectId={id} requests={detail.microRequests} />}
           </>
         )}
         {activeTab === 'artifacts' && <ArtifactsPanel projectId={id} workspacePath={detail.workspacePath} />}

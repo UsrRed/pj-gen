@@ -7,18 +7,23 @@ import { fmtSize, localizeStamps } from '../lib/format.js';
 import { T } from '../i18n/fr.js';
 import { Alert, Button, Card, cx, Icon } from '../ui/index.js';
 
-/** One folder: a single open/closed chevron (the browser's own marker is hidden, it doubled ours). */
+/** One folder: a real toggle button (role button + aria-expanded), its content shown only when open. */
 function DirNode({ node, onOpen, depth, selected }: { node: ArtifactNode; onOpen: (p: string) => void; depth: number; selected: string | null }) {
   const [open, setOpen] = useState(depth < 1);
   return (
-    <details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
-      <summary className="flex min-h-9 cursor-pointer list-none select-none items-center gap-1.5 rounded-sm px-1 text-fg-soft hover:bg-surface-2 hover:text-fg pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+    <>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-h-9 w-full select-none items-center gap-1.5 rounded-sm px-1 text-left text-fg-soft hover:bg-surface-2 hover:text-fg pointer-coarse:min-h-11"
+      >
         <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} className="text-fg-muted" />
         <Icon name="folder" size={14} className="text-fg-muted" />
         {node.name}
-      </summary>
-      {node.children && <Tree nodes={node.children} onOpen={onOpen} depth={depth + 1} selected={selected} />}
-    </details>
+      </button>
+      {open && node.children && <Tree nodes={node.children} onOpen={onOpen} depth={depth + 1} selected={selected} />}
+    </>
   );
 }
 

@@ -26,7 +26,8 @@ export function Section({ title, description, actions, card = true, id, classNam
         <h2 id={titleId} className="text-title font-bold text-fg">
           {title}
         </h2>
-        {description && <p className="mt-0.5 text-fg-muted">{description}</p>}
+        {/* Help text stays readable on a wide screen: about 70 characters per line at most. */}
+        {description && <p className="mt-0.5 max-w-prose text-fg-muted">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>

@@ -36,7 +36,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { err
 /** Live (SSE) connection: a dot plus its text, never colour alone. */
 function LiveIndicator({ connected, className }: { connected: boolean; className?: string }) {
   return (
-    <span className={cx('flex items-center gap-1.5 text-caption', connected ? 'text-success-fg' : 'text-warning-fg', className)} title={connected ? T.connected : T.disconnected}>
+    <span role="status" className={cx('flex items-center gap-1.5 text-caption', connected ? 'text-success-fg' : 'text-warning-fg', className)} title={connected ? T.connected : T.disconnected}>
       <span aria-hidden="true" className={cx('h-2 w-2 rounded-full', connected ? 'bg-success-solid' : 'animate-pulse bg-warning-solid')} />
       {connected ? T.connected : T.disconnected}
     </span>
