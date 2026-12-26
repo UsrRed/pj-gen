@@ -358,7 +358,7 @@ externe (commentaire d'issue) est `untrusted`.
 ## Validation
 
 `validate.mjs` exécute le schéma, puis ces contrôles sémantiques (chacun vérifié
-par une mutation volontaire du fichier pj-gen, toutes rejetées) :
+par une mutation volontaire du fichier pj-gen ; 16 mutations, toutes rejetées) :
 
 | Contrôle | Mutation testée → message |
 |---|---|
@@ -370,7 +370,9 @@ par une mutation volontaire du fichier pj-gen, toutes rejetées) :
 | `effects: external` sans clé d'idempotence | → `requires an idempotency key` |
 | entrée non fiable vers une étape outillée en écriture ; valeur non fiable passée à un paramètre non déclaré `untrusted`/`caller` | `request_audit` en `workshop` → `untrusted input reaches…` |
 | donnée dérivée vers une étape outillée non isolée ; `tainted_policy` non sûre ; `clears_taint` sur un gate automatique | `tainted_policy` retirée d'`implement_task` → `data derived from untrusted text reaches a tool-ful step…` |
-| `permissions: bypass` sans sandbox | → `requires a sandbox` |
+| `permissions: bypass` hors `sandbox: container` | `workshop` en bypass + `host_user` → `bypass is only allowed with sandbox: container` |
+| `tainted_policy` avec réseau ou secret ; cadrage contaminé avec MCP mémoire ; `clears_taint` sur un gate automatique | → `tainted_policy must be…`, `untrusted input reaches…`, `clears_taint requires a human answer` |
+| `bound` : `on_stop` vers l'arrière, `bound` + `on_exhausted`, `extend_by: 0` | → `forward-only`, `exclusive`, `must be >= 1` |
 | handlers utilisés déclarés ; builders de prompt réellement exportés par `prompts/steps.ts` | — |
 
 Premier passage sur `pj-gen.workflow.yaml` : une vraie erreur trouvée (le texte

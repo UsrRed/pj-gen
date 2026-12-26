@@ -83,10 +83,13 @@ Livrables dans `docs/v2/`.
       contrat des adaptateurs (`ADAPTERS.md`)
 - [x] Exprimer le pipeline actuel de pj-gen dans ce format (preuve d'expressivité) :
       `pj-gen.workflow.yaml`, 6 workflows et 74 étapes, validé par `schema/validate.sh`
-      (conteneur jetable). 8 mutations fautives sont bien rejetées. 14 lacunes sont
+      (conteneur jetable). 14 lacunes sont
       listées dans `WORKFLOW-FORMAT.md` § Lacunes.
-- [ ] Décisions du user : bornes ajoutées là où pj-gen n'en a pas (lacune 6),
-      forme des conditions (structurée vs CEL), sort des 37 handlers
+- [x] Décisions du user (2026-12-26) intégrées : borne atteinte = décision humaine
+      (`bound`) ; conditions structurées (pas de CEL) ; builtins `core.*` + `write`/
+      `commit` (37 → 19 handlers) ; contamination propagée (dérivé → étape outillée
+      seulement isolée : conteneur, sans réseau, sans secret) ; `guarded` par défaut,
+      `bypass` seulement en conteneur. 16 mutations rejetées.
 
 ### Étapes suivantes
 - [ ] 2 Moteur (extrait de pj-gen) · [ ] 3 Adaptateur Claude (claude-core)
