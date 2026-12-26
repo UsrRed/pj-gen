@@ -44,16 +44,23 @@ dépendre (préférence local-first, maîtrise totale).
 ## TODO
 
 ### Étape 0 — Boucle UX sur pj-gen (en cours depuis 2026-12-26)
-- [ ] Navigateur headless pilotable par un agent comme Claude in Chrome, mais
-      sans intervention humaine (piste : serveur MCP Playwright en headless)
-- [ ] Lancer pj-gen en mode `dev:fake` / `start:fake` isolé (jamais la prod)
-- [ ] Scénarios fixes : créer un projet, suivre la pipeline, répondre à un
-      cadrage, débloquer un échec, lire un rapport, réglages
-- [ ] Grille pondérée fixe (clarté, nb d'actions, feedback d'état, erreurs,
-      cohérence, mobile) → score /100 reproductible
-- [ ] Juge séparé du correcteur : ne voit que captures + scénario, pas le code
-- [ ] Captures archivées par itération, nombre de tours plafonné
-- [ ] Rapport initial (score de base) puis itérations de correction jusqu'à ≥ 90
+Outillage : `ux/` (voir `ux/README.md`), une commande : `ux/boucle.sh [--tours N]`.
+- [x] Navigateur headless pilotable par un agent comme Claude in Chrome, mais
+      sans intervention humaine : `claude -p` + serveur MCP Playwright
+      (`mcr.microsoft.com/playwright/mcp`, Chromium headless, desktop + iPhone)
+- [x] Lancer pj-gen en mode `start:fake` isolé (jamais la prod) : `ux/app.sh up`,
+      conteneur jetable, arbre de travail, données de démo (cadrage, échec, déploiement)
+- [x] Scénarios fixes : `ux/scenarios.md` (S1–S6 desktop, M1–M4 mobile)
+- [x] Grille pondérée fixe : `ux/grille.md` (27 critères, 6 axes) → score
+      calculé par `ux/score.py`, pas par le juge
+- [x] Juge séparé du correcteur : ne voit que captures + journaux factuels du
+      testeur + scénarios + grille (dossier temporaire hors dépôt, outil Read seul)
+- [x] Captures archivées par itération (`ux/runs/<date>-iterN/`), 3 tours max
+- [x] Rapport initial : 50.9/100 (`ux/runs/2026-12-26-iter1/rapport.md`)
+- [ ] Itérations de correction jusqu'à ≥ 90 — 3 tours le 2026-12-26 :
+      50.9 → 71.2 → 80.4 (`ux/runs/HISTORIQUE.md`) ; reste à faire : auto-défilement
+      qui masque titre/action principale, jargon, contraste, cibles tactiles
+      mobiles, état des étapes pour lecteurs d'écran (`ux/runs/2026-12-26-iter3/rapport.md`)
 - [ ] Plus tard : en faire une étape `ux_check` des projets générés (via le
       relais preview) = premier évaluateur du module 4
 
