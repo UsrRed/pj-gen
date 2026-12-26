@@ -39,7 +39,7 @@ function WindowGauge({ onScheduleCut }: { onScheduleCut: () => void }) {
           {w.resetsAt && <span className="text-zinc-400">{T.windowReset(fmtTime(w.resetsAt))}</span>}
           {!quota?.scheduledCut && (
             <button
-              className="-my-2 inline-flex min-h-11 items-center px-1 text-zinc-300 underline decoration-zinc-600 underline-offset-4 hover:text-zinc-100 sm:min-h-0"
+              className="btn-ghost min-h-11 sm:min-h-0 sm:py-1"
               title={T.cutScheduleHint}
               onClick={onScheduleCut}
             >
@@ -91,11 +91,21 @@ function CutBanner() {
   );
 }
 
-/** `gauge={false}` (project page): only the blocking banners, never the always-on usage bar. */
+/** Always-on usage bar + its « reserve quota » dialog, placeable on its own (dashboard). */
+export function QuotaGauge() {
+  const [showCutModal, setShowCutModal] = useState(false);
+  return (
+    <>
+      <WindowGauge onScheduleCut={() => setShowCutModal(true)} />
+      {showCutModal && <CutModal onClose={() => setShowCutModal(false)} />}
+    </>
+  );
+}
+
+/** `gauge={false}` (project page, dashboard top): only the blocking banners, never the always-on usage bar. */
 export function QuotaBanner({ gauge = true }: { gauge?: boolean } = {}) {
   const quota = useStore((s) => s.quota);
   const notices = useStore((s) => s.notices);
-  const [showCutModal, setShowCutModal] = useState(false);
   const lastError = [...notices].reverse().find((n) => n.level === 'error');
 
   const limited = quota?.limitedUntil && quota.limitedUntil > Date.now();
@@ -130,8 +140,7 @@ export function QuotaBanner({ gauge = true }: { gauge?: boolean } = {}) {
       {lastError && quota?.authOk !== false && (
         <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-sm text-red-200">{lastError.message}</div>
       )}
-      {gauge && <WindowGauge onScheduleCut={() => setShowCutModal(true)} />}
-      {showCutModal && <CutModal onClose={() => setShowCutModal(false)} />}
+      {gauge && <QuotaGauge />}
     </div>
   );
 }

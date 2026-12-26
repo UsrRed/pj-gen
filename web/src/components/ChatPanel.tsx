@@ -11,14 +11,19 @@ interface Props {
   kind: 'cadrage' | 'deploy';
   disabled?: boolean;
   disabledHint?: string;
-  headerActions?: React.ReactNode;
+  /** Extra actions next to « Envoyer »; a function receives whether a reply is typed but not sent. */
+  headerActions?: React.ReactNode | ((hasDraft: boolean) => React.ReactNode);
   emptyHint?: string;
   /** When another action (e.g. "Générer la spécification") is the one that moves the project forward. */
   sendSecondary?: boolean;
+  /** Shown under the field while a reply is typed but not sent (e.g. « Générer » would not send it). */
+  draftHint?: string;
 }
 
-export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, headerActions, emptyHint, sendSecondary }: Props) {
+export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, headerActions, emptyHint, sendSecondary, draftHint }: Props) {
   const [input, setInput] = useState('');
+  // A typed reply makes « Envoyer » the move to make, whatever else the parent would promote.
+  const hasDraft = input.trim().length > 0 && !disabled;
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -119,7 +124,7 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
       </div>
 
       {lastAssistant?.structured?.suggested_size && (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-zinc-800 px-4 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-zinc-800 px-4 py-2 text-sm">
           <span className="text-zinc-400">{T.sizeProposed} :</span>
           <span className={`rounded border px-2 py-0.5 font-medium ${SIZE_BADGES[lastAssistant.structured.suggested_size]}`}>
             {SIZE_LABELS[lastAssistant.structured.suggested_size]}
@@ -139,7 +144,7 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
               return (
                 <button
                   key={i}
-                  className={`min-h-9 rounded-full border px-3 py-1.5 text-left text-xs hover:bg-zinc-800 ${
+                  className={`min-h-11 rounded-full border px-3 py-1.5 text-left text-sm hover:bg-zinc-800 ${
                     done ? 'border-emerald-500/30 text-zinc-400' : 'border-zinc-700 text-zinc-300'
                   }`}
                   onClick={() => setInput((cur) => (cur ? `${cur}\n${q} ` : `${q} `))}
@@ -174,15 +179,16 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
             }}
           />
           <button
-            className={sendSecondary ? 'btn-ghost' : 'btn-primary'}
+            className={`min-h-11 justify-center ${sendSecondary && !hasDraft ? 'btn-ghost' : 'btn-primary'}`}
             onClick={() => void send()}
             disabled={disabled || sending || !input.trim()}
             title={!disabled && !input.trim() ? T.sendEmptyHint : undefined}
           >
             {T.send}
           </button>
-          {headerActions}
+          {typeof headerActions === 'function' ? headerActions(hasDraft) : headerActions}
         </div>
+        {hasDraft && draftHint && <div className="mt-2 text-sm text-zinc-400">{draftHint}</div>}
       </div>
     </div>
   );

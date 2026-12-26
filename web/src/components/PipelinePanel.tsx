@@ -146,7 +146,7 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
                   className={`flex min-h-11 items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm sm:min-h-9 ${STATE_COLORS[state]} ${
                     clickable ? 'hover:bg-zinc-800/60' : 'cursor-default'
                   } ${selectedStep === key ? 'ring-1 ring-indigo-400/60' : ''}`}
-                  title={clickable ? T.stepDetail : T.stepNotRun}
+                  title={clickable ? T.stepDetail : state === 'done' ? T.stepDoneNoLog : T.stepNotRun}
                 >
                   <span aria-hidden="true">{stepIcon(state)}</span>
                   <span>{STEP_LABELS[key]}</span>
@@ -156,6 +156,8 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
                     </span>
                   )}
                   {last && state !== 'pending' && <span className="text-zinc-400">{fmtDuration(last.startedAt, last.endedAt)}</span>}
+                  {/* Checked without an AI session (or skipped by the template): say so, not a silent grey item. */}
+                  {!last && state === 'done' && <span className="text-zinc-400">{T.stepDoneNoLogShort}</span>}
                   {clickable && <span aria-hidden="true" className="text-zinc-500">{selectedStep === key ? '▾' : '▸'}</span>}
                 </button>
               </li>

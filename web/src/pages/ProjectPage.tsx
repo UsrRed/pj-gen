@@ -13,7 +13,7 @@ import { ArtifactsPanel } from '../components/ArtifactsPanel.js';
 import { AppPanel } from '../components/AppPanel.js';
 import { DeployPanel } from '../components/DeployPanel.js';
 import { AccessPanel } from '../components/AccessPanel.js';
-import { SIZE_HINTS, SIZE_LABELS, STEP_LABELS, T } from '../i18n/fr.js';
+import { MODEL_LABELS, SIZE_HINTS, SIZE_LABELS, STEP_LABELS, T } from '../i18n/fr.js';
 import { fmtTokens, tokensTitle } from '../lib/format.js';
 import { DesignFields, type DesignValue } from '../components/DesignFields.js';
 import { MICRO_STATUS_STYLE } from '../components/badges.js';
@@ -295,6 +295,13 @@ export function ProjectPage() {
   const [confirm, setConfirm] = useState<'validate' | 'abandon' | null>(null);
   const patchDetail = useStore((s) => s.patchDetail);
   const appRunning = useStore((s) => s.app.running);
+  // Short acknowledgement after « Relancer l'étape échouée », so the click never looks unheard.
+  const [retryNotice, setRetryNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!retryNotice) return;
+    const t = setTimeout(() => setRetryNotice(null), 8000);
+    return () => clearTimeout(t);
+  }, [retryNotice]);
   useSse(id);
 
   // A SPEC generated during this visit is brought on screen once it appears (it is inserted above
@@ -402,7 +409,7 @@ export function ProjectPage() {
             </span>
             {detail.model && (
               <span title={T.modelForceHint}>
-                {T.model} : {detail.model}
+                {T.model} : {MODEL_LABELS[detail.model] ?? detail.model}
               </span>
             )}
             {Boolean(detail.tokens?.total) && (
@@ -423,8 +430,10 @@ export function ProjectPage() {
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:shrink-0 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end [&>button]:min-h-11 [&>button]:justify-center">
           {(detail.status === 'failed' || detail.status === 'deploy_failed') && (
             <button className="btn-primary" title={T.retryHint} disabled={busyAction !== null} onClick={() => act('retry', async () => {
+              const step = failure?.stepLabel ?? null;
               await api.retry(id);
               setTab('pipeline');
+              setRetryNotice(T.retryStarted(step));
             })}>
               {busyAction === 'retry' ? <Spinner /> : <span aria-hidden="true">↻</span>} {T.retry}
             </button>
@@ -492,30 +501,39 @@ export function ProjectPage() {
         </div>
       )}
       {actionError && <div role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm text-red-200">{actionError}</div>}
+      <div role="status" aria-live="polite" className="empty:hidden">
+        {retryNotice && !failure && (
+          <div className="flex items-center gap-2 rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-4 py-2 text-sm text-indigo-200">
+            <Spinner /> {retryNotice}
+          </div>
+        )}
+      </div>
 
-      {/* One call to action for this state, the same name as the button it leads to. */}
-      {awaitingDeploy && activeTab !== 'deploy' && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-200">
+      {/* Same state header on every tab; the button only where it leads somewhere else. */}
+      {awaitingDeploy && (
+        <div className="flex min-h-11 flex-wrap items-center gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-200">
           <span>
             <span aria-hidden="true">✓</span> {T.buildDoneBanner}
           </span>
           {/* Leads to the approval, never duplicates it: « Approuver » exists once, in the Déploiement tab. */}
-          <button className="btn-primary ml-auto" onClick={() => setTab('deploy')}>
-            {T.buildDoneGo} <span aria-hidden="true">→</span>
-          </button>
+          {activeTab !== 'deploy' && (
+            <button className="btn-primary ml-auto" onClick={() => setTab('deploy')}>
+              {T.buildDoneGo} <span aria-hidden="true">→</span>
+            </button>
+          )}
         </div>
       )}
 
-      {/* Wraps on a phone: every tab stays fully readable — a sideways-scrolled bar cut
-          « Déploiement » to « Dé… » with no hint that it could scroll. */}
-      <nav className="flex flex-wrap gap-x-0.5 gap-y-1 border-b border-zinc-800" role="tablist">
+      {/* One line on a 390 px phone (tighter padding and 13 px labels below sm, tabs share the width);
+          still allowed to wrap as a last resort — a sideways-scrolled bar cut « Déploiement » to « Dé… ». */}
+      <nav className="flex flex-wrap gap-y-1 border-b border-zinc-800 sm:gap-x-0.5 [&>button]:flex-1 sm:[&>button]:flex-none" role="tablist">
         {(['cadrage', 'pipeline', 'artifacts', 'apercu', 'deploy'] as Tab[]).map((t) => (
           <button
             key={t}
             role="tab"
             aria-selected={activeTab === t}
             onClick={() => setTab(t)}
-            className={`min-h-11 shrink-0 whitespace-nowrap rounded-t-lg border-b-2 px-2.5 py-2 text-sm font-medium transition-colors sm:px-4 ${
+            className={`min-h-11 shrink-0 whitespace-nowrap rounded-t-lg border-b-2 px-1 py-2 text-[13px] font-medium transition-colors sm:px-4 sm:text-sm ${
               activeTab === t
                 ? 'border-indigo-400 bg-zinc-900 text-zinc-100'
                 : 'border-transparent text-zinc-400 hover:text-zinc-200'
@@ -553,11 +571,12 @@ export function ProjectPage() {
                 ? 'Le cadrage est clos (spécification validée).'
                 : undefined
           }
-          headerActions={
+          draftHint={['draft', 'spec_ready'].includes(detail.status) ? T.unsentDraftHint : undefined}
+          headerActions={(hasDraft: boolean) =>
             ['draft', 'spec_ready'].includes(detail.status) ? (
               <button
-                /* One style per state of the project, kept while it runs (no filled → outline flip). */
-                className={`whitespace-nowrap ${detail.status === 'draft' && (readyForSpec || specBusy) ? 'btn-primary' : 'btn-ghost'}`}
+                /* Primary when it is the next move; a typed, unsent reply hands that role to « Envoyer ». */
+                className={`min-h-11 justify-center whitespace-nowrap ${detail.status === 'draft' && (readyForSpec || specBusy) && !hasDraft ? 'btn-primary' : 'btn-ghost'}`}
                 title={specBusy ? T.specGenerating : T.specHint}
                 onClick={() =>
                   act('spec', async () => {

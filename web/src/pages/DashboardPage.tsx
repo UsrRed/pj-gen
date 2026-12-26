@@ -4,7 +4,7 @@ import { useSse } from '../api/sse.js';
 import { useStore } from '../store/useStore.js';
 import { ProjectCard } from '../components/ProjectCard.js';
 import { NewProjectModal } from '../components/NewProjectModal.js';
-import { QuotaBanner } from '../components/QuotaBanner.js';
+import { QuotaBanner, QuotaGauge } from '../components/QuotaBanner.js';
 import { T } from '../i18n/fr.js';
 import type { ProjectStatus } from '@pjgen/shared';
 
@@ -43,30 +43,40 @@ export function DashboardPage() {
   const queued = queue.queuedIds.map((id) => projects[id]).filter(Boolean);
   const slots = settings?.maxConcurrentBuilds ?? 2;
 
+  // Mobile: the projects (sorted by urgency) come first, the gauge and build slots after them,
+  // so a project needing action is visible without scrolling. Desktop keeps the overview order.
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <h1 className="text-xl font-bold">{T.dashboard}</h1>
-      <QuotaBanner />
+      <QuotaBanner gauge={false} />
 
-      <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-400">
+      <div className="order-3 md:order-none">
+        <QuotaGauge />
+      </div>
+
+      <section className="order-4 md:order-none">
+        <h2 className="mb-2 text-sm font-semibold text-zinc-300">
           {T.activeBuilds} ({active.length}/{slots})
         </h2>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {active.map((p) => (
-            <ProjectCard key={p.id} p={p} />
-          ))}
-          {Array.from({ length: Math.max(0, slots - active.length) }).map((_, i) => (
-            <div key={i} className="card flex items-center justify-center border-dashed px-3 py-2 text-sm text-zinc-400">
-              {T.emptySlot}
-            </div>
-          ))}
-        </div>
+        {active.length === 0 ? (
+          <p className="text-sm text-zinc-400">{T.noActiveBuilds}</p>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {active.map((p) => (
+              <ProjectCard key={p.id} p={p} />
+            ))}
+            {Array.from({ length: Math.max(0, slots - active.length) }).map((_, i) => (
+              <div key={i} className="card hidden items-center justify-center border-dashed px-3 py-2 text-sm text-zinc-400 md:flex">
+                {T.emptySlot}
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {queued.length > 0 && (
-        <section>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-400">
+        <section className="order-5 md:order-none">
+          <h2 className="mb-2 text-sm font-semibold text-zinc-300">
             {T.queue} ({queued.length})
           </h2>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
@@ -77,9 +87,9 @@ export function DashboardPage() {
         </section>
       )}
 
-      <section>
+      <section className="order-2 md:order-none">
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-400">{T.allProjects}</h2>
+          <h2 className="text-sm font-semibold text-zinc-300">{T.allProjects}</h2>
           <button className="btn-primary min-h-11" onClick={() => setShowNew(true)}>
             + {T.newProject}
           </button>

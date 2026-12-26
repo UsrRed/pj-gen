@@ -6,7 +6,7 @@ export const STATUS_LABELS: Record<ProjectStatus, string> = {
   queued: 'En file',
   building: 'Construction',
   paused_limit: 'Pause quota',
-  paused_user: 'En pause',
+  paused_user: 'Suspendu',
   interrupted: 'Interrompu',
   failed: 'Échec',
   awaiting_deploy_approval: 'Attente déploiement',
@@ -48,6 +48,13 @@ export const STEP_LABELS: Record<StepKey, string> = {
   final_verify: 'Vérification finale',
   deploy: 'Déploiement',
   micro: 'Micro-modification',
+};
+
+/** Model ids as shown to the user (header, settings). */
+export const MODEL_LABELS: Record<string, string> = {
+  opus: 'Opus (le plus capable)',
+  sonnet: 'Sonnet (équilibré)',
+  haiku: 'Haiku (rapide)',
 };
 
 /** Project size tiers: label, one-line hint, badge styling. */
@@ -129,6 +136,7 @@ export const T = {
   allProjects: 'Tous les projets',
   noProjects: 'Aucun projet — crée le premier !',
   emptySlot: 'Emplacement de construction libre',
+  noActiveBuilds: 'Aucune construction en cours.',
   quotaBanner: (time: string) => `Quota Claude épuisé — reprise automatique estimée à ${time}`,
   quotaProbe: 'Réessayer maintenant',
   authBanner: 'Authentification claude invalide — exécute `claude auth login` dans l\'onglet Console, puis « Revérifier l\'auth claude ».',
@@ -150,7 +158,7 @@ export const T = {
   sameQuestions:
     'L’assistant a reposé les mêmes questions : précise ta réponse, ou génère la spécification si tu as tout dit.',
   questionAnswered: 'déjà répondu',
-  pause: 'Pause',
+  pause: 'Suspendre',
   resume: 'Reprendre',
   cancel: 'Annuler',
   abandon: 'Abandonner le projet',
@@ -164,6 +172,8 @@ export const T = {
   cancelConfirm: 'Annuler définitivement ce projet ?',
   retry: 'Relancer l’étape échouée',
   retryHint: 'Reprend la construction à l’étape qui a échoué, avec les mêmes consignes.',
+  retryStarted: (step: string | null) =>
+    step ? `Relance prise en compte : l’étape « ${step} » repart.` : 'Relance prise en compte : la construction repart.',
   failedTitle: (step: string) => `L’étape « ${step} » a échoué`,
   failedNext: 'Tu peux relancer l’étape échouée ; si l’erreur revient, demande une amélioration en décrivant le problème.',
   details: 'Détails techniques',
@@ -172,6 +182,8 @@ export const T = {
   specReadyNotice: 'La spécification est prête : relis-la ci-dessus.',
   stepCounter: (i: number, n: number, label: string) => `Étape ${i}/${n} — ${label}`,
   stepNotRun: 'Étape pas encore exécutée',
+  stepDoneNoLogShort: 'auto',
+  stepDoneNoLog: 'Étape validée automatiquement (contrôle sans session d’IA, ou non requise pour cette taille de projet) : elle n’a pas de journal.',
   stepDetail: 'Détail de l’étape',
   stepRunStatus: {
     running: 'en cours',
@@ -204,6 +216,7 @@ export const T = {
   demoBanner:
     'Mode démonstration : aucune IA n’est appelée. Les réponses du cadrage, la spécification et la construction sont simulées — leur contenu ne reflète pas ta demande.',
   sendEmptyHint: 'Écris d’abord ta réponse dans le champ',
+  unsentDraftHint: 'Ta réponse n’est pas encore envoyée : « Envoyer » la transmet à l’assistant, « Générer la spécification » ne la prend pas en compte.',
   createMissingBoth: 'Indique un titre et décris ton projet pour pouvoir le créer.',
   createMissingTitle: 'Indique un titre pour pouvoir créer le projet.',
   createMissingPrompt: 'Décris ton projet pour pouvoir le créer.',
@@ -485,7 +498,7 @@ gh auth login
   resumeAll: 'Tout reprendre',
   globalPausedPill: 'Pause globale',
   globalPausedBanner: 'Tout est en pause — aucune construction ne démarrera tant que tu ne reprends pas.',
-  cutSchedule: 'Mettre du quota de côté',
+  cutSchedule: 'Réserver du quota',
   cutScheduleHint: 'Programme une pause automatique pour que ton quota Claude soit encore disponible à l’heure de ton choix.',
   cutTitle: 'Réserver du quota pour plus tard',
   cutDesc:

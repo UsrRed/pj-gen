@@ -69,17 +69,20 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
               </div>
             </div>
           )}
-          {p.errorMessage && (
-            <div className="mt-2 line-clamp-2 text-sm text-red-300" title={p.errorMessage}>
-              {(() => {
-                const e = describeError(p.errorMessage);
-                return e.stepLabel ? `${T.failedTitle(e.stepLabel)} : ${e.cause}` : e.cause;
-              })()}
-            </div>
-          )}
+          {p.errorMessage &&
+            (() => {
+              // Tooltip = the readable text in full (the line is clamped), never the internal step key.
+              const e = describeError(p.errorMessage);
+              const text = e.stepLabel ? `${T.failedTitle(e.stepLabel)} : ${e.cause}` : e.cause;
+              return (
+                <div className="mt-2 line-clamp-2 text-sm text-red-300" title={text}>
+                  {text}
+                </div>
+              );
+            })()}
           {ACTION_HINTS[p.status] && (
-            // Accent colour = « your move », like the primary buttons; yellow stays for warnings.
-            <div className="mt-2 text-sm font-medium text-indigo-300">→ {ACTION_HINTS[p.status]}</div>
+            // Amber = « waiting on you »: stands out from the card's links and neutral text.
+            <div className="mt-2 text-sm font-medium text-amber-300">→ {ACTION_HINTS[p.status]}</div>
           )}
         </>
       )}

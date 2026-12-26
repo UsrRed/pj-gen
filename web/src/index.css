@@ -2,6 +2,8 @@
 
 :root {
   color-scheme: dark;
+  /* Native checkboxes, radios and ranges take the app's indigo accent, not the browser blue. */
+  accent-color: var(--color-indigo-500);
 }
 
 /* Any in-page scroll (anchors, scrollIntoView) stops below the sticky header instead of under it. */

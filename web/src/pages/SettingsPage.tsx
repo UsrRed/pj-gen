@@ -332,6 +332,7 @@ export function SettingsPage() {
             <input
               type="checkbox"
               className={CHECKBOX}
+              aria-label={T.sIntegrationContext7}
               checked={form.integrations.context7}
               onChange={(e) => setForm({ ...form, integrations: { ...form.integrations, context7: e.target.checked } })}
             />
@@ -353,6 +354,7 @@ export function SettingsPage() {
             <input
               type="checkbox"
               className={CHECKBOX}
+              aria-label={T.sIntegrationExa}
               checked={form.integrations.exa}
               onChange={(e) => setForm({ ...form, integrations: { ...form.integrations, exa: e.target.checked } })}
             />
@@ -521,23 +523,23 @@ function IntegrationKeyRow(props: {
 }) {
   const inputId = `integration-key-${props.varName}`;
   return (
-    <div className="flex flex-wrap items-center gap-2 pl-1 text-xs">
-      <label htmlFor={inputId} className="w-32 shrink-0 text-zinc-300">
+    <div className="flex flex-wrap items-center gap-2 pl-1 text-sm">
+      <label htmlFor={inputId} className="w-36 shrink-0 text-zinc-300">
         {T.sIntegrationKeyFor(props.service)}
       </label>
       <input
         id={inputId}
         type="password"
         autoComplete="off"
-        className="input !h-9 min-w-0 flex-1 !text-xs"
+        className="input min-h-11 min-w-0 flex-1 sm:min-h-0"
         placeholder={T.sIntegrationKeyPlaceholder}
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
       />
-      <button className="btn-ghost !h-9 !px-2 !text-xs" disabled={!props.value.trim()} title={!props.value.trim() ? T.sIntegrationKeyPlaceholder : undefined} onClick={props.onSave}>
+      <button className="btn-ghost min-h-11 justify-center sm:min-h-0 sm:py-2" disabled={!props.value.trim()} title={!props.value.trim() ? T.sIntegrationKeyPlaceholder : undefined} onClick={props.onSave}>
         {T.sIntegrationKeySave}
       </button>
-      <span className={props.present ? 'text-emerald-400' : 'text-zinc-400'}>
+      <span role="status" className={props.present ? 'text-emerald-400' : 'text-zinc-400'}>
         {props.justSaved ? T.sIntegrationKeySaved : props.present ? T.sIntegrationKeySet : T.sIntegrationKeyMissing}
       </span>
     </div>
