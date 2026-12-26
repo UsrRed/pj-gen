@@ -7,3 +7,10 @@ dist/
 coverage/
 
 node_modules_tmp/
+
+# Boucle UX : on versionne rapports/journaux/scores, pas les captures ni les traces
+ux/runs/*/captures/
+ux/runs/*/*.log
+ux/runs/*/*.err
+ux/runs/*/mcp-*.json
+ux/runs/*/prompt-*.md
