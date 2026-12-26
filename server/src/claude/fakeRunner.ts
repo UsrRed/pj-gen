@@ -221,7 +221,7 @@ export function withInjectedFailure(script: FakeScript, pattern: string | undefi
         result: {
           outcome: 'failure',
           resultText: 'Les tests échouent (échec simulé).',
-          failure: { kind: 'crash', message: 'Échec simulé (PJGEN_FAKE_FAIL_ONCE) : la session s’est arrêtée avec des tests rouges.' },
+          failure: { kind: 'crash', message: '3 tests ne passent pas (échec simulé).' },
         },
       };
     }
