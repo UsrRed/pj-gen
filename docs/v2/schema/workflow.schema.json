@@ -822,9 +822,11 @@
         "trust": {
           "enum": [
             "trusted",
-            "untrusted"
+            "untrusted",
+            "caller"
           ],
-          "default": "trusted"
+          "default": "trusted",
+          "description": "caller = as trusted as the value the caller passes (manual start: trusted; call with an untrusted binding: untrusted)"
         },
         "description": {
           "type": "string"
@@ -1195,6 +1197,11 @@
               "$ref": "#/$defs/id"
             }
           }
+        },
+        "clears_taint": {
+          "type": "boolean",
+          "default": false,
+          "description": "a HUMAN answer on this gate (channels [ui] only, no auto_when) clears the run taint for the steps after it"
         }
       }
     },
@@ -1611,6 +1618,10 @@
             }
           },
           "description": "core.git.commit after the step succeeds and its writes are applied (requires effects: workspace)"
+        },
+        "tainted_policy": {
+          "$ref": "#/$defs/policyRef",
+          "description": "policy used instead of `policy` when the run is tainted (data derived from untrusted text). Must be tool-less, read-only, or isolated (sandbox: container, network none, no secrets, no MCP)."
         }
       },
       "allOf": [

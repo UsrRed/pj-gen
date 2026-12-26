@@ -80,8 +80,8 @@ for (const [name, s] of Object.entries(b.schemas ?? {})) {
 for (const [name, p] of Object.entries(b.policies ?? {})) checkPolicy(`policies.${name}`, p);
 function checkPolicy(where, p) {
   if (typeof p === 'string') { if (!has(b.policies, p)) err(where, `unknown policy '${p}'`); return; }
-  if (p.permissions === 'bypass' && (!p.sandbox || p.sandbox === 'none'))
-    err(where, 'permissions: bypass requires a sandbox (container or host_user)');
+  if (p.permissions === 'bypass' && p.sandbox !== 'container')
+    err(where, 'permissions: bypass is only allowed with sandbox: container');
   for (const m of p.mcp ?? []) if (m.when) walkRefs(m.when, `${where}.mcp`, { wf: null, params: {}, steps: new Map() });
 }
 function policyOf(p) { return typeof p === 'string' ? b.policies?.[p] : p; }
@@ -115,11 +115,11 @@ for (const [wid, wf] of Object.entries(b.workflows ?? {})) {
   if (wf.outputs) walkRefs(wf.outputs, `workflows.${wid}.outputs`, ctx);
   checkList(wf.steps, `workflows.${wid}`, ctx, []);
 }
-function collect(list, where, map) {
+function collect(list, where, map, silent = false) {
   for (const s of list ?? []) {
-    if (map.has(s.id)) err(`${where}.${s.id}`, 'duplicate step id in workflow');
+    if (map.has(s.id) && !silent) err(`${where}.${s.id}`, 'duplicate step id in workflow');
     map.set(s.id, s);
-    if (s.body) collect(s.body, `${where}.${s.id}`, map);
+    if (s.body) collect(s.body, `${where}.${s.id}`, map, silent);
   }
 }
 
@@ -197,7 +197,6 @@ function checkStep(s, where, ctx, forward) {
   if (s.prompt?.vars) walkRefs(s.prompt.vars, `${where}.prompt.vars`, ctx);
   checkNext(`${where}.next`, s.next, ctx, forward);
   checkNext(`${where}.on_failure`, s.on_failure, ctx, forward);
-  checkTrust(where, s, ctx);
 
   if (s.kind === 'loop') {
     const lctx = { ...ctx, inLoop: true };
@@ -220,36 +219,91 @@ function checkStep(s, where, ctx, forward) {
   }
 }
 
-// untrusted text may only reach tool-less or read-only model steps directly
-function isUntrusted(binding, ctx) {
-  if (binding && typeof binding === 'object' && !Array.isArray(binding)) {
+// ── Contamination (taint) ────────────────────────────────────────────────────────
+// Two levels, checked statically here and again at run time by the engine:
+//  - DIRECT: a binding carries untrusted text (explicit trust, untrusted param or
+//    artifact, gate answer from an external channel) → effective policy must be
+//    tool-less or read-only.
+//  - RUN TAINT: once a step has consumed untrusted text, everything after it in
+//    control flow (callees included) is derived from it → a tool-ful step must run
+//    under an isolated policy (sandbox: container, network none, no secrets, no MCP),
+//    usually via `tainted_policy`. A HUMAN answer on a `clears_taint` gate resets it.
+function toolLess(p) { return !!p && p.tools === 'none' && !(p.mcp?.length); }
+function readOnly(p) { return !!p && p.tools === 'read_only' && !(p.mcp?.length) && p.network?.mode === 'none'; }
+function isolated(p) { return !!p && p.sandbox === 'container' && p.network?.mode === 'none' && !(p.secrets?.env?.length) && !(p.mcp?.length); }
+function safeDirect(p) { return toolLess(p) || readOnly(p); }
+function externalGate(st) { return st?.kind === 'gate' && (st.gate.channels ?? []).some((c) => c !== 'ui'); }
+
+function isDirect(binding, ctx) {
+  if (binding == null) return false;
+  if (Array.isArray(binding)) return binding.some((x) => isDirect(x, ctx));
+  if (typeof binding === 'object') {
     if (binding.trust === 'untrusted') return true;
     if (binding.trust === 'trusted') return false;
     if (binding.artifact) return b.artifacts?.[binding.artifact]?.trust === 'untrusted';
-    if (binding.ref) return isUntrusted(binding.ref, ctx);
-    return false;
+    if (binding.ref) return isDirect(binding.ref, ctx);
+    if (has(binding, 'value') || has(binding, 'lit')) return false;
+    return Object.values(binding).some((v) => isDirect(v, ctx));
   }
-  if (typeof binding === 'string') {
-    const m = /^\$params\.([a-z0-9_]+)/.exec(binding);
-    if (m) return ctx.params[m[1]]?.trust === 'untrusted';
-  }
+  if (typeof binding !== 'string' || !binding.startsWith('$')) return false;
+  let m = /^\$params\.([a-z0-9_]+)/.exec(binding);
+  if (m) return !!ctx.paramTaint[m[1]];
+  m = /^\$steps\.([a-z0-9_]+)\.output/.exec(binding);
+  if (m) return externalGate(ctx.steps.get(m[1]));
+  m = /^\$artifacts\.([a-z0-9_]+)/.exec(binding);
+  if (m) return b.artifacts?.[m[1]]?.trust === 'untrusted';
   return false;
 }
-function checkTrust(where, s, ctx) {
-  if (s.kind !== 'agent' && s.kind !== 'generate') return;
-  const bindings = { ...(s.inputs ?? {}), ...(s.prompt?.vars ?? {}) };
-  const tainted = Object.entries(bindings).filter(([, v]) => isUntrusted(v, ctx)).map(([k]) => k);
-  if (!tainted.length) return;
-  const p = policyOf(s.policy);
-  if (!p || !(p.tools === 'none' || p.tools === 'read_only'))
-    err(where, `untrusted input(s) ${tainted.join(', ')} reach a step whose policy is not tools: none|read_only`);
+function stepBindings(s) {
+  return [s.inputs, s.prompt?.vars, ...(s.evaluators ?? []).map((e) => e.with)].filter(Boolean);
 }
+var taintMemo = new Map();
+function analyzeWorkflow(wid, entryT, paramTaint) {
+  const key = `${wid}|${entryT}|${JSON.stringify(paramTaint)}`;
+  if (taintMemo.has(key)) return taintMemo.get(key);
+  taintMemo.set(key, true); // recursion guard (conservative)
+  const wf = b.workflows[wid];
+  const steps = new Map(); collect(wf.steps, '', steps, true);
+  const out = taintList(wf.steps, entryT, { wid, steps, paramTaint });
+  taintMemo.set(key, out);
+  return out;
+}
+function taintList(list, T, ctx) { for (const s of list) T = taintStep(s, T, ctx); return T; }
+function taintStep(s, T, ctx) {
+  const where = `workflows.${ctx.wid}.${s.id}`;
+  const direct = stepBindings(s).some((x) => isDirect(x, ctx));
+  if (s.kind === 'agent' || s.kind === 'generate') {
+    const base = policyOf(s.policy);
+    const tp = s.tainted_policy ? policyOf(s.tainted_policy) : null;
+    if (s.tainted_policy && !(safeDirect(tp) || isolated(tp)))
+      err(where, 'tainted_policy must be tool-less, read-only, or isolated (sandbox: container, network none, no secrets, no MCP)');
+    const eff = (T || direct) && tp ? tp : base;
+    if (direct && !safeDirect(eff))
+      err(where, `untrusted input reaches a step whose effective policy is not tool-less or read-only${s.tainted_policy ? '' : ' (add tainted_policy)'}`);
+    else if (T && !safeDirect(eff) && !isolated(eff))
+      err(where, 'data derived from untrusted text reaches a tool-ful step that is not isolated (sandbox: container, network none, no secrets, no MCP) — add tainted_policy');
+  }
+  if (s.kind === 'gate' && s.gate.clears_taint) {
+    if (s.gate.auto_when || (s.gate.channels ?? []).some((c) => c !== 'ui'))
+      err(`${where}.gate`, 'clears_taint requires a human answer: channels [ui] only and no auto_when');
+    return false;
+  }
+  if (s.kind === 'call' && b.workflows[s.workflow]) {
+    const callee = b.workflows[s.workflow].params ?? {};
+    const pt = {};
+    for (const [k, p] of Object.entries(callee)) pt[k] = p.trust === 'untrusted' || (p.trust === 'caller' && isDirect(s.inputs?.[k], ctx));
+    T = analyzeWorkflow(s.workflow, T || direct, pt) || T;
+  }
+  if (s.kind === 'loop' || s.kind === 'foreach') { T = taintList(s.body, T || direct, ctx); T = taintList(s.body, T, ctx); }
+  return T || direct;
+}
+
 function checkCallTrust(where, s, ctx) {
   const callee = b.workflows[s.workflow].params ?? {};
   for (const [k, v] of Object.entries(s.inputs ?? {})) {
     if (!has(callee, k)) { err(`${where}.inputs.${k}`, `workflow '${s.workflow}' has no param '${k}'`); continue; }
-    if (isUntrusted(v, ctx) && callee[k].trust !== 'untrusted')
-      err(`${where}.inputs.${k}`, `untrusted value passed to param '${k}' not declared trust: untrusted`);
+    if (isDirect(v, { ...ctx, paramTaint: Object.fromEntries(Object.entries(ctx.params).map(([n, p]) => [n, p.trust !== 'trusted' && p.trust !== undefined])) }) && !['untrusted', 'caller'].includes(callee[k].trust))
+      err(`${where}.inputs.${k}`, `untrusted value passed to param '${k}' not declared trust: untrusted|caller`);
   }
   for (const [k, p] of Object.entries(callee)) if (p.required && !has(s.inputs ?? {}, k)) err(where, `missing required param '${k}' of '${s.workflow}'`);
 }
@@ -312,6 +366,14 @@ function checkRef(r, where, ctx) {
   }
 }
 
+// taint analysis from every workflow that can start on its own (non-call trigger)
+for (const [wid, wf] of Object.entries(b.workflows ?? {})) {
+  const own = (wf.triggers ?? []).some((t) => t.on !== 'call') || wid === b.entry;
+  if (!own) continue;
+  const pt = Object.fromEntries(Object.entries(wf.params ?? {}).map(([k, p]) => [k, p.trust === 'untrusted']));
+  analyzeWorkflow(wid, false, pt);
+}
+
 for (const e of b.evaluators ? Object.entries(b.evaluators) : []) {
   const [name, ev] = e;
   checkHandler(`evaluators.${name}`, ev.handler);
@@ -325,6 +387,8 @@ report();
 
 function report() {
   for (const w of warnings) console.log(`warn  ${w}`);
+  const uniq = [...new Set(errors)];
+  errors.length = 0; errors.push(...uniq);
   for (const e of errors) console.log(`ERROR ${e}`);
   if (errors.length) { console.log(`\n${errors.length} error(s)`); process.exit(1); }
   const wfs = Object.values(b.workflows);

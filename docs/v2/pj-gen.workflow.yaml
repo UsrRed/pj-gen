@@ -106,6 +106,23 @@ policies:
     permissions: bypass
     sandbox: container
     description: "outils par défaut + --dangerously-skip-permissions ; le conteneur pj-gen est la frontière"
+  # Exécution contaminée (donnée dérivée d'un texte non fiable : issue GitHub) :
+  # conteneur jetable par session, sans réseau, sans secret, sans MCP (validateur + moteur).
+  # Conséquence assumée : pas de `npm install` par le modèle ; l'installation passe par
+  # l'évaluateur verify_stack, hors session.
+  isolated:
+    tools: workshop
+    bash: true
+    fs: { root: workspace, write: true }
+    network: { mode: none }
+    sandbox: container
+    description: "contaminé : conteneur jetable, aucun réseau, aucun secret"
+  isolated_worktree:
+    tools: workshop
+    bash: true
+    fs: { root: worktree, write: true }
+    network: { mode: none }
+    sandbox: container
   workshop_worktree:
     tools: workshop
     bash: true
@@ -172,7 +189,7 @@ workflows:
       - { on: manual, description: "POST /api/projects ou POST /projects/:id/reopen" }
       - { on: call, workflow: issue }
     params:
-      initial_prompt: { type: string, required: true, trust: untrusted, description: "demande initiale ou de réouverture ; non fiable quand elle vient d'une issue (n'atteint que des étapes sans outil)" }
+      initial_prompt: { type: string, required: true, trust: caller, description: "demande initiale ou de réouverture ; non fiable quand l'appelant (issue) la marque ainsi" }
       source:         { type: string, enum: [ui, issue], default: ui }
       issue:          { type: object, trust: untrusted, description: "présente si source = issue" }
       iteration:      { type: integer, default: 1 }
@@ -195,6 +212,7 @@ workflows:
                 model: { prefer: ["@opus"], override: $config.step_models.cadrage, requires: { json_strict: true, session_resume: true, agentic: none } }
                 session: { key: cadrage, mode: continue, on_lost: fresh_once }
                 policy: cadrage
+                tainted_policy: no_tools
                 prompt:
                   builder: pjgen.prompts.CADRAGE_SYSTEM
                   vars:
@@ -299,6 +317,7 @@ workflows:
             - not: { exists: $artifacts.design_mockup }
         model: { prefer: ["@sonnet"], override: $params.profile.models.design_benchmark, requires: { web: true, json_strict: true, agentic: short } }
         policy: web_research
+        tainted_policy: no_tools
         prompt: { builder: pjgen.prompts.designBenchmarkPrompt, vars: { spec: { artifact: spec } } }
         outputs:
           benchmark: { schema: benchmark, write: { design_benchmark: benchmark_markdown } }   # vide si non applicable → rien d'écrit
@@ -331,6 +350,7 @@ workflows:
         kind: generate
         model: { prefer: ["@opus"], override: $params.profile.models.architecture, requires: { json_strict: true, min_context_tokens: 100000, agentic: none } }
         policy: context7_only
+        tainted_policy: no_tools
         prompt:
           builder: pjgen.prompts.archPrompt          # archUpdatePrompt si iteration > 1
           vars:
@@ -355,6 +375,7 @@ workflows:
         kind: generate
         model: { prefer: ["@sonnet"], override: $params.profile.models.task_breakdown, requires: { json_strict: true, agentic: none } }
         policy: context7_only
+        tainted_policy: no_tools
         prompt:
           builder: pjgen.prompts.breakdownPrompt    # breakdownRevisionPrompt si iteration > 1
           vars:
@@ -376,6 +397,7 @@ workflows:
         resume: { mode: session, skip_if: { eq: [$run.history.scaffold.succeeded, true] } }
         model: { prefer: ["@sonnet"], override: $params.profile.models.scaffold, requires: { tools: true, agentic: long } }
         policy: workshop
+        tainted_policy: isolated
         prompt: { builder: pjgen.prompts.scaffoldPrompt, vars: { stack: $run.stack } }
         effects: workspace
         evaluators:
@@ -415,6 +437,7 @@ workflows:
             resume: { mode: session }
             model: { prefer: ["@sonnet"], override: $params.profile.models.implement_task, requires: { tools: true, agentic: long, min_context_tokens: 100000 } }
             policy: workshop_worktree
+            tainted_policy: isolated_worktree
             prompt:
               builder: pjgen.prompts.implementTaskPrompt
               vars:
@@ -436,6 +459,7 @@ workflows:
         resume: { mode: session }
         model: { prefer: ["@sonnet"], override: $params.profile.models.polish, requires: { tools: true, agentic: long } }
         policy: workshop
+        tainted_policy: isolated
         prompt: { builder: pjgen.prompts.polishPrompt, vars: { stack: $run.stack } }
         effects: workspace
         evaluators: [{ use: verify_stack, with: { kinds: { value: [test, build] } } }]
@@ -452,6 +476,7 @@ workflows:
         resume: { mode: session }
         model: { prefer: ["@sonnet"], override: $params.profile.models.test_hardening, requires: { tools: true, agentic: long } }
         policy: workshop
+        tainted_policy: isolated
         prompt: { builder: pjgen.prompts.testHardeningPrompt, vars: { stack: $run.stack } }
         effects: workspace
         evaluators: [{ use: verify_stack, with: { kinds: { value: [test] } } }]
@@ -463,6 +488,7 @@ workflows:
         resume: { mode: session }
         model: { prefer: ["@sonnet"], override: $params.profile.models.review_fix, requires: { tools: true, agentic: long } }
         policy: workshop
+        tainted_policy: isolated
         prompt: { builder: pjgen.prompts.reviewFixPrompt, vars: { stack: $run.stack } }
         effects: workspace
         evaluators: [{ use: verify_stack, with: { kinds: { value: [test, build] } } }]
@@ -485,6 +511,7 @@ workflows:
             kind: agent
             model: { prefer: ["@sonnet"], override: $params.profile.models.feature_check, requires: { tools: true, json_strict: true, agentic: long } }
             policy: workshop
+            tainted_policy: isolated
             session: { mode: fresh }
             prompt: { builder: pjgen.prompts.featureAuditPrompt }
             outputs:
@@ -503,6 +530,7 @@ workflows:
                 - some: { in: $steps.feature_audit.output.audit.features, where: { ne: [$item.status, ok] } }
             model: { prefer: ["@sonnet"], override: $params.profile.models.feature_check, requires: { tools: true, agentic: long } }
             policy: workshop
+            tainted_policy: isolated
             prompt:
               builder: pjgen.prompts.featureFixPrompt
               vars: { gaps: $steps.feature_audit.output.audit.features, stack: $run.stack }
@@ -555,6 +583,7 @@ workflows:
                     - some: { in: $steps.request_audit.output.verdict.needs, where: { ne: [$item.status, ok] } }
                 model: { prefer: ["@sonnet"], override: $params.profile.models.implement_task, requires: { tools: true, agentic: long } }
                 policy: workshop
+                tainted_policy: isolated
                 prompt:
                   builder: pjgen.prompts.requestFixPrompt
                   vars: { gaps: $steps.request_audit.output.verdict.needs, task: $item.task, stack: $run.stack }
@@ -574,6 +603,7 @@ workflows:
         kind: agent
         model: { prefer: ["@haiku"], override: $params.profile.models.docs, eligibility: bench, requires: { tools: true, agentic: short } }
         policy: workshop
+        tainted_policy: isolated
         prompt: { builder: pjgen.prompts.docsPrompt, vars: { stack: $run.stack, access: $run.access_inventory } }
         outputs:
           readme: { artifact: readme }
@@ -609,6 +639,7 @@ workflows:
                 - { eq: [$steps.final_check.output.verdict.pass, false] }
             model: { prefer: ["@sonnet"], override: $params.profile.models.final_verify, requires: { tools: true, agentic: long } }
             policy: workshop
+            tainted_policy: isolated
             prompt:
               builder: pjgen.prompts.fixVerifyPrompt
               vars: { tail: $steps.final_check.output.verdict.detail, stack: $run.stack }
@@ -630,7 +661,7 @@ workflows:
       - { on: manual, description: "POST /api/projects/:id/micro" }
       - { on: call, workflow: issue }
     params:
-      request:     { type: string, required: true, trust: untrusted }
+      request:     { type: string, required: true, trust: caller }
       source:      { type: string, enum: [manual, issue], default: manual }
       issue:       { type: object, trust: untrusted }
       attachments: { type: array, default: [] }
@@ -707,25 +738,23 @@ workflows:
     params:
       source: { type: string, enum: [ui, manual, issue], default: ui }
     steps:
+      # Itération pilotée par une issue en mode auto : directement « deployed », sans session.
+      # Sinon, une approbation HUMAINE dans l'UI lève la contamination (clears_taint) :
+      # le propriétaire a relu le projet construit avant de lui rendre le réseau et les accès.
       - id: deploy_gate
         kind: gate
+        when: &manual_deploy
+          not: { all: [{ eq: [$params.source, issue] }, { eq: [$config.github_auto_mode, true] }] }
         gate:
           type: approval
-          actions: [approve, skip]
+          actions: [approve]
           input_schema: deploy_notes
           channels: [ui]
           precheck: pjgen.access.requireComplete
-          # Itération pilotée par une issue en mode auto : directement « deployed ».
-          auto_when:
-            all:
-              - { eq: [$params.source, issue] }
-              - { eq: [$config.github_auto_mode, true] }
-          auto_action: skip
-        next:
-          - { when: { eq: [$steps.deploy_gate.output.action, skip] }, to: mark_deployed }
-          - { to: deploying }
+          clears_taint: true
       - id: deploying
         kind: loop
+        when: *manual_deploy
         max_rounds: 50        # borne AJOUTÉE : tours de déploiement non bornés dans pj-gen
         until: { eq: [$steps.deploy_input.output.action, mark_deployed] }
         bound: { extend_by: 25, channels: [ui] }
@@ -899,6 +928,7 @@ workflows:
         when: *on_conflict
         model: { prefer: ["@sonnet"], override: $config.step_models.merge_resolve, requires: { tools: true, agentic: long } }
         policy: workshop
+        tainted_policy: isolated
         prompt: { builder: pjgen.prompts.resumePrompt }   # ÉCART : le prompt réel est inline dans githubService.ts
         effects: workspace
         evaluators: [{ use: verify_stack, with: { kinds: { value: [install, build, test] }, force_install: { value: true } } }]

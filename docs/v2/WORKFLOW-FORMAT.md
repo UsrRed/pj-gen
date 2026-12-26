@@ -25,8 +25,10 @@ Le script tourne dans un conteneur jetable (`local/pj-gen:latest`, `--network no
    humaine** (gate implicite `bound_reached` : continuer N tours de plus, ou arrêter).
 4. **Tout effet externe est nommé et idempotent** (`effects: external` exige
    `idempotency.key`).
-5. **Le texte venant de l'extérieur est marqué** (`trust: untrusted`) et
-   n'atteint directement que des étapes sans outil ou en lecture seule.
+5. **Le texte venant de l'extérieur est marqué** (`trust: untrusted`). Il n'atteint
+   directement que des étapes sans outil ou en lecture seule. Tout ce qui en
+   **dérive** ne touche une étape outillée qu'isolée : conteneur, sans réseau, sans
+   secret, sans MCP (§ Contamination).
 6. **Ni secret ni adresse dans le fichier.** Modèles par alias, secrets par nom de
    variable seulement, liaison faite par le déploiement.
 
@@ -277,6 +279,34 @@ evaluators:
 seulement conservé, pour le banc. Même contrat de verdict pour tous :
 `{ pass, score?, items[], detail }`.
 
+### Contamination (décision du user, 2026-12-26)
+
+Deux niveaux, contrôlés par le validateur **et** à nouveau par le moteur à
+l'exécution (défense en profondeur ; à l'exécution, c'est le moteur qui fait foi).
+
+| Niveau | Quand | Politique effective exigée |
+|---|---|---|
+| **direct** | une entrée porte du texte non fiable : `trust: untrusted` explicite, paramètre `untrusted` (ou `caller` quand l'appelant passe une valeur non fiable), artefact `untrusted`, réponse d'un gate sur un canal externe (`github_issue`) | **sans outil** (`tools: none`, pas de MCP) ou **lecture seule** (`read_only`, `network: none`, pas de MCP) |
+| **dérivé** (contamination du run) | dès qu'une étape a consumé du texte non fiable, tout ce qui suit dans le flux, appelés compris, est dérivé de ce texte : sorties de modèle, artefacts, tâches, dépôt de travail | sans outil, lecture seule, ou **isolée** : `sandbox: container`, `network: none`, aucun `secrets.env`, aucun MCP |
+
+- `tainted_policy` sur une étape : la politique que le moteur applique **à la place
+  de** `policy` quand le run est contaminé. Le validateur exige qu'elle soit sûre.
+  Dans pj-gen : `no_tools` pour le cadrage (le MCP mémoire est coupé), la recherche
+  web et context7 ; `isolated` ou `isolated_worktree` pour les sessions outillées.
+- `trust: caller` sur un paramètre : aussi fiable que la valeur reçue. Un démarrage
+  manuel est fiable ; un appel depuis le flux issue est non fiable.
+  (`project.initial_prompt`, `micro_request.request`.)
+- `gate.clears_taint: true` : une réponse **humaine** sur ce gate remet la
+  contamination à zéro pour la suite. Seulement si `channels: [ui]` et sans
+  `auto_when`. Dans pj-gen, c'est la porte de déploiement : le propriétaire relit
+  le projet construit avant de lui rendre le réseau et les accès de déploiement.
+  En mode auto, pas de session de déploiement du tout.
+- L'analyse statique suit le **flux de contrôle** (une session agentique lit tout le
+  dépôt : suivre seulement les références sous-estimerait la contamination).
+  Elle est conservatrice sur les branches ; le moteur suit la contamination réelle
+  de chaque run (drapeau persistant + contamination par valeur) et refuse l'étape
+  en `policy_violation`, **avant** tout appel au modèle.
+
 ### Gates
 
 ```yaml
@@ -330,7 +360,8 @@ par une mutation volontaire du fichier pj-gen, toutes rejetées) :
 | boucle sans `max_rounds` | → `must have required property 'max_rounds'` |
 | alias de modèle, politiques, schémas (fichier + export), évaluateurs, workflows appelés | `@haikou` → `unknown model alias` |
 | `effects: external` sans clé d'idempotence | → `requires an idempotency key` |
-| entrée non fiable vers une étape outillée en écriture ; valeur non fiable passée à un paramètre non déclaré `untrusted` | `request_audit` en `workshop` → `untrusted input(s) request…` |
+| entrée non fiable vers une étape outillée en écriture ; valeur non fiable passée à un paramètre non déclaré `untrusted`/`caller` | `request_audit` en `workshop` → `untrusted input reaches…` |
+| donnée dérivée vers une étape outillée non isolée ; `tainted_policy` non sûre ; `clears_taint` sur un gate automatique | `tainted_policy` retirée d'`implement_task` → `data derived from untrusted text reaches a tool-ful step…` |
 | `permissions: bypass` sans sandbox | → `requires a sandbox` |
 | handlers utilisés déclarés ; builders de prompt réellement exportés par `prompts/steps.ts` | — |
 
@@ -353,11 +384,13 @@ Constatées en écrivant `pj-gen.workflow.yaml` (marquées `ÉCART` dans le fich
    `specRevisionPrompt`…). Il faut des gabarits Markdown versionnés pour que le
    prompt d'une étape soit éditable. Le prompt de `merge_resolve` est inline dans
    `githubService.ts` (placeholder `resumePrompt` dans le YAML : faux à corriger).
-3. **La contamination ne se propage pas à travers un modèle.** Le texte d'une
-   issue n'atteint directement que des étapes sans outil (contrôlé), mais la tâche
-   que `qualify` en tire arrive ensuite dans `implement_task` (outillé, `bypass`)
-   comme donnée de confiance. C'est le modèle de pj-gen aujourd'hui ; le format le
-   rend visible sans le résoudre.
+3. **Contamination : propagée depuis le 2026-12-26** (§ Contamination). Coût
+   assumé : une construction issue d'une issue tourne sans réseau ; le modèle ne
+   peut pas installer de dépendances lui-même (c'est `verify_stack`, hors session,
+   qui le fait). Reste ouvert : un `install` lancé avec le réseau exécute des
+   scripts du manifeste que le modèle a pu écrire (scripts `postinstall`). Il
+   faudra installer sans scripts, ou installer lui aussi en sandbox, avec un réseau
+   limité au registre.
 4. **Pas de branches parallèles (fork/join).** pj-gen pousse et clôt une issue sans
    attendre la porte de déploiement du projet. Dans le format, `micro_request`
    appelle `deploy` en série.
