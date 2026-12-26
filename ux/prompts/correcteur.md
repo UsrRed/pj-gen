@@ -20,5 +20,16 @@ Contraintes :
 - Ne lance pas de serveur et ne fais pas de commit : la boucle s'en charge.
 - Termine par la liste des problèmes traités et des fichiers modifiés.
 
-=== RAPPORT DU JUGE ===
+=== PRIORITÉS IMPOSÉES (à traiter en premier) ===
+{{CONSIGNE}}
+
+=== TENTATIVE REJETÉE PAR LE CLIQUET ===
+{{REJET}}
+
+Règle du cliquet : ta correction n'est gardée que si le score du tour suivant
+dépasse le meilleur score retenu ET qu'aucune régression majeure ou bloquante
+n'apparaît par rapport au meilleur tour. Préfère peu de changements sûrs à
+beaucoup de changements risqués ; ne casse rien de ce qui marche.
+
+=== RAPPORT DU JUGE (meilleur tour retenu) ===
 {{RAPPORT}}

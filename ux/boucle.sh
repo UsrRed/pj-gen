@@ -5,13 +5,21 @@
 # correcteur → on recommence, jusqu'au seuil confirmé ou au plafond.
 #
 #   ux/boucle.sh                    un tour : test + jugement (+ comparatif), sans modifier le code
-#   ux/boucle.sh --corrections 4    jusqu'à 4 × (correction d'après le dernier rapport → test → jugement)
+#   ux/boucle.sh --corrections 3    jusqu'à 3 tentatives (correction d'après le MEILLEUR tour → test → jugement)
+#
+# Cliquet : une correction n'est GARDÉE que si son score dépasse celui du meilleur
+# tour retenu (runs/MEILLEUR) ET que le comparatif — fait contre ce meilleur tour —
+# ne signale aucune régression majeure ou bloquante. Sinon : `git revert` du commit
+# de correction (jamais de reset), retour à l'état du meilleur tour, et le correcteur
+# retente avec le rapport du meilleur tour + la raison du rejet. Tout est tracé dans
+# runs/HISTORIQUE.md (retenu / rejeté + raison).
 #   ux/boucle.sh --juger <run>      rejuge un run existant (mêmes captures)
 #   ux/boucle.sh --corriger <run>   applique seulement le correcteur au rapport d'un run
 #
 # Seuil : un tour à ≥ UX_SEUIL déclenche 2 jugements de plus sur les mêmes
 # captures ; le seuil n'est validé que si la MÉDIANE des 3 est ≥ UX_SEUIL.
 # Variables : UX_SEUIL (90), UX_CORRECTIONS (5 problèmes par tour),
+#             UX_CONSIGNE (priorités imposées au correcteur, texte libre),
 #             UX_MODELE (modèle claude, défaut : celui de la CLI).
 # Chaque tour écrit ux/runs/<date>-iter<N>/ (captures, journaux, rapport, score).
 set -euo pipefail
@@ -31,10 +39,11 @@ while [ $# -gt 0 ]; do
     --corrections) CORRECTIONS="$2"; shift 2 ;;
     --juger) REJUGER="$2"; shift 2 ;;
     --corriger) CORRIGER="$2"; shift 2 ;;
-    *) sed -n '2,17p' "$0"; exit 2 ;;
+    *) sed -n '2,25p' "$0"; exit 2 ;;
   esac
 done
 [ "$CORRECTIONS" -le 4 ] || { echo "plafond : 4 corrections" >&2; exit 2; }
+MEILLEUR_F="$HERE/runs/MEILLEUR"   # nom du meilleur tour retenu (cliquet)
 
 gabarit() { # gabarit FICHIER CLE=VALEUR... (substitution {{CLE}}, valeurs multi-lignes OK)
   python3 - "$@" <<'PY'
@@ -112,9 +121,9 @@ precedent() { # precedent RUN -> run précédent qui a des captures (ou rien)
       done || true
 }
 
-comparer() { # comparer RUN -> nb de régressions (garde-fou, hors score)
-  local run=$1 av j
-  av=$(precedent "$run")
+comparer() { # comparer RUN [REFERENCE] -> nb de régressions (garde-fou, hors score)
+  local run=$1 av=${2:-} j
+  [ -n "$av" ] || av=$(precedent "$run")
   if [ -z "$av" ]; then echo "  (pas de tour précédent avec captures : pas de comparatif)" >&2; echo 0; return; fi
   echo "  comparatif avec $(basename "$av")…" >&2
   j=$(mktemp -d "${TMPDIR:-/tmp}/pjgen-ux-comp.XXXXXX")
@@ -132,7 +141,17 @@ comparer() { # comparer RUN -> nb de régressions (garde-fou, hors score)
 
 ge() { python3 -c "import sys; sys.exit(0 if float('$1') >= float('$2') else 1)"; }
 
-tour() { # tour -> teste, juge, compare ; renvoie 0 si le seuil est CONFIRMÉ (médiane de 3)
+graves() { # graves RUN -> nb de régressions majeures ou bloquantes du comparatif
+  python3 -c "import json,sys
+try: d=json.load(open(sys.argv[1]))
+except Exception: print(0); sys.exit()
+print(sum(1 for r in d.get('regressions', []) if r.get('gravite') in ('majeur', 'bloquant')))" "$1/comparatif.json"
+}
+
+score_de() { python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['score'])" "$1/score.json"; }
+
+tour() { # tour [REFERENCE] -> teste, juge, compare ; globals S, GRAVES, LIGNE, CONFIRME (0 = médiane ≥ seuil)
+  local ref=${1:-}
   n=$((n + 1))
   run="$HERE/runs/$jour-iter$n"
   mkdir -p "$run/captures"
@@ -140,31 +159,34 @@ tour() { # tour -> teste, juge, compare ; renvoie 0 si le seuil est CONFIRMÉ (m
   git -C "$SRC" rev-parse --short HEAD >"$run/commit"
   tester "$run" desktop
   tester "$run" mobile
-  local s s2 s3 med regs ligne ok=1
-  s=$(juger "$run")
-  echo "  score : $s / 100"
-  regs=$(comparer "$run")
-  echo "  régressions signalées : $regs"
-  ligne="- $(basename "$run") — grille v2 — commit $(cat "$run/commit") — **$s / 100** — régressions : $regs"
-  if ge "$s" "$SEUIL"; then
+  local s2 s3 med regs
+  CONFIRME=1
+  S=$(juger "$run")
+  echo "  score : $S / 100"
+  regs=$(comparer "$run" "$ref")
+  GRAVES=$(graves "$run")
+  echo "  régressions signalées : $regs (dont majeures/bloquantes : $GRAVES)"
+  LIGNE="- $(basename "$run") — grille v2 — commit $(cat "$run/commit") — **$S / 100** — régressions : $regs (graves : $GRAVES)${ref:+ vs $(basename "$ref")}"
+  if ge "$S" "$SEUIL"; then
     echo "  ≥ $SEUIL : 2 jugements de confirmation…"
     s2=$(juger "$run" 2); s3=$(juger "$run" 3)
-    med=$(python3 -c "import statistics; print(statistics.median([$s, $s2, $s3]))")
-    echo "  jugements : $s, $s2, $s3 → médiane $med"
-    ligne="$ligne — confirmation : $s / $s2 / $s3 → médiane **$med**"
-    if ge "$med" "$SEUIL"; then ok=0; fi
+    med=$(python3 -c "import statistics; print(statistics.median([$S, $s2, $s3]))")
+    echo "  jugements : $S, $s2, $s3 → médiane $med"
+    LIGNE="$LIGNE — confirmation : $S / $s2 / $s3 → médiane **$med**"
+    if ge "$med" "$SEUIL"; then CONFIRME=0; fi
   fi
-  echo "$ligne" >>"$HERE/runs/HISTORIQUE.md"
-  return $ok
 }
 
-corriger() { # corriger RUN
-  local run=$1
+corriger() { # corriger RUN [REJET] [SORTIE] -> global CORR_COMMIT (vide si rien de commité)
+  local run=$1 rejet=${2:-} out=${3:-$1}
+  CORR_COMMIT=""
   echo "  correcteur…"
-  gabarit "$HERE/prompts/correcteur.md" N="$NCORR" RAPPORT="$(cat "$run/rapport.md")" >"$run/prompt-correcteur.md"
-  (cd "$SRC" && claude -p "$(cat "$run/prompt-correcteur.md")" "${MODELE[@]}" \
+  gabarit "$HERE/prompts/correcteur.md" N="$NCORR" RAPPORT="$(cat "$run/rapport.md")" \
+    CONSIGNE="${UX_CONSIGNE:-(aucune)}" REJET="${rejet:-(aucune tentative rejetée)}" >"$out/prompt-correcteur.md"
+  (cd "$SRC" && claude -p "$(cat "$out/prompt-correcteur.md")" "${MODELE[@]}" \
       --strict-mcp-config --tools "Read,Edit,Write,Glob,Grep" --permission-mode acceptEdits \
-      >"$run/correcteur.md" 2>"$run/correcteur.err") || echo "  ! correcteur : code $?" >&2
+      >"$out/correcteur.md" 2>"$out/correcteur.err") || echo "  ! correcteur : code $?" >&2
+  run=$out
   if ! "$HERE/app.sh" check >"$run/check.log" 2>&1; then
     # Une seule passe de réparation : le correcteur reçoit la fin du journal du check.
     echo "  check KO : passe de réparation…"
@@ -176,8 +198,9 @@ $(grep -v '^npm notice' "$run/check.log" | tail -60)" "${MODELE[@]}" \
   fi
   if ! git -C "$SRC" diff --quiet -- web server shared docs/DESIGN-SYSTEM.md; then
     git -C "$SRC" add -- web server shared docs/DESIGN-SYSTEM.md
-    git -C "$SRC" commit -q -m "fix(ux): address UX judge findings ($(basename "$run"))"
-    echo "  commit $(git -C "$SRC" rev-parse --short HEAD)"
+    git -C "$SRC" commit -q -m "fix(ux): address UX judge findings ($(basename "$1"))"
+    CORR_COMMIT=$(git -C "$SRC" rev-parse --short HEAD)
+    echo "  commit $CORR_COMMIT"
   fi
 }
 
@@ -193,14 +216,39 @@ mkdir -p "$HERE/runs"
 n=$(find "$HERE/runs" -maxdepth 1 -name "$jour-iter*" | wc -l)
 run=""
 if [ "$CORRECTIONS" -eq 0 ]; then
-  if tour; then echo "Seuil $SEUIL confirmé (médiane)."; fi
+  tour; echo "$LIGNE" >>"$HERE/runs/HISTORIQUE.md"
+  if [ "$CONFIRME" = 0 ]; then echo "Seuil $SEUIL confirmé (médiane)."; fi
 else
-  run=$(find "$HERE/runs" -mindepth 1 -maxdepth 1 -type d -name '*-iter*' | sort -V | tail -1)
-  [ -f "$run/rapport.md" ] || { echo "aucun rapport de départ — lancer ux/boucle.sh d'abord" >&2; exit 1; }
+  [ -s "$MEILLEUR_F" ] || find "$HERE/runs" -mindepth 1 -maxdepth 1 -type d -name '*-iter*' -printf '%f\n' | sort -V | tail -1 >"$MEILLEUR_F"
+  best="$HERE/runs/$(cat "$MEILLEUR_F")"
+  [ -f "$best/rapport.md" ] || { echo "aucun rapport pour le meilleur tour $(basename "$best")" >&2; exit 1; }
+  rejet=""
   for c in $(seq "$CORRECTIONS"); do
-    echo "Correction $c/$CORRECTIONS d'après $(basename "$run")"
-    corriger "$run" || exit 1
-    if tour; then echo "Seuil $SEUIL confirmé (médiane)."; break; fi
+    bs=$(score_de "$best")
+    echo "Tentative $c/$CORRECTIONS d'après le meilleur tour $(basename "$best") ($bs / 100)"
+    # Les sorties du correcteur vont dans le dossier du futur tour.
+    mkdir -p "$HERE/runs/$jour-iter$((n + 1))/captures"
+    corriger "$best" "$rejet" "$HERE/runs/$jour-iter$((n + 1))" || exit 1
+    if [ -z "$CORR_COMMIT" ]; then
+      echo "- tentative $c : le correcteur n'a rien modifié — ignorée" >>"$HERE/runs/HISTORIQUE.md"; continue
+    fi
+    tour "$best"
+    raison=""
+    ge "$bs" "$S" && raison="score $S ≤ meilleur $bs"
+    if [ "$GRAVES" -gt 0 ]; then raison="${raison:+$raison ; }$GRAVES régression(s) majeure(s)/bloquante(s) vs $(basename "$best")"; fi
+    if [ -z "$raison" ]; then
+      echo "$LIGNE — **RETENU** (commit $CORR_COMMIT)" >>"$HERE/runs/HISTORIQUE.md"
+      basename "$run" >"$MEILLEUR_F"; best=$run; rejet=""
+      echo "  retenu : nouveau meilleur tour $(basename "$run")"
+      if [ "$CONFIRME" = 0 ]; then echo "Seuil $SEUIL confirmé (médiane)."; break; fi
+    else
+      git -C "$SRC" revert --no-edit "$CORR_COMMIT" >/dev/null
+      echo "$LIGNE — **REJETÉ** ($raison) — revert $(git -C "$SRC" rev-parse --short HEAD) de $CORR_COMMIT" >>"$HERE/runs/HISTORIQUE.md"
+      echo "  rejeté ($raison) : commit $CORR_COMMIT annulé par revert"
+      rejet="Ta tentative précédente (commit $CORR_COMMIT, tour $(basename "$run")) a été ANNULÉE : $raison.
+Le code est revenu à l'état du meilleur tour. Évite de refaire la même chose ; voici ce que le juge a reproché à cette tentative :
+$(sed -n '/## Comparatif/,/^| Scénario/p' "$run/rapport.md")"
+    fi
   done
 fi
-echo "Rapport : $run/rapport.md"
+echo "Meilleur tour retenu : $(cat "$MEILLEUR_F" 2>/dev/null || basename "$run")"

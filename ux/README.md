@@ -10,7 +10,7 @@ séparé note sur une grille fixe, un correcteur corrige, on recommence.
 
 ```bash
 ux/boucle.sh                    # 1 tour : test desktop + mobile, jugement, score, comparatif (aucune modif de code)
-ux/boucle.sh --corrections 4    # jusqu'à 4 × (correction d'après le dernier rapport + commit → nouveau tour), arrêt si médiane ≥ 90
+ux/boucle.sh --corrections 3    # jusqu'à 3 tentatives avec cliquet (voir ci-dessous), arrêt si médiane ≥ 90
 ux/boucle.sh --juger ux/runs/2026-12-26-iter1     # rejuger les mêmes captures
 ux/boucle.sh --corriger ux/runs/2026-12-26-iter3  # corriger d'après un rapport existant (+ check + commit)
 ```
@@ -95,6 +95,14 @@ jetable) ; si ça échoue, le correcteur a UNE passe de réparation avec le jour
   scénario, quel tour est meilleur et signale toute **régression**. Il n'entre
   pas dans le score : c'est un garde-fou. Les régressions sont placées en tête
   de `rapport.md` et le correcteur doit les traiter avant tout le reste.
+- **Cliquet** (depuis le 2026-12-26) : `runs/MEILLEUR` désigne le meilleur
+  tour retenu. Chaque tentative corrige d'après SON rapport, puis refait un
+  tour, comparé à ce meilleur tour (et non plus au tour N−1). La correction
+  n'est gardée que si le score dépasse celui du meilleur tour ET qu'aucune
+  régression majeure ou bloquante n'est signalée ; sinon `git revert` du
+  commit de correction (jamais de reset), et la tentative suivante reçoit la
+  raison du rejet et les régressions reprochées. `UX_CONSIGNE` impose des
+  priorités au correcteur. HISTORIQUE.md note RETENU / REJETÉ + raison.
 - Plafond : **4 corrections** (`--corrections` > 4 refusé). Arrêt dès que la
   médiane ≥ 90 est confirmée.
 - Scénarios et grille **figés** : les changer = nouvelle version (`grille v2`)
