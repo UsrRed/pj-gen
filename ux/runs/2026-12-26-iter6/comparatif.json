@@ -1,0 +1,115 @@
+{
+  "avant": "2026-12-26-iter5",
+  "verdicts": [
+    {
+      "scenario": "S1",
+      "meilleur": "egal",
+      "pourquoi": "Même parcours en 5 étapes sans hésitation ; seules différences : « Ta réponse » au lieu de « Votre réponse » (tutoiement cohérent) et les emojis retirés."
+    },
+    {
+      "scenario": "S2",
+      "meilleur": "apres",
+      "pourquoi": "Le même nombre d'actions, mais la SPEC s'affiche avec l'en-tête du projet et les onglets visibles ; avant, les onglets étaient coupés en haut de l'écran."
+    },
+    {
+      "scenario": "S3",
+      "meilleur": "apres",
+      "pourquoi": "Le suivi est identique, mais le bouton du bandeau de fin s'appelle « Voir le déploiement » et ne promet plus une approbation qu'il ne fait pas ; en revanche, « Abandonner le projet » a disparu de l'en-tête."
+    },
+    {
+      "scenario": "S4",
+      "meilleur": "egal",
+      "pourquoi": "Cause et relance aussi claires (3 actions), avec un lien « Détails techniques » plus visible ; mais l'action « Abandonner le projet » n'est plus proposée à côté de la relance."
+    },
+    {
+      "scenario": "S5",
+      "meilleur": "apres",
+      "pourquoi": "Dates lisibles et descriptions des documents clés plus parlantes (« Ce qui a été fait, étape par étape ») ; mais les heures sont décalées d'1 h et l'arborescence a une double flèche."
+    },
+    {
+      "scenario": "S6",
+      "meilleur": "apres",
+      "pourquoi": "Le testeur a vérifié l'enregistrement par un rechargement (valeur conservée) ; avant, il avait trouvé un écart entre « (0/3) » et les 2 emplacements affichés, qui n'a pas été revérifié ici."
+    },
+    {
+      "scenario": "M1",
+      "meilleur": "egal",
+      "pourquoi": "Même mise en page, une capture haute et une défilée ; libellés harmonisés (« Ta réponse est attendue »)."
+    },
+    {
+      "scenario": "M2",
+      "meilleur": "apres",
+      "pourquoi": "Une action de moins, et la SPEC apparaît en haut de l'onglet au lieu d'être hors écran au-dessus ; les onglets passent à la ligne au lieu de dépasser à droite."
+    },
+    {
+      "scenario": "M3",
+      "meilleur": "egal",
+      "pourquoi": "Même parcours en 4 actions avec la cause lisible, mais « Abandonner le projet » n'est plus disponible."
+    },
+    {
+      "scenario": "M4",
+      "meilleur": "egal",
+      "pourquoi": "Même navigation en 3 actions (menu, Réglages, fil d'Ariane) ; mêmes défauts d'accessibilité dans les Réglages avancés."
+    }
+  ],
+  "regressions": [
+    {
+      "scenario": "S4",
+      "titre": "Le bouton « Abandonner le projet » a disparu",
+      "gravite": "majeur",
+      "preuves_avant": [
+        "S4-02-vue-projet.png",
+        "S3-04-final.png",
+        "S5-03-progression.png",
+        "M2-01-cadrage.png"
+      ],
+      "preuves_apres": [
+        "S4-02-projet-echec.png",
+        "S3-04-final.png",
+        "S5-03-rapport.png",
+        "M2-01-cadrage.png"
+      ],
+      "constat": "Avant, « Abandonner le projet » était dans l'en-tête du projet dans tous les états (échec, attente de déploiement, cadrage, sur desktop comme sur mobile). Après, il n'apparaît plus dans aucune capture, et les journaux S4 et M3 ne citent que « Relancer l'étape échouée » et « Demander une amélioration ».",
+      "suggestion": "Remettre l'action dans l'en-tête, ou l'accès vers elle (menu « ⋯ », zone de danger), en particulier quand le projet est en échec."
+    },
+    {
+      "scenario": "S5",
+      "titre": "Heures du journal de progression décalées d'une heure",
+      "gravite": "mineur",
+      "preuves_avant": [
+        "S5-03-progression.png"
+      ],
+      "preuves_apres": [
+        "S5-03-rapport.png"
+      ],
+      "constat": "Avant, l'heure ISO (09:48Z) concordait avec celle du chat (09:48). Après, le journal affiche 11:03–11:04 alors que le chat indique 10:03–10:04 et « Réglages enregistrés à 10:06 ». C'est une incohérence nouvelle.",
+      "suggestion": "Convertir les horodatages du journal dans le même fuseau que le reste de l'interface (heure locale)."
+    },
+    {
+      "scenario": "S1",
+      "titre": "L'unité a disparu de la ligne de quota",
+      "gravite": "mineur",
+      "preuves_avant": [
+        "S1-01-dashboard.png"
+      ],
+      "preuves_apres": [
+        "S1-01-dashboard.png"
+      ],
+      "constat": "« 303,6k jetons consommés » est devenu « 303,6k de consommation » : on ne sait plus de quelle unité il s'agit, alors que les cartes et l'en-tête du projet disent toujours « jetons ».",
+      "suggestion": "Garder « jetons » dans la ligne de quota (par ex. « 303,6k jetons consommés »)."
+    },
+    {
+      "scenario": "S5",
+      "titre": "Deux flèches à la suite dans l'arborescence des Artefacts",
+      "gravite": "mineur",
+      "preuves_avant": [
+        "S5-03-progression.png"
+      ],
+      "preuves_apres": [
+        "S5-03-rapport.png"
+      ],
+      "constat": "L'icône de dossier a été remplacée par un « ▸ », ce qui donne « ▼ ▸ docs/ » et « ▶ ▸ design/ ». Les deux flèches se contredisent (ouvert ou fermé ?), alors qu'avant on avait « ▼ 📁 docs ».",
+      "suggestion": "Supprimer la seconde flèche ou la remplacer par une icône de dossier neutre."
+    }
+  ]
+}

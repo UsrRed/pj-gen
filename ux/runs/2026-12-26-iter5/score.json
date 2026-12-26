@@ -1,0 +1,547 @@
+{
+  "grille": "v2",
+  "score": 75.8,
+  "axes": {
+    "A": {
+      "nom": "Clarté",
+      "poids": 18,
+      "score": 12.6
+    },
+    "B": {
+      "nom": "Nombre d'actions",
+      "poids": 12,
+      "score": 12.0
+    },
+    "C": {
+      "nom": "Feedback d'état",
+      "poids": 17,
+      "score": 17.0
+    },
+    "D": {
+      "nom": "Gestion d'erreurs",
+      "poids": 13,
+      "score": 11.38
+    },
+    "E": {
+      "nom": "Cohérence",
+      "poids": 12,
+      "score": 7.5
+    },
+    "F": {
+      "nom": "Mobile et accessibilité",
+      "poids": 13,
+      "score": 7.8
+    },
+    "G": {
+      "nom": "Qualité visuelle",
+      "poids": 15,
+      "score": 7.5
+    }
+  },
+  "criteres_manquants": [],
+  "criteres": {
+    "A1": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S2-01-cadrage.png",
+        "S6-01-reglages-haut.png",
+        "M4-02-reglages.png"
+      ],
+      "commentaire": "Chaque écran a un repère clair : titre « Tableau de bord », nom du projet avec l'onglet actif souligné, fil d'Ariane « Tableau de bord › Réglages ». Pareil sur mobile."
+    },
+    "A2": {
+      "note": 0.5,
+      "preuves": [
+        "S2-01-cadrage.png",
+        "M2-01-cadrage.png",
+        "S2-02-reponse.png",
+        "S4-02-vue-projet.png",
+        "S2-03-spec.png"
+      ],
+      "commentaire": "L'action principale est bien dominante en échec (« Relancer l'étape échouée ») et sur la SPEC. Exception notable en cadrage : au premier écran, le seul bouton visible est « Abandonner le projet », encadré de rouge (pleine largeur sur mobile), et « Générer la spécification » n'apparaît qu'après défilement. Doublons : « Valider et lancer la construction » et « Approuver le déploiement » apparaissent deux fois."
+    },
+    "A3": {
+      "note": 1,
+      "preuves": [
+        "S1-05-liste.png",
+        "S4-02-vue-projet.png",
+        "S2-05-apres-validation.png"
+      ],
+      "commentaire": "Les statuts sont en clair : Cadrage, Spécification prête, Construction, Échec, Attente déploiement. Aucun code interne visible ; « scaffold: » n'apparaît que dans l'infobulle et dans « Détails techniques », replié."
+    },
+    "A4": {
+      "note": 0.5,
+      "preuves": [
+        "S5-03-progression.png",
+        "S5-02-artefacts.png",
+        "S2-03-spec.png",
+        "S1-04-cadrage.png"
+      ],
+      "commentaire": "Les aides sont nombreuses et bien rédigées (réglages, taille, socle technique). Mais il reste beaucoup de jargon non expliqué : « jetons », « stack », « SPEC », « workspace initialisé », « Squelette CLI », « Étude d'inspiration : défaut (réglages) », « Réserver du quota », noms de fichiers (CLAUDE.md, tasks.json), chemin /tmp/ux/ws/…, horodatages ISO."
+    },
+    "A5": {
+      "note": 0.5,
+      "preuves": [
+        "S1-04-cadrage.png",
+        "M2-01-cadrage.png",
+        "M2-03-apres-generation.png",
+        "M3-02-cause.png",
+        "S3-04-final.png"
+      ],
+      "commentaire": "Regroupements lisibles sur desktop (étapes, tâches, journal). En-tête du projet chargé : ligne de métadonnées avec deux listes déroulantes, badge flottant, bouton isolé. Sur mobile, des éléments sont tronqués : onglet « Dé… », message « Spécification générée… » coupé dans le chat, « 31 % » sur deux lignes."
+    },
+    "B1": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S1-02-formulaire.png",
+        "S1-03-apres-creation.png"
+      ],
+      "commentaire": "Création aboutie en 4 actions (ouvrir, titre, description, créer). Le journal en compte 5 parce qu'il ajoute le retour au tableau de bord, qui sert de vérification et n'est pas nécessaire au succès."
+    },
+    "B2": {
+      "note": 1,
+      "preuves": [
+        "S2-01-cadrage.png",
+        "S2-04-confirmation.png",
+        "S2-05-apres-validation.png"
+      ],
+      "commentaire": "6 actions selon le journal, confirmation comprise."
+    },
+    "B3": {
+      "note": 1,
+      "preuves": [
+        "S4-01-liste-echec.png",
+        "S4-02-vue-projet.png",
+        "S4-04-apres-relance.png"
+      ],
+      "commentaire": "3 actions depuis le tableau de bord (journal S4)."
+    },
+    "B4": {
+      "note": 1,
+      "preuves": [
+        "S5-04-decision-deploiement.png",
+        "M4-03-retour-tableau.png"
+      ],
+      "commentaire": "0 retour arrière ou impasse dans les 10 scénarios (journaux). Seule hésitation : en S5, aucun document ne s'appelle « rapport »."
+    },
+    "C1": {
+      "note": 1,
+      "preuves": [
+        "S2-02-reponse.png",
+        "S6-03-apres-modif.png",
+        "M2-03-apres-generation.png",
+        "S4-04-apres-relance.png"
+      ],
+      "commentaire": "Retour immédiat partout : « Chargement… », « Génération en cours… », « Réglages enregistrés à 09:50 ✓ », changement de statut à la relance. Réserve : sur mobile, le résultat (la SPEC) s'affiche hors de l'écran visible (voir problèmes)."
+    },
+    "C2": {
+      "note": 1,
+      "preuves": [
+        "S2-05-apres-validation.png",
+        "S3-02-implementation.png",
+        "S3-03-audit.png",
+        "M3-04-progression.png"
+      ],
+      "commentaire": "« Étape 6/13 — Implémentation (2/3 tâches) », pourcentage, barre de progression et étapes ✓/●/○ visibles sans ouvrir les logs."
+    },
+    "C3": {
+      "note": 1,
+      "preuves": [
+        "S4-01-liste-echec.png",
+        "S3-04-final.png",
+        "S4-02-vue-projet.png"
+      ],
+      "commentaire": "Échec en rouge (badge, barre, alerte), prêt à déployer en vert avec bandeau « ✓ Construction terminée ». L'état « déployé / terminé » n'est pas observé."
+    },
+    "C4": {
+      "note": 1,
+      "preuves": [
+        "S1-05-liste.png",
+        "S4-01-liste-echec.png",
+        "M1-02-defile.png"
+      ],
+      "commentaire": "Chaque carte indique l'action attendue en jaune : « → Votre réponse est attendue », « → À relancer », « → Déploiement à approuver ». Sur mobile, il faut défiler pour les voir (problème mineur)."
+    },
+    "C5": {
+      "note": 1,
+      "preuves": [
+        "S3-02-implementation.png",
+        "S3-03-audit.png",
+        "S3-04-final.png",
+        "M3-04-progression.png"
+      ],
+      "commentaire": "Progression, statut et fin de construction se mettent à jour sans recharger la page (S3, S4, M3)."
+    },
+    "D1": {
+      "note": 1,
+      "preuves": [
+        "S4-03-cause.png",
+        "S4-01-liste-echec.png",
+        "M3-01-echec.png"
+      ],
+      "commentaire": "« L'étape « Mise en place du projet » a échoué / 3 tests ne passent pas », suivi d'un conseil, avec les détails techniques repliés."
+    },
+    "D2": {
+      "note": 1,
+      "preuves": [
+        "S4-02-vue-projet.png",
+        "M3-01-echec.png"
+      ],
+      "commentaire": "« ↻ Relancer l'étape échouée » (principal) et « Demander une amélioration » sont placés juste au-dessus de l'alerte, sur desktop comme sur mobile."
+    },
+    "D3": {
+      "note": 0.5,
+      "preuves": [
+        "S2-04-confirmation.png",
+        "S4-02-vue-projet.png"
+      ],
+      "commentaire": "non_observe en partie. Le lancement (irréversible : la spécification est figée) demande confirmation, avec le focus sur « Revenir ». « Abandonner le projet », « Approuver le déploiement » et « Tout suspendre » n'ont pas été cliqués : leur confirmation n'est pas observée."
+    },
+    "D4": {
+      "note": 1,
+      "preuves": [
+        "S1-02-formulaire.png",
+        "S2-02-reponse.png"
+      ],
+      "commentaire": "« Créer et démarrer le cadrage » reste désactivé, avec une explication, tant que le titre ou la description manque. « Envoyer » est désactivé si le champ est vide. « Envoyer un test » est désactivé avec la raison affichée."
+    },
+    "E1": {
+      "note": 0.5,
+      "preuves": [
+        "M2-02-saisie.png",
+        "M2-03-apres-generation.png",
+        "S3-04-final.png",
+        "S5-04-decision-deploiement.png"
+      ],
+      "commentaire": "Libellés globalement stables. Mais « Générer la spécification » passe de bouton plein à bouton contour, et « Envoyer » désactivé prend la teinte principale (M2-02 → M2-03). Deux entrées voisines pour une même intention : « Demander une amélioration » et « ⚡ Petite modification rapide ». « Pause » et « Tout suspendre » coexistent."
+    },
+    "E2": {
+      "note": 1,
+      "preuves": [
+        "S4-01-liste-echec.png",
+        "S4-02-vue-projet.png",
+        "S1-05-liste.png",
+        "S1-04-cadrage.png"
+      ],
+      "commentaire": "Échec rouge, Attente déploiement vert, Cadrage bleu, Construction indigo, identiques dans la liste et dans la vue projet."
+    },
+    "E3": {
+      "note": 0.5,
+      "preuves": [
+        "S5-03-progression.png",
+        "S2-03-spec.png",
+        "S1-05-liste.png"
+      ],
+      "commentaire": "Interface en français, mais avec des termes anglais : « workspace initialisé », « SPEC », « stack », « Squelette CLI », opus/sonnet/haiku. Registre mêlé : « Votre réponse est attendue » (vous) contre « Relis-la », « Indique tes consignes » (tu)."
+    },
+    "E4": {
+      "note": 0.5,
+      "preuves": [
+        "S3-04-final.png",
+        "S6-01-reglages-haut.png",
+        "S1-04-cadrage.png"
+      ],
+      "commentaire": "Cartes, onglets et boutons cohérents. Mais trois familles de badges coexistent (statut arrondi, « Taille » rectangulaire, « socle technique » plein). Cases à cocher natives bleu clair et listes déroulantes natives compactes dans l'en-tête, hors du système."
+    },
+    "F1": {
+      "note": 0.5,
+      "preuves": [
+        "M2-01-cadrage.png",
+        "M3-02-cause.png",
+        "M3-03-apres-relance.png",
+        "M1-01-haut.png"
+      ],
+      "commentaire": "Pas de défilement horizontal de la page (scrollWidth = 390). Mais la barre d'onglets est coupée sur toutes les pages projet (« Dé… » de 360 à 463 px), sans indice de défilement. « 31 % » passe sur deux lignes."
+    },
+    "F2": {
+      "note": 0.5,
+      "preuves": [
+        "M3-01-echec.png",
+        "M2-02-saisie.png",
+        "M1-01-haut.png",
+        "M3-02-cause.png"
+      ],
+      "commentaire": "Les boutons principaux sont grands, en pleine largeur. Cibles petites en revanche : « Réserver du quota », « Détails techniques », « Rafraîchir », lien du fil d'Ariane, étiquettes d'étapes (≈ 30 px). Textes d'aide ≈ 12 px."
+    },
+    "F3": {
+      "note": 1,
+      "preuves": [
+        "M4-01-menu.png",
+        "M4-02-reglages.png",
+        "M4-03-retour-tableau.png"
+      ],
+      "commentaire": "M4 réussi en 3 actions : menu ☰, Réglages, retour par le fil d'Ariane."
+    },
+    "F4": {
+      "note": 0.5,
+      "preuves": [
+        "S2-02-reponse.png",
+        "M2-02-saisie.png",
+        "S4-03-cause.png",
+        "S6-01-reglages-haut.png"
+      ],
+      "commentaire": "Texte principal bien contrasté. Texte secondaire gris foncé sur fond quasi noir peu lisible : « Aucun accès requis identifié… », « Détails techniques » sur rouge sombre, aides des réglages, étapes à venir."
+    },
+    "F5": {
+      "note": 0.5,
+      "preuves": [
+        "S6-02-reglages-bas.png",
+        "M4-02-reglages.png"
+      ],
+      "commentaire": "Contrôles visibles libellés et icônes aria-hidden (journaux). Anomalies dans l'arbre d'accessibilité des réglages : environ 20 groupes d'option opus/sonnet/haiku sans liste déroulante parente nommée, deux éléments génériques vides près des cases context7/EXA, un status vide."
+    },
+    "G1": {
+      "note": 0.5,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S2-04-confirmation.png",
+        "S2-03-spec.png",
+        "S5-02-artefacts.png"
+      ],
+      "commentaire": "Meilleure : tableau de bord, avec neutres sombres, accent indigo et statuts rouge, vert, bleu. Pire : les emoji colorés tiennent lieu de couleur (▶️ orange dans les boutons indigo, ⏸ orange, 🧪, 📁 jaunes). Le jaune des lignes « → action » s'ajoute comme accent supplémentaire."
+    },
+    "G2": {
+      "note": 0.5,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S1-04-cadrage.png",
+        "S2-05-apres-validation.png"
+      ],
+      "commentaire": "Rythme régulier sur le tableau de bord et les réglages. En-tête projet irrégulier : badge flottant, « Abandonner » seul sur sa ligne avec un grand vide, métadonnées tassées. Grand cadre de journal vide, étiquettes d'étapes qui passent à la ligne de façon inégale."
+    },
+    "G3": {
+      "note": 0.5,
+      "preuves": [
+        "S5-03-progression.png",
+        "S3-03-audit.png",
+        "S5-02-artefacts.png"
+      ],
+      "commentaire": "Hiérarchie lisible. Incohérences : des titres de même niveau tantôt en majuscules grises (« TOUS LES PROJETS », « DOCUMENTS CLÉS »), tantôt en gras blanc (« Tâches », « Journal ») ; police mono pour l'identifiant sous le titre ; horodatages ISO bruts en corps de texte."
+    },
+    "G4": {
+      "note": 0.5,
+      "preuves": [
+        "S3-04-final.png",
+        "S2-05-apres-validation.png",
+        "S1-01-dashboard.png"
+      ],
+      "commentaire": "Surfaces distinguables, mais tout est encadré : quota, modification rapide, étapes, chaque étiquette d'étape, tâches, journal. L'écran projet est morcelé. Le fond (noir) et les cartes (quasi noir) sont très proches."
+    },
+    "G5": {
+      "note": 0.5,
+      "preuves": [
+        "S5-02-artefacts.png",
+        "S1-02-formulaire.png",
+        "S2-05-apres-validation.png",
+        "M1-02-defile.png"
+      ],
+      "commentaire": "Aspect sombre, moderne et soigné dans l'ensemble (cartes, barres de progression, dialogue). Mais les icônes sont hétérogènes sur tous les écrans : emoji ⚡🧪✂️📄📋📂📁🔐⚠️▶️🎨 mêlés aux glyphes ✓✗○●↻▸⤺. Contrôles natifs non stylés, chemin /tmp affiché brut."
+    }
+  },
+  "problemes": [
+    {
+      "titre": "En cadrage, l'action principale est hors écran et « Abandonner » domine",
+      "impact": "majeur",
+      "criteres": [
+        "A2",
+        "A5"
+      ],
+      "preuves": [
+        "S2-01-cadrage.png",
+        "S1-04-cadrage.png",
+        "M2-01-cadrage.png"
+      ],
+      "constat": "À l'ouverture d'un projet en cadrage, le seul bouton visible au premier écran est « Abandonner le projet », en rouge (pleine largeur sur mobile). La zone de réponse et « Générer la spécification » sont sous la ligne de flottaison (y = 796 et 864 sur mobile).",
+      "suggestion": "Remonter « Générer la spécification » dans l'en-tête du projet tant que le statut est Cadrage, ou fixer la zone de saisie en bas d'écran. Ranger « Abandonner le projet » dans un menu « ⋯ » ou en lien discret en bas de page."
+    },
+    {
+      "titre": "Jargon technique et anglicismes visibles par l'utilisateur",
+      "impact": "majeur",
+      "criteres": [
+        "A4",
+        "E3"
+      ],
+      "preuves": [
+        "S5-03-progression.png",
+        "S5-02-artefacts.png",
+        "S2-03-spec.png",
+        "S1-04-cadrage.png"
+      ],
+      "constat": "On lit « workspace initialisé », des horodatages « 2026-12-26T09:48:19.761Z », « SPEC », « stack », « Squelette CLI », « jetons », « Étude d'inspiration : défaut (réglages) », « Réserver du quota », des noms de fichiers .md/.json et le chemin /tmp/ux/ws/….",
+      "suggestion": "Afficher des libellés métier (« Spécification », « Technologies », « Dossier créé ») et des heures lisibles (« 09:48 »). Ajouter une infobulle sur « jetons » et « quota ». Placer les noms de fichiers et chemins derrière un « Afficher les fichiers » secondaire."
+    },
+    {
+      "titre": "Sur mobile, la SPEC générée s'affiche hors de l'écran visible",
+      "impact": "majeur",
+      "criteres": [
+        "C1",
+        "A5"
+      ],
+      "preuves": [
+        "M2-03-apres-generation.png",
+        "M2-04-spec.png"
+      ],
+      "constat": "Après « Générer la spécification », la SPEC s'insère au-dessus du chat (y = 553) alors que la page reste défilée en bas (scrollY = 1114). L'utilisateur ne voit qu'un message tronqué « Spécification générée… relis-la ci-dessus » et doit remonter.",
+      "suggestion": "Faire défiler automatiquement jusqu'à la SPEC quand elle apparaît, ou rendre le message du chat cliquable (« Voir la spécification ↑ ») et y répéter le bouton « Valider et lancer la construction »."
+    },
+    {
+      "titre": "Icônes hétérogènes : emoji mêlés aux pictogrammes",
+      "impact": "majeur",
+      "criteres": [
+        "G5",
+        "G1",
+        "E4"
+      ],
+      "preuves": [
+        "S5-02-artefacts.png",
+        "S2-04-confirmation.png",
+        "S1-02-formulaire.png",
+        "S2-02-reponse.png"
+      ],
+      "constat": "Les emoji colorés ⚡ 🧪 ✂️ ⏸ ▶️ 📄 📋 📂 📁 🔐 ⚠️ 🎨 côtoient des glyphes monochromes ✓ ✗ ○ ● ↻ ▸ ⤺. Le ▶️ orange jure dans les boutons indigo.",
+      "suggestion": "Adopter un seul jeu d'icônes linéaires monochromes, colorées par l'accent ou par la couleur de statut, et supprimer les emoji des boutons et des titres."
+    },
+    {
+      "titre": "Barre d'onglets coupée sur mobile",
+      "impact": "majeur",
+      "criteres": [
+        "F1",
+        "A5"
+      ],
+      "preuves": [
+        "M2-01-cadrage.png",
+        "M3-03-apres-relance.png",
+        "M3-02-cause.png"
+      ],
+      "constat": "L'onglet « Déploiement » est coupé (« Dé… », de 360 à 463 px) sur toutes les pages projet, sans indice de défilement. « 31 % » passe sur deux lignes à côté du titre d'étape.",
+      "suggestion": "Raccourcir les libellés ou passer à des onglets défilants avec un dégradé ou une flèche visible, ou les remplacer par une liste déroulante « Section : Cadrage ▾ ». Réserver une largeur fixe au pourcentage."
+    },
+    {
+      "titre": "Boutons d'action principale en double",
+      "impact": "mineur",
+      "criteres": [
+        "A2",
+        "E1"
+      ],
+      "preuves": [
+        "S2-03-spec.png",
+        "S3-04-final.png"
+      ],
+      "constat": "« Valider et lancer la construction » apparaît dans l'en-tête et sous la SPEC. « Approuver le déploiement » apparaît dans le bandeau de fin et dans l'onglet Déploiement, avec des libellés légèrement différents (avec ou sans →).",
+      "suggestion": "Garder une seule occurrence par écran. Le bandeau peut mener à l'onglet Déploiement (« Préparer le déploiement → ») plutôt que de dupliquer l'approbation."
+    },
+    {
+      "titre": "Pas de « rapport de fin » ni de vue d'ensemble d'un projet terminé",
+      "impact": "mineur",
+      "criteres": [
+        "A5",
+        "A1"
+      ],
+      "preuves": [
+        "S5-01-vue-projet.png",
+        "S5-02-artefacts.png"
+      ],
+      "constat": "Le testeur a cherché un rapport de fin sans en trouver. Le projet s'ouvre directement sur l'onglet Déploiement. Le bilan est éclaté entre « Audit de conformité » et « Journal de progression ».",
+      "suggestion": "Ajouter en tête des Artefacts (ou dans le bandeau de fin) un « Rapport de fin » : ce qui a été construit, tests, fonctionnalités vérifiées, prochaine étape."
+    },
+    {
+      "titre": "Sur mobile, les projets qui attendent une action sont sous la ligne de flottaison",
+      "impact": "mineur",
+      "criteres": [
+        "C4"
+      ],
+      "preuves": [
+        "M1-01-haut.png",
+        "M1-02-defile.png"
+      ],
+      "constat": "Au premier écran, le bandeau démo, le quota et deux emplacements libres occupent l'espace. Les cartes commencent à y = 450 et aucune action attendue n'est visible sans défiler.",
+      "suggestion": "Sur mobile, placer en tête un résumé « 3 projets attendent ton action » ou les cartes à traiter, et replier quota et emplacements libres."
+    },
+    {
+      "titre": "Typographie des titres de section incohérente",
+      "impact": "mineur",
+      "criteres": [
+        "G3"
+      ],
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S3-03-audit.png",
+        "S5-02-artefacts.png"
+      ],
+      "constat": "Les titres de même niveau sont tantôt en majuscules grises (« TOUS LES PROJETS », « DOCUMENTS CLÉS »), tantôt en gras blanc (« Tâches », « Journal »). L'identifiant mono sous le titre et les horodatages ISO alourdissent la lecture.",
+      "suggestion": "Fixer un style unique pour les titres de section, réserver la police mono au contenu de code ou de journal, et formater les dates."
+    },
+    {
+      "titre": "Cadres et bordures partout sur la vue projet",
+      "impact": "mineur",
+      "criteres": [
+        "G4",
+        "G2"
+      ],
+      "preuves": [
+        "S3-04-final.png",
+        "S2-05-apres-validation.png"
+      ],
+      "constat": "Quota, modification rapide, carte d'étapes, chaque étiquette d'étape, tâches et journal sont tous encadrés. Fond et cartes sont presque de la même teinte. Le grand cadre de journal reste vide en début d'étape.",
+      "suggestion": "Retirer les bordures des éléments internes (étiquettes d'étapes, journal), distinguer les surfaces par une légère différence de fond, réduire la hauteur du journal vide."
+    },
+    {
+      "titre": "Texte secondaire peu contrasté",
+      "impact": "mineur",
+      "criteres": [
+        "F4"
+      ],
+      "preuves": [
+        "S2-02-reponse.png",
+        "M2-02-saisie.png",
+        "S4-03-cause.png"
+      ],
+      "constat": "« Aucun accès requis identifié… », « Détails techniques » sur fond rouge sombre et les aides des réglages sont gris foncé sur fond quasi noir.",
+      "suggestion": "Éclaircir le gris secondaire pour viser un contraste d'au moins 4,5:1, y compris sur l'alerte rouge."
+    },
+    {
+      "titre": "Petites cibles tactiles sur mobile",
+      "impact": "mineur",
+      "criteres": [
+        "F2"
+      ],
+      "preuves": [
+        "M1-01-haut.png",
+        "M3-02-cause.png",
+        "M2-02-saisie.png"
+      ],
+      "constat": "« Réserver du quota », « Détails techniques », « Rafraîchir », le lien du fil d'Ariane et les étiquettes d'étapes font nettement moins de 44 px, avec des textes d'aide d'environ 12 px.",
+      "suggestion": "Agrandir la zone cliquable de ces liens à environ 44 px de haut et passer les textes d'aide à 14 px sur mobile."
+    },
+    {
+      "titre": "Anomalies dans l'arbre d'accessibilité des réglages",
+      "impact": "mineur",
+      "criteres": [
+        "F5"
+      ],
+      "preuves": [
+        "S6-02-reglages-bas.png",
+        "M4-02-reglages.png"
+      ],
+      "constat": "Dans « Réglages avancés » replié, environ 20 groupes d'options opus/sonnet/haiku sont exposés sans liste déroulante nommée. Deux éléments vides se trouvent près des cases context7/EXA, et un status vide à côté d'« Enregistrer ».",
+      "suggestion": "Masquer réellement le contenu replié, donner un nom à chaque liste déroulante et ne pas exposer les zones vides aux lecteurs d'écran."
+    },
+    {
+      "titre": "Style des boutons du chat instable et registre tu/vous mêlé",
+      "impact": "mineur",
+      "criteres": [
+        "E1",
+        "E3"
+      ],
+      "preuves": [
+        "M2-02-saisie.png",
+        "M2-03-apres-generation.png",
+        "S1-05-liste.png"
+      ],
+      "constat": "« Générer la spécification » passe de bouton plein à bouton contour, et « Envoyer » désactivé prend la teinte principale. Les cartes disent « Votre réponse est attendue » alors que le reste de l'interface tutoie.",
+      "suggestion": "Garder un style fixe par bouton (un seul bouton plein), avec un état désactivé neutre. Harmoniser le registre (« Ta réponse est attendue »)."
+    }
+  ]
+}
