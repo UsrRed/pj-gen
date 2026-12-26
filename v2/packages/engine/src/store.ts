@@ -61,6 +61,9 @@ export class Store {
       CREATE TABLE IF NOT EXISTS run_state (
         run_id TEXT NOT NULL, field TEXT NOT NULL, value TEXT, PRIMARY KEY (run_id, field)
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS lease (
+        id INTEGER PRIMARY KEY CHECK (id = 1), owner TEXT NOT NULL, pid INTEGER NOT NULL, expires_at INTEGER NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS events (
         seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, at INTEGER NOT NULL,
         type TEXT NOT NULL, step_key TEXT, data TEXT
@@ -69,6 +72,29 @@ export class Store {
   }
 
   close(): void { this.db.close(); }
+
+  // lease: one engine process per database
+  /** Take the lease if it is free, expired, or already ours. Returns the current holder when refused. */
+  acquireLease(owner: string, pid: number, ttlMs: number, now: number): { ok: true } | { ok: false; pid: number; expires_at: number } {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const cur = this.db.prepare('SELECT owner, pid, expires_at FROM lease WHERE id = 1').get() as any;
+      if (cur && cur.owner !== owner && cur.expires_at > now) {
+        this.db.exec('COMMIT');
+        return { ok: false, pid: cur.pid, expires_at: cur.expires_at };
+      }
+      this.db.prepare(`INSERT INTO lease (id, owner, pid, expires_at) VALUES (1, ?, ?, ?)
+        ON CONFLICT (id) DO UPDATE SET owner = excluded.owner, pid = excluded.pid, expires_at = excluded.expires_at`).run(owner, pid, now + ttlMs);
+      this.db.exec('COMMIT');
+      return { ok: true };
+    } catch (e) { this.db.exec('ROLLBACK'); throw e; }
+  }
+  renewLease(owner: string, ttlMs: number, now: number): boolean {
+    return Number(this.db.prepare('UPDATE lease SET expires_at = ? WHERE id = 1 AND owner = ?').run(now + ttlMs, owner).changes) === 1;
+  }
+  releaseLease(owner: string): void {
+    this.db.prepare('DELETE FROM lease WHERE id = 1 AND owner = ?').run(owner);
+  }
 
   // runs
   insertRun(r: Omit<RunRow, 'error' | 'output' | 'updated_at' | 'tainted'>): void {

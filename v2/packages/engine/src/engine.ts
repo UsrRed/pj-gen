@@ -47,6 +47,12 @@ export interface EngineOptions {
   maxRunCostUsd?: number;
   /** crash-resumes of one step before it fails with `aborted` */
   maxResumes?: number;
+  /**
+   * One engine process per database: a lease row renewed every ttl/3. A second engine
+   * refuses to start while it is valid; after a crash it expires and can be taken over.
+   * false = no lease (only for throwaway in-memory use). Default ttl: 30 s.
+   */
+  lease?: { ttlMs?: number } | false;
 }
 
 export interface StartOptions {
@@ -106,10 +112,23 @@ export class Engine {
   private readonly driving = new Set<string>();
   private readonly sha: string;
   private readonly config: Record<string, unknown>;
+  private readonly leaseOwner = randomUUID();
+  private leaseTimer: NodeJS.Timeout | null = null;
+  private leaseLost = false;
 
   constructor(o: EngineOptions) {
     this.o = o;
     this.store = o.store;
+    if (o.lease !== false) {
+      const ttl = o.lease?.ttlMs ?? 30_000;
+      // wall clock on purpose: the lease is about real processes, not the run clock
+      const got = this.store.acquireLease(this.leaseOwner, process.pid, ttl, Date.now());
+      if (!got.ok) throw new Error(`another engine (pid ${got.pid}) holds this database until ${new Date(got.expires_at).toISOString()}`);
+      this.leaseTimer = setInterval(() => {
+        if (!this.store.renewLease(this.leaseOwner, ttl, Date.now())) { this.leaseLost = true; this.stopLease(); }
+      }, Math.max(50, Math.floor(ttl / 3)));
+      this.leaseTimer.unref();
+    }
     this.bundle = o.bundle;
     this.sha = o.bundleSha ?? createHash('sha256').update(JSON.stringify(o.bundle)).digest('hex');
     if (o.validate !== false) {
@@ -128,6 +147,13 @@ export class Engine {
     const missing = [...this.referencedHandlers()].filter((h) => !this.handlers.has(h));
     if (missing.length) throw new Error(`handlers not registered: ${missing.join(', ')}`);
   }
+
+  /** Release the lease (the database stays open: it belongs to the caller). */
+  close(): void {
+    this.stopLease();
+    if (!this.leaseLost && this.o.lease !== false) this.store.releaseLease(this.leaseOwner);
+  }
+  private stopLease() { if (this.leaseTimer) clearInterval(this.leaseTimer); this.leaseTimer = null; }
 
   private now(): number { return this.o.now ? this.o.now() : Date.now(); }
 
@@ -173,6 +199,7 @@ export class Engine {
     if (!run) throw new Error(`unknown run ${runId}`);
     if (['succeeded', 'failed', 'stopped'].includes(run.status)) return run.status;
     if (this.driving.has(runId)) return run.status;
+    if (this.leaseLost) throw new Error('engine lease lost: another engine took over this database');
     if (run.bundle_sha !== this.sha) {
       // v0: a run is bound to the bundle it started with
       this.finish(runId, 'failed', `bundle changed since the run started (${run.bundle_sha.slice(0, 8)} → ${this.sha.slice(0, 8)})`);

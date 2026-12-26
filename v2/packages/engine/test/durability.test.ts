@@ -27,6 +27,8 @@ function runWorker(dir: string, env: Record<string, string>, killOn?: RegExp): P
 const calls = (dir: string) => readFileSync(join(dir, 'calls.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const count = (dir: string, step: string) => calls(dir).filter((c) => c.step === step).length;
 const result = (out: string) => JSON.parse(/RESULT (.*)/.exec(out)![1]);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const LEASE_EXPIRY = 450; // > LEASE_MS (300) of the killed worker
 
 test('kill -9 during an agent session: completed steps are not replayed, the session is resumed', async () => {
   const dir = tmp();
@@ -34,6 +36,7 @@ test('kill -9 during an agent session: completed steps are not replayed, the ses
   assert.ok(first.killed, first.out);
   assert.deepEqual(calls(dir).map((c) => c.step), ['security', 'qualify', 'implement_task']);
 
+  await sleep(LEASE_EXPIRY);
   const second = await runWorker(dir, {});
   assert.equal(second.code, 0);
   assert.deepEqual(result(second.out), { status: 'succeeded', error: null });
@@ -60,6 +63,7 @@ test('kill -9 right after an external effect reached GitHub: reconciled, never r
   assert.ok(first.killed);
   assert.equal(new FakeServices(dir).ledger().filter((l) => l.op === 'close').length, 1);
 
+  await sleep(LEASE_EXPIRY);
   const second = await runWorker(dir, {});
   assert.deepEqual(result(second.out), { status: 'succeeded', error: null });
   assert.deepEqual(new FakeServices(dir).ledger().map((l) => l.op), ['push', 'close']); // no second close
@@ -74,6 +78,7 @@ test('kill -9 after the effect was announced but before it happened: done exactl
   const first = await runWorker(dir, { HANG_BEFORE_EFFECT: 'push' }, /HANG before push/);
   assert.ok(first.killed);
   assert.equal(new FakeServices(dir).ledger().length, 0);
+  await sleep(LEASE_EXPIRY);
   const second = await runWorker(dir, {});
   assert.deepEqual(result(second.out), { status: 'succeeded', error: null });
   assert.deepEqual(new FakeServices(dir).ledger().map((l) => l.op), ['push', 'close']);
@@ -88,6 +93,8 @@ test('a gate survives a restart: a new engine process on the same DB takes the a
   const a = pjgenEngine({ dir });
   const id = a.engine.startRun({ params: { initial_prompt: 'Une appli' } });
   assert.equal(await a.engine.drive(id), 'waiting');
+  assert.throws(() => pjgenEngine({ dir }), /another engine \(pid \d+\) holds this database/);
+  a.engine.close(); // releases the lease
   a.store.close();
   const b = pjgenEngine({ dir });
   const [g] = b.engine.openGates(id);
@@ -108,4 +115,33 @@ test('the same idempotency key in a second run reuses the effect (issue closed o
   assert.equal(h.svc.ledger().filter((l) => l.op === 'close').length, 1);
   assert.equal(h.svc.ledger().filter((l) => l.op === 'push').length, 1); // same issue + head_sha
   assert.ok(existsSync(join(dir, 'engine.db')));
+});
+
+test('lease: a second engine refuses the database while the first is alive, takes over once its lease expires', async () => {
+  const dir = tmp();
+  let first: Promise<{ out: string; killed: boolean; code: number | null }>;
+  // first engine: hangs (event loop alive, lease renewed) inside implement_task
+  const hung = new Promise<void>((resolve) => {
+    const child = spawn(process.execPath, [WORKER, dir], { env: { ...process.env, HANG_STEP: 'implement_task', LEASE_MS: '300' }, stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = '';
+    first = new Promise((res) => child.on('exit', (code) => res({ out, killed: true, code })));
+    child.stdout.on('data', async (b) => {
+      out += b;
+      if (/HANG implement_task/.test(out) && !(child as any).seen) {
+        (child as any).seen = true;
+        await sleep(700); // > 2 ttl: still held because it is renewed
+        const refused = await runWorker(dir, {});
+        assert.equal(refused.code, 3);
+        assert.match(refused.out, /REFUSED another engine \(pid \d+\) holds this database/);
+        process.kill(child.pid!, 'SIGKILL');
+        resolve();
+      }
+    });
+  });
+  await hung;
+  await first!;
+  await sleep(LEASE_EXPIRY);
+  const second = await runWorker(dir, {});
+  assert.deepEqual(result(second.out), { status: 'succeeded', error: null });
+  assert.deepEqual(new FakeServices(dir).ledger().map((l) => l.op), ['push', 'close']);
 });
