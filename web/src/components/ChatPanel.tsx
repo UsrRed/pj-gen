@@ -24,10 +24,6 @@ interface Props {
   draftHint?: string;
   /** Called once a reply has been accepted by the server (whatever button or key sent it). */
   onSent?: () => void;
-  /** Placeholder of the reply field (e.g. announces that sending also writes the SPEC). */
-  placeholder?: string;
-  /** One-line notice at the top of the sticky reply bar (e.g. « Spécification rédigée » + a jump to it). */
-  notice?: React.ReactNode;
 }
 
 /** Server notices start with a status glyph (« ⏳ Génération… »): the icon replaces it. */
@@ -38,7 +34,7 @@ const LEADING_GLYPH = /^[\p{Extended_Pictographic}\u2190-\u27BF\uFE0F\s]+/u;
  * the assistant's current questions are visible on arrival without any automatic scroll; the
  * history is one click away. Only the reply field sticks to the bottom of the screen.
  */
-export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, headerActions, emptyHint, sendSecondary, draftSecondary, draftHint, onSent, placeholder, notice }: Props) {
+export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, headerActions, emptyHint, sendSecondary, draftSecondary, draftHint, onSent }: Props) {
   const [input, setInput] = useState('');
   // A typed reply makes « Envoyer » the move to make, whatever else the parent would promote.
   const hasDraft = input.trim().length > 0 && !disabled;
@@ -177,7 +173,6 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
         className="sticky bottom-0 z-20 rounded-b-lg border-t border-line-strong bg-surface-1 p-3 shadow-overlay"
         style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
       >
-        {notice && <div className="mb-2">{notice}</div>}
         {disabled && disabledHint && <div className="mb-2 text-caption text-warning-fg">{disabledHint}</div>}
         {error && (
           <Alert tone="danger" className="mb-2">
@@ -188,8 +183,8 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
           <Textarea
             rows={1}
             className={cx('max-h-48 max-sm:max-h-28 sm:min-h-11 sm:flex-1 sm:focus:min-h-11', input ? 'min-h-16' : 'min-h-11 focus:min-h-16')}
-            aria-label={placeholder ?? T.chatPlaceholder}
-            placeholder={placeholder ?? T.chatPlaceholder}
+            aria-label={T.chatPlaceholder}
+            placeholder={T.chatPlaceholder}
             value={input}
             disabled={disabled || sending}
             onChange={(e) => setInput(e.target.value)}
