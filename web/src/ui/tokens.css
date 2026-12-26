@@ -6,6 +6,11 @@
  * generates nothing, so it cannot creep back in. Contrast ratios: docs/DESIGN-SYSTEM.md.
  */
 @theme {
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
   /* Neutral surfaces, from back to front. Depth comes from the fill, not from borders. */
   --color-page: #0b0b0e;
   --color-surface-1: #151519; /* cards, panels */
@@ -58,7 +63,7 @@
   --color-neutral-solid: #71717a;
 
   /* Type: four levels + mono. Weight is set by the components (PageHeader, Section…). */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
   --text-display: 1.375rem; /* 22 px — page title */
   --text-display--line-height: 1.875rem;

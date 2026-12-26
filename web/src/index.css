@@ -33,39 +33,9 @@ body {
   }
 }
 
-@layer components {
-  .card {
-    @apply rounded-xl border border-zinc-800 bg-zinc-900/60 transition-shadow duration-200 ease-out;
-  }
-
-  .card-hover {
-    @apply transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-zinc-700 hover:shadow-lg hover:shadow-black/20 focus-visible:-translate-y-0.5 focus-visible:border-zinc-700 focus-visible:shadow-lg focus-visible:shadow-black/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400;
-  }
-
-  .btn-primary {
-    @apply inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-indigo-500 hover:shadow-md active:translate-y-0 active:scale-95 active:duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-400 disabled:shadow-none disabled:hover:translate-y-0 disabled:hover:bg-zinc-800 disabled:hover:shadow-none disabled:active:scale-100;
-  }
-
-  /* Discreet action (e.g. « Abandonner le projet »): never competes with the primary one. */
-  .btn-link-danger {
-    @apply inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm text-zinc-400 underline-offset-4 transition-colors hover:text-red-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-not-allowed disabled:opacity-40;
-  }
-
-  .btn-ghost {
-    @apply inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 px-3 py-1.5 text-sm font-medium text-zinc-300 shadow-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-zinc-600 hover:bg-zinc-800 hover:shadow-md active:translate-y-0 active:scale-95 active:duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:shadow-sm disabled:active:scale-100;
-  }
-
-  .btn-danger {
-    @apply inline-flex items-center gap-1.5 rounded-lg border border-red-900/60 px-3 py-1.5 text-sm font-medium text-red-400 shadow-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-red-800 hover:bg-red-950/40 hover:shadow-md active:translate-y-0 active:scale-95 active:duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:shadow-sm disabled:active:scale-100;
-  }
-
-  .input {
-    @apply w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:border-indigo-500 focus:outline-none;
-  }
-}
-
+/* Rendered Markdown (chat bubbles, SPEC, documents). */
 .prose-chat {
-  @apply text-sm leading-relaxed;
+  @apply leading-relaxed;
 }
 .prose-chat p {
   @apply my-1.5;
@@ -80,26 +50,27 @@ body {
 .prose-chat h1,
 .prose-chat h2,
 .prose-chat h3 {
-  @apply mt-3 mb-1.5 font-semibold text-zinc-100;
+  @apply mt-3 mb-1.5 font-semibold text-fg;
 }
 .prose-chat h1 {
-  @apply text-lg;
+  @apply text-title;
 }
-.prose-chat h2 {
-  @apply text-base;
+.prose-chat h2,
+.prose-chat h3 {
+  @apply text-body;
 }
 .prose-chat code {
-  @apply rounded bg-zinc-800 px-1 py-0.5 text-xs;
+  @apply rounded-sm bg-surface-3 px-1 py-0.5 font-mono text-caption;
 }
 .prose-chat pre {
-  @apply my-2 overflow-x-auto rounded-lg bg-zinc-950 p-3 text-xs;
+  @apply my-2 overflow-x-auto rounded-md bg-page p-3 text-caption;
 }
 .prose-chat pre code {
   @apply bg-transparent p-0;
 }
 .prose-chat a {
-  @apply text-indigo-400 underline;
+  @apply text-accent-fg underline;
 }
 .prose-chat blockquote {
-  @apply my-2 border-l-2 border-zinc-700 pl-3 text-zinc-400;
+  @apply my-2 border-l-2 border-line-strong pl-3 text-fg-muted;
 }

@@ -1,33 +1,42 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+// Design-system guard (file name kept from the former button hover test): no raw palette colour,
+// no default type size, no legacy component class anywhere in web/src — tokens only.
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const cssPath = resolve(dirname(__filename), '../src/index.css');
-const css = readFileSync(cssPath, 'utf-8');
+const root = resolve(dirname(__filename), '../src');
 
-function ruleFor(className: string): string {
-  const marker = `.${className} {`;
-  const start = css.indexOf(marker);
-  expect(start, `expected ${marker} to exist in index.css`).toBeGreaterThanOrEqual(0);
-  const end = css.indexOf('}', start);
-  return css.slice(start, end);
+function files(dir: string): string[] {
+  return readdirSync(dir).flatMap((n) => {
+    const p = join(dir, n);
+    return statSync(p).isDirectory() ? files(p) : /\.(tsx?|css)$/.test(n) ? [p] : [];
+  });
 }
 
-describe('button hover transitions', () => {
-  for (const className of ['btn-primary', 'btn-ghost', 'btn-danger']) {
-    it(`${className} has a smooth transition with elevation and scale feedback`, () => {
-      const rule = ruleFor(className);
-      // duration within the ~150-250ms range requested by the task
-      expect(rule).toMatch(/duration-(150|200|250)/);
-      expect(rule).toMatch(/ease-out|ease-in-out|ease/);
-      expect(rule).toMatch(/transition-(all|colors|transform)/);
-      // hover: elevation + shadow change
-      expect(rule).toMatch(/hover:-translate-y/);
-      expect(rule).toMatch(/hover:shadow/);
-      // active: subtle scale feedback
-      expect(rule).toMatch(/active:scale-/);
-      // focus-visible ring
-      expect(rule).toMatch(/focus-visible:ring/);
+const PALETTE = 'slate|gray|zinc|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|black|white';
+const RAW_COLOR = new RegExp(`\\b(?:bg|text|border|ring|outline|decoration|placeholder|from|to|via|fill|stroke|shadow|accent|divide)-(?:${PALETTE})(?:-\\d{2,3})?\\b`);
+const RAW_SIZE = /\btext-(?:xs|sm|base|lg|xl|[2-9]xl|\[\d+px\])\b/;
+const LEGACY = /(?:className=["'`{][^"'`]*|@apply[^;]*)\b(?:btn-primary|btn-ghost|btn-danger|btn-link-danger|card-hover)\b/;
+const EMOJI_ICON = /[✓✗●○↻✕⏸▶⏳📄📁🏠🐙🛠📊⚡📋🔁🤖🔒⬆⬇🌐🔗☰▾▸⤺↗]/u;
+
+describe('design-system guard', () => {
+  const all = files(root).filter((f) => !f.endsWith('tokens.css'));
+  it('scans the sources', () => expect(all.length).toBeGreaterThan(20));
+  for (const f of all) {
+    const rel = f.slice(root.length + 1);
+    const text = readFileSync(f, 'utf-8');
+    it(`${rel}: tokens only (no raw colour / size / legacy class)`, () => {
+      expect(text.match(RAW_COLOR)?.[0] ?? null).toBeNull();
+      expect(text.match(RAW_SIZE)?.[0] ?? null).toBeNull();
+      expect(text.match(LEGACY)?.[0] ?? null).toBeNull();
     });
   }
+  it('no Unicode / emoji icons in the UI code (log parsing in LogViewer and ChatPanel excepted)', () => {
+    for (const f of all) {
+      if (/LogViewer\.tsx$|ChatPanel\.tsx$/.test(f)) continue;
+      const lines = readFileSync(f, 'utf-8').split('\n').filter((l) => !l.trim().startsWith('//') && !l.trim().startsWith('*'));
+      const hit = lines.find((l) => EMOJI_ICON.test(l));
+      expect(hit ? `${f.slice(root.length + 1)}: ${hit.trim()}` : null).toBeNull();
+    }
+  });
 });
