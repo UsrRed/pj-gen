@@ -73,9 +73,20 @@ Outillage : `ux/` (voir `ux/README.md`), une commande : `ux/boucle.sh [--tours N
 - [ ] Plus tard : en faire une étape `ux_check` des projets générés (via le
       relais preview) = premier évaluateur du module 4
 
-### Étape 1 — Format de workflow
-- [ ] Doc 2 pages : vision, modules, contrat du format v0, contrat des adaptateurs
-- [ ] Exprimer le pipeline actuel de pj-gen dans ce format (preuve d'expressivité)
+### Étape 1 — Format de workflow (branche `v2/etape-1`, 2026-12-26)
+Livrables dans `docs/v2/`.
+- [x] Mini-étude LangGraph / Temporal / Dify-n8n / Inngest / Restate : `ETUDE.md`.
+      Conclusion : pas de dépendance d'orchestration, moteur maison sur SQLite qui
+      reprend le contrat d'Inngest et Restate ; Restate en repli si besoin.
+- [x] Doc 2 pages : vision, modules, frontières, hors périmètre (`VISION.md`) ;
+      contrat du format v0 (`WORKFLOW-FORMAT.md` + `schema/workflow.schema.json`) ;
+      contrat des adaptateurs (`ADAPTERS.md`)
+- [x] Exprimer le pipeline actuel de pj-gen dans ce format (preuve d'expressivité) :
+      `pj-gen.workflow.yaml`, 6 workflows et 74 étapes, validé par `schema/validate.sh`
+      (conteneur jetable). 8 mutations fautives sont bien rejetées. 14 lacunes sont
+      listées dans `WORKFLOW-FORMAT.md` § Lacunes.
+- [ ] Décisions du user : bornes ajoutées là où pj-gen n'en a pas (lacune 6),
+      forme des conditions (structurée vs CEL), sort des 37 handlers
 
 ### Étapes suivantes
 - [ ] 2 Moteur (extrait de pj-gen) · [ ] 3 Adaptateur Claude (claude-core)
