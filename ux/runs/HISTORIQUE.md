@@ -8,3 +8,4 @@
 
 ## Grille v2 (32 critères, axe G « Qualité visuelle ») — nouvelle base, non comparable à v1
 
+- 2026-12-26-iter4 — grille v2 — commit a7b6eefa — **75.5 / 100** — régressions : 0

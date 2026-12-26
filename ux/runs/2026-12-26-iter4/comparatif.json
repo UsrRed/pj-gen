@@ -1,0 +1,56 @@
+{
+  "avant": "2026-12-26-iter3",
+  "verdicts": [
+    {
+      "scenario": "S1",
+      "meilleur": "egal",
+      "pourquoi": "Tableau de bord, formulaire, page après création et première réponse du cadrage identiques ; 4 actions dans les deux tours, aucune hésitation."
+    },
+    {
+      "scenario": "S2",
+      "meilleur": "egal",
+      "pourquoi": "Même parcours en 6 actions, SPEC affichée et fenêtre de confirmation identiques au pixel près."
+    },
+    {
+      "scenario": "S3",
+      "meilleur": "egal",
+      "pourquoi": "Barre d'étapes, tâches, journal et bandeau final identiques ; mêmes défauts (étapes finales désactivées sans durée, « Consommation : — » trompeur)."
+    },
+    {
+      "scenario": "S4",
+      "meilleur": "egal",
+      "pourquoi": "Carte d'échec, alerte, bouton de relance et fin de pipeline identiques ; 3 actions dans les deux tours ; l'incohérence tentative 2 → 1 est toujours là."
+    },
+    {
+      "scenario": "S5",
+      "meilleur": "egal",
+      "pourquoi": "Les captures sont identiques (ouverture sur l'onglet Déploiement sans bandeau) ; la différence d'actions (6 → 5) vient du testeur. Le journal apres décrit à tort un bandeau à l'ouverture."
+    },
+    {
+      "scenario": "S6",
+      "meilleur": "egal",
+      "pourquoi": "Page de réglages, barre d'enregistrement fixe et confirmation identiques ; le réglage modifié est bien pris en compte (3 emplacements affichés)."
+    },
+    {
+      "scenario": "M1",
+      "meilleur": "egal",
+      "pourquoi": "Rendu identique ; on voit moins de contenu à l'écran dans apres uniquement parce que la fenêtre d'émulation est plus courte (664 px au lieu de 844 px)."
+    },
+    {
+      "scenario": "M2",
+      "meilleur": "egal",
+      "pourquoi": "Même défilement automatique à l'ouverture, même SPEC, 5 actions dans les deux tours."
+    },
+    {
+      "scenario": "M3",
+      "meilleur": "egal",
+      "pourquoi": "Écran d'échec et alerte identiques, bouton Relancer visible sans défiler ; l'action en plus vient du retour au tableau de bord par le menu au lieu du logo."
+    },
+    {
+      "scenario": "M4",
+      "meilleur": "egal",
+      "pourquoi": "Menu, page de réglages et retour par le fil d'Ariane identiques, 3 actions dans les deux tours."
+    }
+  ],
+  "regressions": []
+}
