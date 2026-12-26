@@ -145,6 +145,7 @@ export const T = {
   specPreview: 'Spécification générée',
   specPreviewHint: 'Relis-la avant de lancer la construction ; tu peux encore l’ajuster en répondant dans le chat puis en la régénérant.',
   specPreviewOpen: 'Ouvrir dans Livrables',
+  specJump: 'Voir la spécification',
   sameQuestions:
     'L’assistant a reposé les mêmes questions : précise ta réponse, ou génère la spécification si tu as tout dit.',
   questionAnswered: 'déjà répondu',

@@ -101,7 +101,7 @@ describe('ConfirmDialog', () => {
   it('is a labelled modal, focuses cancel first and closes on Escape', () => {
     const onClose = vi.fn();
     render(<ConfirmDialog title="Lancer ?" description="Irréversible." confirmLabel="Lancer" cancelLabel="Revenir" onConfirm={vi.fn()} onClose={onClose} />);
-    const dialog = screen.getByRole('dialog', { name: 'Lancer ?' });
+    const dialog = screen.getByRole('alertdialog', { name: 'Lancer ?' });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(dialog).toHaveAccessibleDescription('Irréversible.');
     expect(screen.getByRole('button', { name: 'Revenir' })).toHaveFocus();
@@ -122,7 +122,7 @@ describe('ConfirmDialog', () => {
 
   it('makes the rest of the page inert while open, and restores it on close', () => {
     const { container, unmount } = render(<ConfirmDialog title="T" description="D" confirmLabel="Oui" cancelLabel="Non" onConfirm={vi.fn()} onClose={vi.fn()} />);
-    const dialog = screen.getByRole('dialog');
+    const dialog = screen.getByRole('alertdialog');
     expect(container).toHaveAttribute('inert');
     expect(dialog.closest('[inert]')).toBeNull();
     unmount();

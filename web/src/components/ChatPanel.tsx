@@ -24,6 +24,8 @@ interface Props {
   draftHint?: string;
   /** Called once a reply has been accepted by the server (whatever button or key sent it). */
   onSent?: () => void;
+  /** Rendered at the end of the thread, after the last message (never in the sticky reply bar). */
+  threadEnd?: React.ReactNode;
 }
 
 /** Server notices start with a status glyph (« ⏳ Génération… »): the icon replaces it. */
@@ -34,7 +36,7 @@ const LEADING_GLYPH = /^[\p{Extended_Pictographic}\u2190-\u27BF\uFE0F\s]+/u;
  * the assistant's current questions are visible on arrival without any automatic scroll; the
  * history is one click away. Only the reply field sticks to the bottom of the screen.
  */
-export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, headerActions, emptyHint, sendSecondary, draftSecondary, draftHint, onSent }: Props) {
+export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, headerActions, emptyHint, sendSecondary, draftSecondary, draftHint, onSent, threadEnd }: Props) {
   const [input, setInput] = useState('');
   // A typed reply makes « Envoyer » the move to make, whatever else the parent would promote.
   const hasDraft = input.trim().length > 0 && !disabled;
@@ -120,6 +122,7 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
             </li>
           ))}
         </ol>
+        {threadEnd}
         {waitingReply && (
           <div className="flex items-center gap-2 text-fg-muted" role="status">
             <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-accent-solid" />

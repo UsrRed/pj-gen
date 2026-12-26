@@ -543,7 +543,8 @@ export function ProjectPage() {
               </span>
             )}
             {Boolean(detail.tokens?.total) && (
-              <span title={tokensTitle(detail.tokens)} className="cursor-help underline decoration-dotted underline-offset-2">
+              /* Plain text on a phone (no hover there: it must not look like a tiny link to tap). */
+              <span title={tokensTitle(detail.tokens)} className="sm:cursor-help sm:underline sm:decoration-dotted sm:underline-offset-2">
                 {T.tokens} : {fmtTokens(detail.tokens)}
               </span>
             )}
@@ -649,13 +650,15 @@ export function ProjectPage() {
         {activeTab === 'cadrage' && (
           <>
             {detail.status === 'spec_ready' && !specBusy && (
-              <SpecPreview
-                projectId={id}
-                version={`${detail.status}-${detail.specGenerating}`}
-                fresh={specFresh}
-                onOpenArtifacts={() => setTab('artifacts')}
-                phoneAction={validateButton()}
-              />
+              <div id="spec-preview" className="scroll-mt-[var(--header-height)]">
+                <SpecPreview
+                  projectId={id}
+                  version={`${detail.status}-${detail.specGenerating}`}
+                  fresh={specFresh}
+                  onOpenArtifacts={() => setTab('artifacts')}
+                  phoneAction={validateButton()}
+                />
+              </div>
             )}
             <ChatPanel
               projectId={id}
@@ -670,6 +673,25 @@ export function ProjectPage() {
               onSent={() => {
                 if (detail.status === 'draft' && !quotaLimited) setSpecAfterReply((cur) => cur ?? { count: cadrageMsgs.length, always: false });
               }}
+              /* Phone only: the SPEC just written sits above the conversation, off screen. One button at
+                 the end of the thread (not in the reply bar, not a second notice) brings it into view on
+                 demand — the page never scrolls by itself. Wide screens already show it under the tabs. */
+              threadEnd={
+                specFresh && canValidate && !specBusy ? (
+                  <div className="sm:hidden">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon="arrow-up"
+                      fullWidth
+                      aria-controls="spec-preview"
+                      onClick={() => document.getElementById('spec-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                    >
+                      {T.specJump}
+                    </Button>
+                  </div>
+                ) : undefined
+              }
               headerActions={(hasDraft: boolean, sendDraft: () => Promise<boolean>) =>
                 inCadrage ? (
                   <>

@@ -12,6 +12,8 @@ export interface DialogProps {
   /** Buttons row (cancel first, then the confirm action). */
   footer?: ReactNode;
   size?: 'md' | 'lg';
+  /** `alertdialog` for a confirmation: announced at once, title and question included. */
+  role?: 'dialog' | 'alertdialog';
   children?: ReactNode;
 }
 
@@ -20,7 +22,7 @@ export interface DialogProps {
  * Tab / Shift+Tab stay trapped, Escape and a backdrop click close it, focus returns to the
  * trigger on close.
  */
-export function Dialog({ title, description, onClose, footer, size = 'md', children }: DialogProps) {
+export function Dialog({ title, description, onClose, footer, size = 'md', role = 'dialog', children }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -75,7 +77,7 @@ export function Dialog({ title, description, onClose, footer, size = 'md', child
     <div ref={backdropRef} className="fixed inset-0 z-50 flex items-end justify-center bg-scrim/60 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={ref}
-        role="dialog"
+        role={role}
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
@@ -116,6 +118,7 @@ export interface ConfirmDialogProps {
 export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, confirmVariant = 'primary', busy, onConfirm, onClose }: ConfirmDialogProps) {
   return (
     <Dialog
+      role="alertdialog"
       title={title}
       description={description}
       onClose={onClose}

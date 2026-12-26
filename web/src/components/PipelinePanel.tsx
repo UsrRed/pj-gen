@@ -344,7 +344,7 @@ export function RunMeta({ run, live, runs }: { run?: StepRunDto; live: boolean; 
       {hasTokens && (
         <>
           {' · '}
-          <span title={tokensTitle(run.tokens)} className="cursor-help underline decoration-dotted underline-offset-2">
+          <span title={tokensTitle(run.tokens)} className="sm:cursor-help sm:underline sm:decoration-dotted sm:underline-offset-2">
             {T.tokens} : {fmtTokens(run.tokens)}
           </span>
         </>

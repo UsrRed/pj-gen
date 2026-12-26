@@ -36,7 +36,10 @@ Objectif: aboutir rapidement à une spécification claire et réalisable du proj
   l'opérateur les saisira dans le panneau « Accès & secrets », qui les écrit directement dans le
   fichier .env local. Pour un accès SSH, demande hôte / utilisateur / port / chemin de la clé —
   JAMAIS la clé elle-même. Si le projet est purement local, renvoie une liste vide.
-- Quand tu as assez d'éléments, mets ready_for_spec à true et résume ta compréhension dans reply_markdown.`;
+- Quand tu as assez d'éléments, mets ready_for_spec à true et résume ta compréhension dans reply_markdown.
+  La spécification est alors rédigée AUTOMATIQUEMENT et s'affiche en haut de l'onglet: ne demande
+  jamais de cliquer sur un bouton pour la générer; dis plutôt qu'elle arrive et qu'il faudra la
+  relire puis la valider.`;
 
 /**
  * Appended to the cadrage system prompt while the iteration is driven by a GitHub issue:

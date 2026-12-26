@@ -87,8 +87,9 @@ function Shell({ children }: { children: React.ReactNode }) {
           title={n.title}
           aria-current={active ? 'page' : undefined}
           className={cx(
-            'flex min-h-11 items-center gap-2 whitespace-nowrap rounded-md px-3 transition-colors',
-            mobile ? 'text-body' : 'xl:px-2.5',
+            // 44 × 44 px minimum on every size; in the phone menu, each entry spans the full width.
+            'flex min-h-11 min-w-11 items-center gap-2 whitespace-nowrap rounded-md px-3 transition-colors',
+            mobile ? 'w-full text-body' : 'xl:px-2.5',
             active ? 'bg-surface-2 font-semibold text-fg' : 'text-fg-muted hover:bg-surface-1 hover:text-fg',
           )}
         >
@@ -111,7 +112,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen overflow-x-clip">
       <header className="sticky top-0 z-40 bg-page/90 shadow-raised backdrop-blur">
         <div className="mx-auto flex min-h-[var(--header-height)] max-w-6xl items-center gap-3 px-4 py-2">
-          <Link to="/" className="flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap" aria-label={`${T.appName} — ${T.dashboard}`}>
+          <Link to="/" className="flex min-h-11 min-w-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-md" aria-label={`${T.appName} — ${T.dashboard}`}>
             <span className="text-title font-bold tracking-tight text-accent-fg">{T.appName}</span>
             <span className="hidden text-caption text-fg-muted xl:inline">{T.tagline}</span>
           </Link>
