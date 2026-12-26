@@ -197,15 +197,15 @@ workflows:
       - id: specify
         kind: loop
         description: "cadrage ↔ SPEC ↔ validation, tant que la SPEC n'est pas validée"
-        max_rounds: 20      # ÉCART : pj-gen n'a pas de borne (chaque clic relance)
+        max_rounds: 20      # borne AJOUTÉE (pj-gen n'en a pas) : atteinte → décision humaine, pas d'échec
         until: { eq: [$steps.validate_spec.output.action, validate] }
-        on_exhausted: $fail
+        bound: { extend_by: 10, channels: [ui, github_issue] }
         body:
           - id: cadrage
             kind: loop
-            max_rounds: 100   # ÉCART : nombre de tours de chat non borné dans pj-gen
+            max_rounds: 100   # borne AJOUTÉE : tours de chat non bornés dans pj-gen
             until: { eq: [$steps.cadrage_input.output.action, generate_spec] }
-            on_exhausted: $fail
+            bound: { extend_by: 50, channels: [ui, github_issue] }
             body:
               - id: cadrage_turn
                 kind: generate
@@ -733,9 +733,9 @@ workflows:
           - { to: deploying }
       - id: deploying
         kind: loop
-        max_rounds: 50        # ÉCART : tours de déploiement non bornés dans pj-gen
+        max_rounds: 50        # borne AJOUTÉE : tours de déploiement non bornés dans pj-gen
         until: { eq: [$steps.deploy_input.output.action, mark_deployed] }
-        on_exhausted: $fail
+        bound: { extend_by: 25, channels: [ui] }
         body:
           - id: deploy_turn
             kind: agent
@@ -784,9 +784,9 @@ workflows:
       - id: triage
         kind: loop
         description: "sécurité → contexte → micro ; une demande de précision relance tout le tri"
-        max_rounds: 5          # ÉCART : pj-gen relance sans borne à chaque réponse de l'auteur
+        max_rounds: 5          # borne AJOUTÉE : pj-gen relance sans borne à chaque réponse de l'auteur
         until: { ne: [$steps.micro.output.status, needs_clarification] }   # status = dernière étape atteinte
-        on_exhausted: fail_comment
+        bound: { extend_by: 5, channels: [ui], on_stop: fail_comment }
         body:
           - id: eligibility
             kind: gate
@@ -920,8 +920,8 @@ workflows:
         poll:
           every: $config.issue_poll_interval
           until: { eq: [$steps.wait_remote.output.state.on_remote, true] }
-          timeout: 30d          # ÉCART : pas de délai dans pj-gen
-          on_timeout: { to: fail_comment }
+          timeout: 30d          # borne AJOUTÉE : pas de délai dans pj-gen ; atteinte → décision humaine
+          bound: { channels: [ui], on_stop: fail_comment }
       - id: ci
         kind: command
         handler: pjgen.github.ciState

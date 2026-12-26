@@ -1203,6 +1203,9 @@
               "$ref": "#/$defs/target"
             }
           }
+        },
+        "bound": {
+          "$ref": "#/$defs/boundSpec"
         }
       }
     },
@@ -1553,6 +1556,9 @@
         },
         "notes": {
           "type": "string"
+        },
+        "bound": {
+          "$ref": "#/$defs/boundSpec"
         }
       },
       "allOf": [
@@ -1745,6 +1751,38 @@
         },
         "notes": {
           "type": "string"
+        }
+      }
+    },
+    "boundSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Implicit 'bound_reached' gate opened when a loop exhausts max_rounds without on_exhausted, or a poll times out without on_timeout: the run waits for a human (extend by N / stop) instead of failing.",
+      "properties": {
+        "extend_by": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "rounds added per 'extend' (loop; default = max_rounds) — for a poll, timeouts added"
+        },
+        "channels": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "ui",
+              "github_issue",
+              "ntfy"
+            ]
+          }
+        },
+        "on_stop": {
+          "$ref": "#/$defs/target",
+          "description": "where 'stop' goes (default $fail)"
+        },
+        "max_extensions": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "after this many extensions, stop is the only action"
         }
       }
     }

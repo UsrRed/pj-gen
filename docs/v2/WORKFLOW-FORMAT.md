@@ -19,8 +19,10 @@ Le script tourne dans un conteneur jetable (`local/pj-gen:latest`, `--network no
    permis pour réutiliser une étape. Pas de script inline, pas d'`eval`.
 2. **Le nécessaire pour exprimer pj-gen, pas plus.** Huit sortes d'étapes, une
    seule forme de condition, transitions vers l'avant uniquement.
-3. **Tout ce qui boucle est borné.** Une boucle déclare `max_rounds`. Un saut en
-   arrière est interdit : on écrit une `loop`. Une attente déclare un `timeout`.
+3. **Tout ce qui boucle est borné, mais une borne n'est pas un échec.** Une boucle
+   déclare `max_rounds`, une attente un `timeout`. Un saut en arrière est interdit :
+   on écrit une `loop`. Une borne atteinte sans issue déclarée ouvre une **décision
+   humaine** (gate implicite `bound_reached` : continuer N tours de plus, ou arrêter).
 4. **Tout effet externe est nommé et idempotent** (`effects: external` exige
    `idempotency.key`).
 5. **Le texte venant de l'extérieur est marqué** (`trust: untrusted`) et
@@ -136,6 +138,26 @@ une chaîne qui commence par `$`. Une référence absente vaut `null` (donc
   until: { every: { in: $steps.request_audit.output.verdict.needs, where: { eq: [$item.status, ok] } } }
   on_exhausted: $next                 # ou une liste [{ when, to }]
   body: [ ... ]
+```
+
+**Borne atteinte** (décision du user, 2026-12-26) : quand une `loop` épuise
+`max_rounds` sans `on_exhausted`, ou qu'un `poll` atteint son `timeout` sans
+`on_timeout`, le moteur **n'échoue pas**. Il ouvre un gate implicite
+`bound_reached` (actions `extend` et `stop`), notifié sur `bound.channels` (défaut
+`[ui]`). `extend` ajoute `bound.extend_by` tours (défaut : `max_rounds`) ou un
+`timeout` de plus. `stop` va vers `bound.on_stop` (défaut `$fail`). Après
+`bound.max_extensions` extensions, seule `stop` reste proposée. `on_exhausted`
+(issue prévue par la conception, comme le « missing → échec » de `feature_check`)
+et `bound` sont exclusifs. Toutes les bornes que pj-gen n'avait pas (cadrage,
+cycles SPEC, déploiement, re-tri d'issue, attente d'un push manuel) utilisent
+`bound`.
+
+```yaml
+- id: cadrage
+  kind: loop
+  max_rounds: 100
+  until: { eq: [$steps.cadrage_input.output.action, generate_spec] }
+  bound: { extend_by: 50, channels: [ui, github_issue] }
 ```
 
 `foreach` : `items` (référence de liste), `as` (libellé), `live` (la liste est
@@ -304,8 +326,8 @@ Constatées en écrivant `pj-gen.workflow.yaml` (marquées `ÉCART` dans le fich
    l'engine passent par des `on_failure` ponctuels ou par le moteur.
 6. **Bornes ajoutées là où pj-gen n'en a pas** : tours de cadrage (100), cycles
    cadrage/SPEC (20), tours de déploiement (50), re-tri d'une issue après
-   précision (5), attente d'un push manuel (30 j). C'est un changement de
-   comportement à valider.
+   précision (5), attente d'un push manuel (30 j). *Tranché le 2026-12-26 : on les
+   garde ; les atteindre ouvre une décision humaine (`bound`), jamais un échec.*
 7. **Délais conditionnels.** Le délai de 24 h (« valeurs par défaut appliquées »)
    ne vaut chez pj-gen que pour une issue ET `ready_for_spec`. Le format a un seul
    `timeout` par gate. Approximé.

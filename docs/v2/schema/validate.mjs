@@ -175,6 +175,8 @@ function checkStep(s, where, ctx, forward) {
     walkRefs(s.poll.every, `${where}.poll`, ctx);
     walkRefs(s.poll.until, `${where}.poll`, ctx);
     if (s.poll.on_timeout?.to) checkTarget(`${where}.poll.on_timeout`, s.poll.on_timeout.to, ctx, forward);
+    if (s.poll.on_timeout && s.poll.bound) err(`${where}.poll`, 'bound (human decision) and on_timeout are exclusive');
+    if (s.poll.bound?.on_stop) checkTarget(`${where}.poll.bound.on_stop`, s.poll.bound.on_stop, ctx, forward);
   }
   for (const k of ['when', 'inputs', 'budget', 'idempotency', 'resume']) if (s[k] != null) walkRefs(s[k], `${where}.${k}`, ctx);
   if (s.model && typeof s.model === 'object' && s.model.override) walkRefs(s.model.override, `${where}.model`, ctx);
@@ -188,8 +190,10 @@ function checkStep(s, where, ctx, forward) {
     if (typeof s.max_rounds === 'string') walkRefs(s.max_rounds, `${where}.max_rounds`, ctx);
     if (s.until) walkRefs(s.until, `${where}.until`, lctx);
     checkNext(`${where}.on_exhausted`, s.on_exhausted, ctx, forward);
+    if (s.bound?.on_stop) checkTarget(`${where}.bound.on_stop`, s.bound.on_stop, ctx, forward);
     if (Array.isArray(s.on_exhausted)) for (const br of s.on_exhausted) if (br.when) walkRefs(br.when, `${where}.on_exhausted`, lctx);
     if (!s.until) warnings.push(`${where}: loop without until runs max_rounds times`);
+    if (s.on_exhausted != null && s.bound) err(where, 'bound (human decision) and on_exhausted are exclusive');
     checkList(s.body, where, lctx, forward);
   }
   if (s.kind === 'foreach') {
