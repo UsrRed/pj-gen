@@ -13,7 +13,10 @@ function Tree({ nodes, onOpen, depth = 0, selected }: { nodes: ArtifactNode[]; o
         <li key={n.path}>
           {n.type === 'dir' ? (
             <details open={depth < 1}>
-              <summary className="cursor-pointer select-none py-0.5 text-sm text-zinc-400 hover:text-zinc-200">📁 {n.name}</summary>
+              <summary className="cursor-pointer select-none py-0.5 text-sm text-zinc-400 hover:text-zinc-200">
+                <span aria-hidden="true" className="mr-1 text-zinc-500">▸</span>
+                {n.name}/
+              </summary>
               {n.children && <Tree nodes={n.children} onOpen={onOpen} depth={depth + 1} selected={selected} />}
             </details>
           ) : (
@@ -23,7 +26,7 @@ function Tree({ nodes, onOpen, depth = 0, selected }: { nodes: ArtifactNode[]; o
               }`}
               onClick={() => onOpen(n.path)}
             >
-              <span className="truncate">📄 {n.name}</span>
+              <span className="truncate">{n.name}</span>
               <span className="shrink-0 text-[11px] text-zinc-400">{fmtSize(n.size)}</span>
             </button>
           )}
@@ -57,7 +60,7 @@ function WorkspaceBar({ projectId, workspacePath }: { projectId: string; workspa
           {workspacePath}
         </code>
         <button className="btn-ghost !px-2.5 !py-1 !text-xs" onClick={() => void copy()}>
-          {copied ? T.copied : `📋 ${T.copyPath}`}
+          {copied ? T.copied : T.copyPath}
         </button>
         <button
           className="btn-ghost !px-2.5 !py-1 !text-xs"
@@ -67,7 +70,7 @@ function WorkspaceBar({ projectId, workspacePath }: { projectId: string; workspa
             void api.openFolder(projectId).catch((e) => setOpenError((e as Error).message));
           }}
         >
-          📂 {T.openFolder}
+          {T.openFolder}
         </button>
       </div>
       {openError && <div className="mt-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">{openError}</div>}
@@ -107,8 +110,8 @@ export function ArtifactsPanel({ projectId, workspacePath }: { projectId: string
   // Plain-language entry points, the end-of-build report first: nobody should have to guess file names.
   const shortcuts = [
     { label: T.artifactsReport, hint: T.artifactsReportHint, path: docPath('FEATURE_AUDIT.md') },
-    { label: T.artifactsSpec, hint: 'docs/SPEC.md', path: docPath('SPEC.md') },
-    { label: T.artifactsProgress, hint: 'docs/PROGRESS.md', path: docPath('PROGRESS.md') },
+    { label: T.artifactsSpec, hint: 'Ce qui a été demandé et validé', path: docPath('SPEC.md') },
+    { label: T.artifactsProgress, hint: 'Ce qui a été fait, étape par étape', path: docPath('PROGRESS.md') },
   ].filter((s): s is { label: string; hint: string; path: string } => s.path !== null);
 
   useEffect(() => {
@@ -129,7 +132,7 @@ export function ArtifactsPanel({ projectId, workspacePath }: { projectId: string
         {tree.length === 0 && <div className="text-sm text-zinc-400">{T.loading}</div>}
         {shortcuts.length > 0 && (
           <div className="mb-3 border-b border-zinc-800 pb-3">
-            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-400">{T.artifactsShortcuts}</h3>
+            <h3 className="mb-1.5 text-sm font-semibold text-zinc-300">{T.artifactsShortcuts}</h3>
             <ul className="space-y-1">
               {shortcuts.map((s) => (
                 <li key={s.path}>
@@ -157,11 +160,18 @@ export function ArtifactsPanel({ projectId, workspacePath }: { projectId: string
         {selected && !error && (
           <>
             <div className="mb-2 border-b border-zinc-800 pb-2 text-xs text-zinc-400">
-              {selectedShortcut && <h3 className="text-sm font-semibold text-zinc-200">{selectedShortcut.label}</h3>}
-              <p>
-                <span className="font-mono">{selected}</span>
-                {truncated ? ' (tronqué)' : ''}
-              </p>
+              {/* A key document reads by its name; the file path is only shown for raw files. */}
+              {selectedShortcut ? (
+                <h3 className="text-sm font-semibold text-zinc-200" title={selected}>
+                  {selectedShortcut.label}
+                  {truncated ? <span className="ml-1 font-normal text-zinc-400">(tronqué)</span> : null}
+                </h3>
+              ) : (
+                <p>
+                  <span className="font-mono">{selected}</span>
+                  {truncated ? ' (tronqué)' : ''}
+                </p>
+              )}
             </div>
             {isMd ? (
               <div className="prose-chat">

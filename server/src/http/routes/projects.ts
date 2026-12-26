@@ -122,7 +122,7 @@ export function registerProjectRoutes(app: FastifyInstance, c: Container): void 
       // The tier is frozen at spec validation: budgets and pipeline shape must not
       // move under a queued or running build.
       if (row.status !== 'draft' && row.status !== 'spec_ready') {
-        throw conflict('Le gabarit est figé à la validation du SPEC — rouvre le projet pour le changer.');
+        throw conflict('La taille du projet est figée à la validation de la spécification — demande une amélioration pour la changer.');
       }
       c.repos.projects.patch(id, { size: body.size, size_source: body.size ? 'user' : null });
     }
@@ -148,7 +148,7 @@ export function registerProjectRoutes(app: FastifyInstance, c: Container): void 
     const { id } = req.params as { id: string };
     const row = mustGet(c, id);
     if (row.status !== 'draft' && row.status !== 'spec_ready') {
-      throw conflict(`Génération du SPEC impossible en statut « ${row.status} »`);
+      throw conflict(`Génération de la spécification impossible à ce stade du projet (« ${row.status} »)`);
     }
     const alreadyRunning = c.spec.isGenerating(id);
     if (!alreadyRunning) void c.spec.generateSpec(id);
@@ -242,7 +242,7 @@ export function registerProjectRoutes(app: FastifyInstance, c: Container): void 
             sm.tryTransition(id, ['failed'], 'queued', { error_message: null, enqueued_at: row.enqueued_at ?? Date.now() });
             c.scheduler.poke();
           } else {
-            c.repos.projects.patch(id, { error_message: 'analyse du dépôt importé échouée — stack toujours inconnue (voir PROGRESS.md)' });
+            c.repos.projects.patch(id, { error_message: 'analyse du dépôt importé échouée — technologies toujours inconnues (voir le journal de progression)' });
           }
           emitProject(c, id);
         })

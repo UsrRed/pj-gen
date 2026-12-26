@@ -28,7 +28,7 @@ export function AppPanel({ detail }: { detail: ProjectDetail }) {
   }, [app.lines.length]);
 
   if (!detail.stack?.run_cmd) {
-    return <div className="card p-6 text-sm text-zinc-500">{T.appNoRun}</div>;
+    return <div className="card p-6 text-sm text-zinc-400">{T.appNoRun}</div>;
   }
   const building = detail.status === 'building' || detail.status === 'deploying';
   // Same host pj-gen is reached on (tailnet name, LAN IP…), relay port instead of the dev server's.
@@ -87,16 +87,16 @@ export function AppPanel({ detail }: { detail: ProjectDetail }) {
               disabled={busy || building}
               onClick={() => void act(async () => setApp(await api.appStart(detail.id)))}
             >
-              ▶ {T.appStart}
+              {T.appStart}
             </button>
-            <span className="text-xs text-zinc-500">{building ? T.appUnavailableBuilding : T.appHint}</span>
+            <span className="text-xs text-zinc-400">{building ? T.appUnavailableBuilding : T.appHint}</span>
           </>
         )}
       </div>
       <div className="ml-1 font-mono text-xs text-zinc-600">$ {detail.stack.run_cmd}</div>
       {relayBase && (
         <form
-          className="ml-1 flex items-center gap-2 text-xs text-zinc-500"
+          className="ml-1 flex items-center gap-2 text-xs text-zinc-400"
           onSubmit={(e) => {
             e.preventDefault();
             const n = Number(otherPort);
@@ -118,7 +118,7 @@ export function AppPanel({ detail }: { detail: ProjectDetail }) {
           </button>
         </form>
       )}
-      {error && <div className="text-sm text-red-400">⚠️ {error}</div>}
+      {error && <div className="text-sm text-red-400">{error}</div>}
       {app.lines.length > 0 && (
         <pre
           ref={logRef}

@@ -83,7 +83,7 @@ export function CutModal({ onClose }: { onClose: () => void }) {
           {!full && ceilingUnknown && <p className="text-xs text-amber-300">{T.cutCeilingUnknownWarn}</p>}
         </div>
 
-        {error && <p className="text-sm text-red-300">⚠️ {error}</p>}
+        {error && <p className="text-sm text-red-300">{error}</p>}
 
         <div className="flex justify-end gap-2">
           <button className="btn-ghost" onClick={onClose}>

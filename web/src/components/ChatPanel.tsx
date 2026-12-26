@@ -62,7 +62,8 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
   };
 
   return (
-    <div className="card flex h-[calc(100vh-16rem)] min-h-96 flex-col">
+    // Shorter on a phone so the reply field and « Générer la spécification » fit in the first screen.
+    <div className="card flex h-[calc(100dvh-22rem)] min-h-72 flex-col sm:h-[calc(100vh-16rem)] sm:min-h-96">
       <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-4">
         {list.length === 0 && <div className="py-8 text-center text-sm text-zinc-500">{emptyHint ?? T.emptyChat}</div>}
         {list.map((m) => (

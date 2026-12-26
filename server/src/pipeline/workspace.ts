@@ -20,6 +20,12 @@ export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,38}$/;
  */
 export const GITATTRIBUTES = 'docs/PROGRESS.md merge=union\n';
 
+/** Progress-log timestamp a human can read at a glance (« 2026-12-26 09:48 », local time) — never raw ISO. */
+export function progressStamp(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 export function slugify(title: string): string {
   const base = title
     .toLowerCase()
@@ -78,7 +84,7 @@ export class WorkspaceManager {
     fs.writeFileSync(path.join(ws, 'CLAUDE.md'), generatedClaudeMd(title));
     fs.writeFileSync(path.join(ws, '.gitignore'), 'node_modules/\ndist/\n.env\n*.log\n__pycache__/\n.venv/\n');
     fs.writeFileSync(path.join(ws, '.gitattributes'), GITATTRIBUTES);
-    fs.writeFileSync(path.join(ws, 'docs', 'PROGRESS.md'), `# Progression\n\n- ${new Date().toISOString()} — workspace initialisé\n`);
+    fs.writeFileSync(path.join(ws, 'docs', 'PROGRESS.md'), `# Progression\n\n- ${progressStamp()} — dossier du projet créé\n`);
     this.writeBundledSkills(ws);
 
     await this.commitAll(ws, 'chore: initialize workspace');
@@ -136,7 +142,7 @@ export class WorkspaceManager {
     if (!existingAttrs.includes('docs/PROGRESS.md')) fs.appendFileSync(attrs, (existingAttrs && !existingAttrs.endsWith('\n') ? '\n' : '') + GITATTRIBUTES);
     fs.mkdirSync(path.join(ws, 'docs'), { recursive: true });
     if (!fs.existsSync(path.join(ws, 'docs', 'PROGRESS.md'))) {
-      fs.writeFileSync(path.join(ws, 'docs', 'PROGRESS.md'), `# Progression\n\n- ${new Date().toISOString()} — dépôt importé depuis GitHub\n`);
+      fs.writeFileSync(path.join(ws, 'docs', 'PROGRESS.md'), `# Progression\n\n- ${progressStamp()} — dépôt importé depuis GitHub\n`);
     }
     await this.commitAll(ws, 'chore: adopt into pj-gen');
     return ws;
@@ -158,7 +164,7 @@ export class WorkspaceManager {
 
   appendProgress(workspace: string, line: string): void {
     const p = path.join(workspace, 'docs', 'PROGRESS.md');
-    fs.appendFileSync(p, `- ${new Date().toISOString()} — ${line}\n`);
+    fs.appendFileSync(p, `- ${progressStamp()} — ${line}\n`);
   }
 
   /**

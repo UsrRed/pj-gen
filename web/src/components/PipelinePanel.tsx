@@ -25,7 +25,7 @@ function stepIcon(state: 'done' | 'active' | 'pending' | 'failed' | 'paused'): s
     case 'failed':
       return '✗';
     case 'paused':
-      return '⏸';
+      return '‖'; // text glyph: ⏸ renders as a coloured emoji
     default:
       return '○';
   }
@@ -120,7 +120,7 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
                 {/* Neutral summary: the call to action lives once, in the green banner above the tabs. */}
                 {allDone ? T.buildDoneSummary(total) : failedNow ? `✗ ${counter} — ${T.stepRunStatus.failed}` : counter}
               </span>
-              <span className="text-xs text-zinc-400">{Math.round((doneCount / total) * 100)} %</span>
+              <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-zinc-400">{Math.round((doneCount / total) * 100)}&nbsp;%</span>
             </div>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
               <div

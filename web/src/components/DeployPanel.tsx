@@ -63,7 +63,7 @@ export function DeployPanel({ detail }: { detail: ProjectDetail }) {
           messages={detail.messages}
           kind="deploy"
           disabled={detail.status === 'deployed' || quotaLimited}
-          disabledHint={quotaLimited ? '⏳ Quota épuisé — le chat reprendra après la fenêtre de 5 h.' : undefined}
+          disabledHint={quotaLimited ? 'Quota épuisé — le chat reprendra après la fenêtre de 5 h.' : undefined}
           emptyHint="L’assistant de déploiement démarre…"
         />
         {lastDeployRun && (

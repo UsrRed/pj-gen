@@ -44,14 +44,14 @@ function AccessCard({
         <span className="rounded border border-zinc-700 px-1.5 py-0.5 text-[11px] text-zinc-400">{ACCESS_KIND_LABELS[item.kind]}</span>
         {item.required && <span className="text-[11px] text-amber-400">{T.accessRequired}</span>}
         <StatusChip status={item.status} />
-        <span className="ml-auto font-mono text-[11px] text-zinc-600">{item.key}</span>
+        <span className="ml-auto font-mono text-[11px] text-zinc-400">{item.key}</span>
       </div>
-      {item.why && <p className="mt-1 text-xs text-zinc-500">{item.why}</p>}
+      {item.why && <p className="mt-1 text-xs text-zinc-400">{item.why}</p>}
 
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         {specs.map((s) => (
           <label key={s.name} className="flex flex-col gap-1 text-xs">
-            <span className="text-zinc-500">{s.label}</span>
+            <span className="text-zinc-400">{s.label}</span>
             <input
               className="input !py-1 text-xs"
               placeholder={s.placeholder}
@@ -64,7 +64,7 @@ function AccessCard({
 
       {item.secretEnvVars.length > 0 && (
         <div className="mt-3 border-t border-zinc-800 pt-2">
-          <p className="text-xs text-zinc-500">{T.accessSecretsTitle}</p>
+          <p className="text-xs text-zinc-400">{T.accessSecretsTitle}</p>
           <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
             {item.secretEnvVars.map((name) => (
               <label key={name} className="flex flex-col gap-1 text-xs">
@@ -86,7 +86,7 @@ function AccessCard({
         </div>
       )}
 
-      {error && <div className="mt-2 text-xs text-red-400">⚠️ {error}</div>}
+      {error && <div className="mt-2 text-xs text-red-400">{error}</div>}
       {testResult && <div className={`mt-2 text-xs ${testResult.ok ? 'text-emerald-400' : 'text-red-400'}`}>{testResult.ok ? '✓' : '✗'} {testResult.detail}</div>}
       {!testResult && item.lastTestAt !== null && (
         <div className={`mt-2 text-xs ${item.lastTestOk ? 'text-emerald-400/80' : 'text-red-400/80'}`}>
@@ -123,11 +123,11 @@ function AccessCard({
           </button>
         )}
         {item.status !== 'skipped' ? (
-          <button className="btn-ghost !px-2 !py-1 text-xs text-zinc-500" disabled={busy !== null} onClick={() => run('skip', () => api.patchAccess(item.projectId, item.id, { status: 'skipped' }))}>
+          <button className="btn-ghost !px-2 !py-1 text-xs text-zinc-400" disabled={busy !== null} onClick={() => run('skip', () => api.patchAccess(item.projectId, item.id, { status: 'skipped' }))}>
             {T.accessSkip}
           </button>
         ) : (
-          <button className="btn-ghost !px-2 !py-1 text-xs text-zinc-500" disabled={busy !== null} onClick={() => run('unskip', () => api.patchAccess(item.projectId, item.id, { status: 'needed' }))}>
+          <button className="btn-ghost !px-2 !py-1 text-xs text-zinc-400" disabled={busy !== null} onClick={() => run('unskip', () => api.patchAccess(item.projectId, item.id, { status: 'needed' }))}>
             {T.accessUnskip}
           </button>
         )}
@@ -160,9 +160,9 @@ export function AccessPanel({ projectId }: { projectId: string }) {
   return (
     <div className="card p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold text-zinc-300">🔐 {T.accessTitle}</h3>
+        <h3 className="text-sm font-semibold text-zinc-300">{T.accessTitle}</h3>
         {items.length > 0 && (
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-zinc-400">
             {items.length - missing}/{items.length} {T.accessProvidedCount}
           </span>
         )}
@@ -170,10 +170,10 @@ export function AccessPanel({ projectId }: { projectId: string }) {
           {T.refresh}
         </button>
       </div>
-      <p className="mt-1 text-xs text-zinc-500">{T.accessSecurityNote}</p>
+      <p className="mt-1 text-xs text-zinc-400">{T.accessSecurityNote}</p>
 
       {items.length === 0 ? (
-        <p className="mt-3 text-xs text-zinc-600">{T.accessEmpty}</p>
+        <p className="mt-3 text-xs text-zinc-400">{T.accessEmpty}</p>
       ) : (
         <div className="mt-3 space-y-2">
           {items.map((item) => (

@@ -28,7 +28,12 @@ body {
   }
 
   .btn-primary {
-    @apply inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-indigo-500 hover:shadow-md active:translate-y-0 active:scale-95 active:duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:shadow-sm disabled:active:scale-100;
+    @apply inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-indigo-500 hover:shadow-md active:translate-y-0 active:scale-95 active:duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-400 disabled:shadow-none disabled:hover:translate-y-0 disabled:hover:bg-zinc-800 disabled:hover:shadow-none disabled:active:scale-100;
+  }
+
+  /* Discreet action (e.g. « Abandonner le projet »): never competes with the primary one. */
+  .btn-link-danger {
+    @apply inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm text-zinc-400 underline-offset-4 transition-colors hover:text-red-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-not-allowed disabled:opacity-40;
   }
 
   .btn-ghost {

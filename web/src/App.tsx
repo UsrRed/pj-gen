@@ -92,7 +92,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-40 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
           <Link to="/" className="flex shrink-0 items-baseline gap-2 whitespace-nowrap" aria-label={`${T.appName} — ${T.dashboard}`}>
-            <span className="text-lg font-bold tracking-tight text-indigo-400">⚡ {T.appName}</span>
+            <span className="text-lg font-bold tracking-tight text-indigo-400">{T.appName}</span>
             <span className="hidden text-xs text-zinc-500 lg:inline">{T.tagline}</span>
           </Link>
           {liveFeed && (
@@ -118,7 +118,7 @@ function Shell({ children }: { children: React.ReactNode }) {
                 className="hidden text-xs text-indigo-300 sm:inline"
                 title={T.cutScheduled(new Date(quota.scheduledCut.targetAt).toLocaleString('fr-FR'))}
               >
-                ✂ {fmtTime(quota.scheduledCut.targetAt)}
+                Coupure {fmtTime(quota.scheduledCut.targetAt)}
               </span>
             )}
             {quota?.globalPaused ? (
@@ -175,7 +175,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       </header>
       {demo && (
         <div role="note" className="border-b border-amber-500/30 bg-amber-500/10">
-          <p className="mx-auto max-w-6xl px-4 py-2 text-xs text-amber-200">🧪 {T.demoBanner}</p>
+          <p className="mx-auto max-w-6xl px-4 py-2 text-xs text-amber-200">{T.demoBanner}</p>
         </div>
       )}
       <main className="mx-auto min-w-0 max-w-6xl px-4 py-6">{children}</main>

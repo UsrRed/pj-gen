@@ -38,7 +38,11 @@ function WindowGauge({ onScheduleCut }: { onScheduleCut: () => void }) {
         <span className="flex flex-wrap items-center gap-3">
           {w.resetsAt && <span className="text-zinc-400">{T.windowReset(fmtTime(w.resetsAt))}</span>}
           {!quota?.scheduledCut && (
-            <button className="text-zinc-400 hover:text-zinc-200" title={T.cutDesc} onClick={onScheduleCut}>
+            <button
+              className="-my-2 inline-flex min-h-11 items-center px-1 text-zinc-300 underline decoration-zinc-600 underline-offset-4 hover:text-zinc-100 sm:min-h-0"
+              title={T.cutScheduleHint}
+              onClick={onScheduleCut}
+            >
               {T.cutSchedule}
             </button>
           )}
@@ -99,7 +103,7 @@ export function QuotaBanner() {
     <div className="space-y-2">
       {quota?.globalPaused && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-200">
-          <span>⏸ {T.globalPausedBanner}</span>
+          <span>{T.globalPausedBanner}</span>
           <button
             className="btn-ghost shrink-0 !border-amber-500/40 !text-amber-200"
             onClick={() => void api.resumeAll().catch(() => undefined)}
@@ -111,7 +115,7 @@ export function QuotaBanner() {
       <CutBanner />
       {limited && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-200">
-          <span>⏳ {T.quotaBanner(fmtTime(quota!.limitedUntil))}</span>
+          <span>{T.quotaBanner(fmtTime(quota!.limitedUntil))}</span>
           <button className="btn-ghost shrink-0 !border-amber-500/40 !text-amber-200" onClick={() => void api.quotaProbe().catch(() => undefined)}>
             {T.quotaProbe}
           </button>
@@ -119,11 +123,11 @@ export function QuotaBanner() {
       )}
       {quota?.authOk === false && (
         <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-sm text-red-200">
-          🔒 {T.authBanner} {quota.authDetail && <span className="text-red-300/70">({quota.authDetail})</span>}
+          {T.authBanner} {quota.authDetail && <span className="text-red-300/70">({quota.authDetail})</span>}
         </div>
       )}
       {lastError && quota?.authOk !== false && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-sm text-red-200">⚠️ {lastError.message}</div>
+        <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-sm text-red-200">{lastError.message}</div>
       )}
       <WindowGauge onScheduleCut={() => setShowCutModal(true)} />
       {showCutModal && <CutModal onClose={() => setShowCutModal(false)} />}

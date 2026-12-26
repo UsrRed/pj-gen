@@ -7,7 +7,7 @@ import { describeError } from '../lib/errorText.js';
 
 /** What the user is expected to do next, for statuses that wait on them. */
 const ACTION_HINTS: Partial<Record<ProjectSummary['status'], string>> = {
-  draft: 'Votre réponse est attendue',
+  draft: 'Ta réponse est attendue',
   spec_ready: 'Spécification à valider',
   failed: 'À relancer',
   deploy_failed: 'À relancer',

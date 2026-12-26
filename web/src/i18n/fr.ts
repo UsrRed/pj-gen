@@ -165,6 +165,8 @@ export const T = {
   failedNext: 'Tu peux relancer l’étape échouée ; si l’erreur revient, demande une amélioration en décrivant le problème.',
   details: 'Détails techniques',
   buildDoneBanner: 'Construction terminée — prochaine étape : approuver le déploiement.',
+  buildDoneGo: 'Voir le déploiement',
+  specReadyNotice: 'La spécification est prête : relis-la ci-dessus.',
   stepCounter: (i: number, n: number, label: string) => `Étape ${i}/${n} — ${label}`,
   stepNotRun: 'Étape pas encore exécutée',
   stepDetail: 'Détail de l’étape',
@@ -220,7 +222,7 @@ export const T = {
   markDeployed: 'Marquer comme déployé',
   deployNotes: 'Consignes de déploiement (cible, accès, domaine…)',
   deployNotesWarning:
-    "⚠️ Ne colle pas de secrets ici : utilise plutôt « Accès & secrets » dans l’onglet Cadrage. Ces consignes sont transmises à l’assistant de déploiement.",
+    "Ne colle pas de secrets ici : utilise plutôt « Accès & secrets » dans l’onglet Cadrage. Ces consignes sont transmises à l’assistant de déploiement.",
   deployGateTitle: 'Prêt à déployer — approbation requise',
   deployGateDesc: 'La construction est terminée et vérifiée. Indique tes consignes de déploiement puis approuve : un assistant prendra le relais pour déployer.',
   tasks: 'Tâches',
@@ -242,7 +244,7 @@ export const T = {
   sizeLabel: 'Taille du projet',
   sizeAuto: 'Auto — laisser le cadrage décider',
   sizeAutoHint:
-    'Le cadrage évaluera la taille et te la proposera. Le gabarit pilote le nombre de tâches, les budgets, les étapes du pipeline et le périmètre autorisé.',
+    'Le cadrage évaluera la taille et te la proposera. La taille détermine le nombre de tâches, les budgets, les étapes de la construction et le périmètre autorisé.',
   sizeFrozen: 'Taille figée à la validation de la spécification',
   sizeProposed: 'Taille proposée',
   sizeApply: 'Appliquer',
@@ -271,7 +273,7 @@ export const T = {
   sMaxSessions: 'Assistants IA actifs en même temps (max)',
   sMaxSessionsHint:
     'Plafond global des assistants IA qui travaillent sur les constructions, tous projets confondus. Le cadrage et le déploiement n’y sont pas soumis.',
-  parallelRuns: (n: number) => `⚡ ${n} assistants en parallèle :`,
+  parallelRuns: (n: number) => `${n} assistants en parallèle :`,
   sTaskParallelism: 'Tâches en parallèle par projet',
   sTaskParallelismHint:
     'Réalise plusieurs tâches indépendantes à la fois, chacune dans sa propre copie du projet, puis les réunit au fil de l’eau. 1 = une tâche après l’autre. Le gabarit du projet peut réduire cette valeur.',
@@ -313,7 +315,7 @@ export const T = {
   createTitle: 'Titre du projet',
   create: 'Créer et démarrer le cadrage',
   model: 'Modèle',
-  modelDefault: 'défaut (réglages)',
+  modelDefault: 'selon les réglages',
   connected: 'connecté',
   disconnected: 'reconnexion…',
   noSpec: 'La spécification apparaîtra ici après génération.',
@@ -337,7 +339,7 @@ export const T = {
   microDesc:
     'Petite modification sans refaire le cycle complet: la demande devient une tâche unique, implémentée puis vérifiée. Si une construction est en cours, elle s’y ajoute; sinon le projet rejoint la file en mode micro.',
   microPlaceholder: 'Ex. : corrige le libellé du bouton d’export ; ajoute un raccourci clavier R pour recommencer…',
-  microSubmit: '⚡ Lancer',
+  microSubmit: 'Lancer',
   microAppended: (t: string) => `✓ Tâche ${t} ajoutée au build en cours.`,
   microQueued: (t: string) => `✓ Tâche ${t} créée — projet en file (mode micro).`,
   microUnclear: 'Demande trop imprécise.',
@@ -350,7 +352,7 @@ export const T = {
     needs_clarification: 'à préciser',
     escalated: 'itération complète en cours',
   } as Record<string, string>,
-  designSection: '🎨 Maquette (optionnel)',
+  designSection: 'Maquette (optionnel)',
   designHint:
     'Par défaut, une maquette de référence est GÉNÉRÉE AUTOMATIQUEMENT au début du build (étape « Maquette »). Pour l’imposer toi-même, colle ici un export HTML/React (ex. Claude Design — claude.ai/design) : il remplacera la génération automatique et le build devra s’y conformer.',
   designUrlPlaceholder: 'URL de la maquette (optionnel)',
@@ -429,7 +431,7 @@ gh auth login
   // Jauge fenêtre 5 h + stats
   stats: 'Statistiques',
   statsTitle: 'Statistiques de consommation',
-  windowGauge: (tokens: string) => `Quota des 5 dernières heures : ${tokens} jetons consommés`,
+  windowGauge: (tokens: string) => `Quota des 5 dernières heures : ${tokens} de consommation`,
   windowHint:
     'Ton abonnement Claude limite la consommation sur des fenêtres glissantes de 5 h. Une fois le quota atteint, les constructions se mettent en pause et reprennent seules à la remise à zéro.',
   windowReset: (time: string) => `remise à zéro à ${time}`,
@@ -471,12 +473,13 @@ gh auth login
   appNoRun: 'Aucune commande de lancement connue pour ce projet.',
   appUnavailableBuilding: 'Aperçu indisponible pendant la construction.',
   // Pause globale + cut programmé
-  pauseAll: '⏸ Tout suspendre',
+  pauseAll: 'Tout suspendre',
   pauseAllConfirm: 'Suspendre toutes les constructions ?',
-  resumeAll: '▶ Tout reprendre',
-  globalPausedPill: '⏸ Pause globale',
+  resumeAll: 'Tout reprendre',
+  globalPausedPill: 'Pause globale',
   globalPausedBanner: 'Tout est en pause — aucune construction ne démarrera tant que tu ne reprends pas.',
-  cutSchedule: '✂ Réserver du quota',
+  cutSchedule: 'Mettre du quota de côté',
+  cutScheduleHint: 'Programme une pause automatique pour que ton quota Claude soit encore disponible à l’heure de ton choix.',
   cutTitle: 'Réserver du quota pour plus tard',
   cutDesc:
     'Garantis-toi du quota à une heure donnée : dès que le cycle de 5 h toucherait cette échéance, tout est mis en pause automatiquement. La reprise reste manuelle (« Tout reprendre »).',
@@ -485,9 +488,9 @@ gh auth login
   cutReserveSome: 'Au moins…',
   cutReservePct: (pct: number) => `${pct} % du quota`,
   cutCeilingUnknownWarn:
-    '⚠️ Plafond de la fenêtre encore inconnu (aucune limite atteinte à ce jour) — la réserve partielle sera appliquée comme une coupure totale.',
+    'Plafond de la fenêtre encore inconnu (aucune limite atteinte à ce jour) — la réserve partielle sera appliquée comme une coupure totale.',
   cutSubmit: 'Programmer la coupure',
-  cutScheduled: (when: string) => `✂ Coupure programmée — quota garanti pour ${when}`,
+  cutScheduled: (when: string) => `Coupure programmée — quota garanti pour ${when}`,
   cutBindingBadge: 'coupure active',
   cutPendingBadge: 'programmée',
   cutReserveInfo: (pct: number) => `réserve ≥ ${pct} %`,
@@ -501,7 +504,7 @@ gh auth login
   sLanHint:
     "Rend l'interface accessible depuis les autres appareils du réseau (téléphone, autre PC). Bascule instantanée, sans redémarrage.",
   sLanWarning:
-    "⚠️ Aucune authentification : n'active ceci que sur un réseau de confiance — tout appareil du réseau pourra piloter pj-gen.",
+    "Aucune authentification : n'active ceci que sur un réseau de confiance — tout appareil du réseau pourra piloter pj-gen.",
   sLanUrls: 'Accessible depuis :',
   sLanAlreadyExposed: 'pj-gen est déjà accessible sur le réseau par sa configuration de démarrage — ce réglage est sans effet.',
   sLanNoInterface: 'Activé, mais aucune interface réseau locale détectée.',
@@ -515,7 +518,7 @@ gh auth login
   sIntegrationExa: 'EXA — recherche web',
   sIntegrationExaHint: 'Utilisé pour l’étude d’inspiration visuelle.',
   sIntegrationMemory: 'Mémoire persistante en cadrage',
-  sIntegrationMemoryHint: "Retient tes préférences (stack, conventions) d'un projet à l'autre. Un seul fournisseur actif à la fois.",
+  sIntegrationMemoryHint: "Retient tes préférences (technologies, conventions) d'un projet à l'autre. Un seul fournisseur actif à la fois.",
   sIntegrationMemoryNone: 'Désactivée',
   sIntegrationKeyLabel: 'Clé API',
   sIntegrationKeyFor: (service: string) => `Clé API ${service}`,
@@ -532,7 +535,7 @@ gh auth login
   sUpdateDisarm: 'Annuler',
   sUpdateArmed: (until: string) => `Barrière ouverte jusqu'à ${until} — en attente du prochain passage de l'hôte`,
   sUpdateClosed: 'Barrière fermée : aucune mise à jour automatique',
-  sUpdateBusy: (titles: string) => `⚠ Construction en cours (${titles}) : elle sera coupée par le redémarrage.`,
+  sUpdateBusy: (titles: string) => `Construction en cours (${titles}) : elle sera coupée par le redémarrage.`,
   unblock: 'Dépannage',
   consoleAssist: 'Session de maintenance claude : diagnostique ce qui bloque (issues, projets, auth) et corrige',
   consoleTitle: 'Console',

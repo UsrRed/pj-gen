@@ -157,7 +157,7 @@ export class SpecService {
         this.chat.systemMessage(
           projectId,
           'cadrage',
-          `📄 Spécification générée (« ${parsed.data.title} ») — relis-la ci-dessus, ajuste par le chat si besoin, puis clique « Valider et lancer la construction ».`
+          `Spécification générée (« ${parsed.data.title} ») — elle s’affiche en haut de l’onglet Cadrage : relis-la, ajuste par le chat si besoin, puis clique « Valider et lancer la construction ».`
         );
         phase = 'done';
       }
