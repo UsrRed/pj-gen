@@ -117,7 +117,7 @@ export function Tabs<K extends string>({ tabs, value, onChange, label, idPrefix,
               /* Phone: caption size, tight padding and an even share of the width, so five short tabs fit
                  a 360 px screen without scrolling; wider: body size, roomy padding, left-aligned. */
               className={cx(
-                'inline-flex min-h-11 shrink-0 grow items-center justify-center gap-1 whitespace-nowrap border-b-2 px-1.5 text-caption font-medium transition-colors sm:grow-0 sm:gap-1.5 sm:px-4 sm:text-body',
+                'inline-flex min-h-11 min-w-11 shrink-0 grow items-center justify-center gap-1 whitespace-nowrap border-b-2 px-1.5 text-caption font-medium transition-colors sm:grow-0 sm:gap-1.5 sm:px-4 sm:text-body',
                 selected ? 'border-accent-solid text-fg' : 'border-transparent text-fg-muted hover:border-line-strong hover:text-fg',
               )}
             >

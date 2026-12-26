@@ -52,22 +52,22 @@ function initialTab(status: string): Tab {
   return DEPLOY_STATUSES.includes(status) ? 'deploy' : 'pipeline';
 }
 
+const SPEC_PREVIEW_ID = 'spec-preview';
+
 /** Read-only preview of docs/SPEC.md right in the Cadrage tab, so it can be reviewed before launching.
  *  Never scrolls the page by itself: it sits right under the tabs, the launch action lives in the
- *  sticky reply bar below. */
+ *  sticky reply bar below (the only one, on every screen size); the reply bar offers « Voir la
+ *  spécification » to jump up to it. */
 function SpecPreview({
   projectId,
   version,
   fresh,
   onOpenArtifacts,
-  phoneAction,
 }: {
   projectId: string;
   version: string;
   fresh: boolean;
   onOpenArtifacts: () => void;
-  /** Phone only: the launch action right under the « ready » notice (the sticky reply bar sits below the SPEC, off screen). */
-  phoneAction?: React.ReactNode;
 }) {
   const [content, setContent] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
@@ -84,6 +84,7 @@ function SpecPreview({
   const title = name ? `${T.specPreview} — ${name}` : T.specPreview;
   return (
     <Section
+      id={SPEC_PREVIEW_ID}
       title={
         <button type="button" className="-ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-left" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <Icon name={open ? 'chevron-down' : 'chevron-right'} className="shrink-0 text-fg-muted" />
@@ -101,7 +102,6 @@ function SpecPreview({
           ) : (
             T.specPreviewHint
           )}
-          {phoneAction && <span className="mt-3 flex sm:hidden [&>*]:flex-1">{phoneAction}</span>}
         </>
       }
       actions={
@@ -344,7 +344,7 @@ export function ProjectPage() {
   }, [retryNotice]);
   useSse(id);
 
-  // « Envoyer et générer la spécification »: the reply is sent, then the SPEC is generated as soon as
+  // « Générer la spécification » with a typed reply: the reply is sent, then the SPEC is generated as soon as
   // the assistant has answered it (never concurrently with the chat turn). Holds the number of
   // cadrage messages at send time; null when nothing is pending. `always: false` = a plain « Envoyer »:
   // the SPEC is generated only if the assistant's answer says the cadrage is complete (ready_for_spec),
@@ -543,7 +543,8 @@ export function ProjectPage() {
               </span>
             )}
             {Boolean(detail.tokens?.total) && (
-              <span title={tokensTitle(detail.tokens)} className="cursor-help underline decoration-dotted underline-offset-2">
+              /* Tooltip cue for the mouse only: on a touch screen a dotted underline reads as a (tiny) link. */
+              <span title={tokensTitle(detail.tokens)} className="decoration-dotted underline-offset-2 pointer-fine:cursor-help pointer-fine:underline">
                 {T.tokens} : {fmtTokens(detail.tokens)}
               </span>
             )}
@@ -654,15 +655,40 @@ export function ProjectPage() {
                 version={`${detail.status}-${detail.specGenerating}`}
                 fresh={specFresh}
                 onOpenArtifacts={() => setTab('artifacts')}
-                phoneAction={validateButton()}
               />
             )}
             <ChatPanel
               projectId={id}
               messages={detail.messages}
               kind="cadrage"
+              /* A reply in draft writes the SPEC as soon as the assistant has no question left: said before sending. */
+              placeholder={detail.status === 'draft' && readyForSpec ? T.chatPlaceholderSpec : undefined}
+              /* The SPEC appears above the conversation: a phone stays down here, so the bar says so and leads up to it
+                 (on request only — the page never scrolls by itself). */
+              notice={
+                specFresh && canValidate && !specBusy ? (
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <span className="inline-flex items-start gap-1.5 text-caption text-success-fg">
+                      <Icon name="check" className="mt-0.5 shrink-0" />
+                      {T.specReadyInChat}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon="arrow-up"
+                      onClick={() => {
+                        const el = document.getElementById(SPEC_PREVIEW_ID);
+                        el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        el?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+                      }}
+                    >
+                      {T.specJump}
+                    </Button>
+                  </div>
+                ) : undefined
+              }
               sendSecondary={(readyForSpec && detail.status === 'draft') || canValidate}
-              /* A typed reply in draft: « Envoyer et générer » (one action instead of two) is the move, « Envoyer » stays secondary. */
+              /* A typed reply in draft: « Générer la spécification » sends it then writes the SPEC (one action instead of two), « Envoyer » stays secondary. */
               draftSecondary={detail.status === 'draft'}
               disabled={!inCadrage || quotaLimited}
               disabledHint={quotaLimited ? T.chatQuotaHint : !inCadrage ? T.chatClosedHint : undefined}
@@ -691,7 +717,8 @@ export function ProjectPage() {
                       }
                       disabled={quotaLimited || detail.messages.filter((m) => m.sessionKind === 'cadrage' && m.role === 'assistant').length === 0}
                     >
-                      {canValidate ? T.regenerateSpec : hasDraft ? T.sendAndGenerateSpec : T.generateSpec}
+                      {/* One stable label: with a typed reply it sends it first, once a SPEC exists it rewrites it (icon + tooltip say so). */}
+                      {T.generateSpec}
                     </Button>
                     {/* The launch action stays in this sticky bar: always on screen, never scrolled away. */}
                     {canValidate && validateButton(hasDraft ? 'secondary' : 'primary')}

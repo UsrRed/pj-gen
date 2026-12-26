@@ -25,7 +25,7 @@ export const defaultFakeScript: FakeScript = (spec) => {
       result: {
         outcome: 'success',
         structured: {
-          reply_markdown: `C'est noté (mode simulation) : « ${said} ».\n\nJ'ai ce qu'il faut pour rédiger la spécification — clique sur **Générer la spécification** quand tu veux.`,
+          reply_markdown: `C'est noté (mode simulation) : « ${said} ».\n\nJ'ai ce qu'il faut : je rédige la spécification maintenant. Relis-la puis valide-la pour lancer la construction.`,
           open_questions: [],
           ready_for_spec: true,
           suggested_size: 'mvp',
@@ -42,7 +42,7 @@ export const defaultFakeScript: FakeScript = (spec) => {
         outcome: 'success',
         structured: {
           reply_markdown:
-            "Bien reçu ! (mode simulation)\n\nQuelques questions pour cadrer le projet :\n1. Qui sont les utilisateurs cibles ?\n2. As-tu une préférence de technologies (langage, outils) ?\n\nQuand tu es prêt, clique sur **Générer la spécification**.",
+            "Bien reçu ! (mode simulation)\n\nQuelques questions pour cadrer le projet :\n1. Qui sont les utilisateurs cibles ?\n2. As-tu une préférence de technologies (langage, outils) ?\n\nRéponds ci-dessous : la spécification sera rédigée dès ta réponse.",
           open_questions: ['Qui sont les utilisateurs cibles ?', 'Préférence de technologies ?'],
           ready_for_spec: true,
           suggested_size: 'mvp',

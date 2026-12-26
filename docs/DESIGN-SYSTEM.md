@@ -55,7 +55,7 @@ Espacements : l'échelle Tailwind (pas de 4 px) est conservée telle quelle.
 | `Alert` | `tone`, `title`, `icon`, `actions` (la remédiation vit DANS l'alerte), `role` |
 | `Toast` | `message`, `tone`, `busy` ; région `aria-live` toujours montée |
 | `EmptyState` | `icon`, `title`, `description`, `action`, `compact` |
-| `PageHeader` | `title`, `breadcrumb`, `badges`, `meta`, `primaryAction`, `secondaryActions`, `menu` (menu « Autres actions » : à droite du titre sur mobile, après les actions sur écran large ; même libellé visible « Autres actions », même style `secondary` et même chevron sur toutes les tailles) ; sur téléphone, `meta` occupe toute la largeur sous la ligne titre + menu (jamais tassée dans la colonne à gauche du menu) ; `compact` : les actions restent sur la ligne du titre même sur mobile (titre court, une action courte — tableau de bord) |
+| `PageHeader` | `title`, `breadcrumb`, `badges`, `meta`, `primaryAction`, `secondaryActions`, `menu` (menu « Autres actions » : sur mobile, à droite du fil d'Ariane — ou du titre s'il n'y en a pas —, pour que le titre ait toute la largeur en dessous ; après les actions sur écran large ; même libellé visible « Autres actions », même style `secondary` et même chevron sur toutes les tailles) ; sur téléphone, `meta` occupe toute la largeur sous la ligne titre + menu (jamais tassée dans la colonne à gauche du menu) ; `compact` : les actions restent sur la ligne du titre même sur mobile (titre court, une action courte — tableau de bord) |
 | `Section` | `title`, `description` (limitée à ~70 caractères par ligne, `max-w-prose`), `actions`, `card` (false = pas de fond, pour une liste de cartes) ; sur mobile, les actions passent sous le titre plutôt que de le tasser (titre ≥ 240 px) |
 | `StickyActionBar` | barre d'action collée en bas (`fixed`), `status` à gauche ; fond opaque `surface-1` + filet `line-strong` en haut, pour ne jamais se confondre avec le contenu qu'elle recouvre. Son bouton n'est `primary` que s'il y a quelque chose à enregistrer (sinon `secondary`) |
 | `Tabs` / `TabPanel` | `tabs` {id, label, indicator}, `value`, `onChange`, `label`, `idPrefix` ; flèches/Début/Fin ; à plat (soulignement accent sous l'onglet actif, pas de carte), toujours sur **une** ligne : sur mobile, libellés en `text-caption`, marges serrées et largeur partagée, pour que cinq onglets courts tiennent sur 360 px sans défiler ; s'ils débordent malgré tout, défilement horizontal, onglet actif gardé visible — et l'onglet `attention` (prochaine action de l'utilisateur) avec lui quand les deux tiennent —, fondu + chevron sur le bord qui déborde. `scrollLabels` {prev, next} : les chevrons deviennent de vrais boutons nommés (hors de l'ordre Tab, les flèches du clavier suffisent) ; sans, ils sont décoratifs et non cliquables |
@@ -79,7 +79,12 @@ Les correspondances métier (statut de projet → ton, etc.) restent côté appl
 5. **Cibles de 44 px** au doigt (`min-h-11`, `pointer-coarse:`), focus visible partout
    (anneau global dans `index.css`).
 6. **Rien ne doit masquer le titre, le statut ni l'action primaire** : pas de défilement
-   automatique de la page, pas de zone de défilement interne sur mobile.
+   automatique de la page, pas de zone de défilement interne sur mobile. Un contenu apparu hors
+   de l'écran (SPEC rédigée au-dessus de la conversation) s'annonce là où se trouve l'utilisateur,
+   avec un bouton `ghost` `sm` « Voir … » (icône `arrow-up`) qui y mène à la demande. L'action
+   primaire n'apparaît qu'une fois, au même endroit sur toutes les tailles d'écran.
+   Un indice d'infobulle (soulignement pointillé) n'existe qu'à la souris (`pointer-fine:`) : au
+   doigt il ressemblerait à un petit lien.
 7. **Une couleur, un rôle** : l'accent porte les boutons, les liens et l'état courant ; l'ambre
    (`warning`) porte les avertissements ; la couleur d'un projet est celle de son badge de statut,
    et rien d'autre sur sa carte ne la concurrence, hormis le « à toi de jouer » : une carte du
