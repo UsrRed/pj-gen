@@ -1,8 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PIPELINE_ORDER, phaseRank, type ProjectDetail, type StepKey, type StepRunDto, type TaskDto } from '@pjgen/shared';
+import { api } from '../api/client.js';
 import { STEP_LABELS, TASK_PHASE_HINTS, TASK_PHASE_LABELS, TASK_PHASE_STYLE, T } from '../i18n/fr.js';
 import { fmtDuration, fmtTokens, tokensTitle } from '../lib/format.js';
+import { describeError } from '../lib/errorText.js';
 import { LogViewer } from './LogViewer.js';
+import { Spinner } from './ConfirmButton.js';
 
 /** Keys a pending task is still waiting on — contract deps, ordering relations, then the phase barrier. */
 function blockersOf(task: TaskDto, all: TaskDto[]): string[] {
@@ -33,11 +36,15 @@ const STATE_COLORS = {
   active: 'text-indigo-300 border-indigo-500/40',
   failed: 'text-red-400 border-red-500/40',
   paused: 'text-amber-300 border-amber-500/40',
-  pending: 'text-zinc-600 border-zinc-800',
+  pending: 'text-zinc-400 border-zinc-800',
 };
 
 export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
   const [selectedRun, setSelectedRun] = useState<number | null>(null);
+  const [selectedStep, setSelectedStep] = useState<StepKey | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
+  const logsRef = useRef<HTMLDivElement>(null);
 
   const runsByStep = useMemo(() => {
     const m = new Map<StepKey, StepRunDto[]>();
@@ -53,7 +60,12 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
   // switch between live sessions instead of silently following whichever came first.
   const liveRuns = detail.stepRuns.filter((r) => r.status === 'running');
   const liveRun = liveRuns[0];
-  const shownRun = selectedRun ?? liveRun?.id ?? detail.stepRuns[detail.stepRuns.length - 1]?.id ?? null;
+  const latestRun = detail.stepRuns.reduce<StepRunDto | undefined>((a, r) => (!a || r.id > a.id ? r : a), undefined);
+  const shownRun = selectedRun ?? liveRun?.id ?? latestRun?.id ?? null;
+  // A new live session (relaunch, next step) takes over the log view: never keep showing a stale crash.
+  useEffect(() => {
+    if (liveRun?.id !== undefined) setSelectedRun(null);
+  }, [liveRun?.id]);
 
   const stepState = (key: StepKey): keyof typeof STATE_COLORS => {
     const runs = runsByStep.get(key) ?? [];
@@ -73,34 +85,129 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
     return 'pending';
   };
 
+  const total = PIPELINE_ORDER.length;
+  const allDone = ['awaiting_deploy_approval', 'deploying', 'deploy_failed', 'deployed'].includes(detail.status);
+  const curIdx = detail.currentStepKey ? PIPELINE_ORDER.indexOf(detail.currentStepKey) : -1;
+  const doneCount = allDone ? total : Math.max(0, curIdx);
+  const counter = allDone
+    ? `${total}/${total}`
+    : curIdx >= 0
+      ? T.stepCounter(curIdx + 1, total, STEP_LABELS[PIPELINE_ORDER[curIdx]]) +
+        (PIPELINE_ORDER[curIdx] === 'implement_task' && detail.tasksTotal > 0 ? ` (${detail.tasksDone}/${detail.tasksTotal} tâches)` : '')
+      : null;
+
+  const focusStep = selectedStep;
+  const focusRuns = focusStep ? (runsByStep.get(focusStep) ?? []) : [];
+  const focusLast = focusRuns[focusRuns.length - 1];
+  const focusState = focusStep ? stepState(focusStep) : null;
+  const projectFailure = detail.errorMessage ? describeError(detail.errorMessage) : null;
+
+  const openStep = (key: StepKey) => {
+    setSelectedStep((cur) => (cur === key ? null : key));
+    const runs = runsByStep.get(key) ?? [];
+    const last = runs[runs.length - 1];
+    if (last) setSelectedRun(last.id);
+  };
+
   return (
     <div className="space-y-4">
       <div className="card p-4">
+        {counter && (
+          <div className="mb-3">
+            <div className="flex justify-between text-sm text-zinc-300">
+              <span>{allDone ? `✓ ${T.buildDoneBanner}` : counter}</span>
+              <span className="text-xs text-zinc-400">{Math.round((doneCount / total) * 100)} %</span>
+            </div>
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
+              <div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: `${(doneCount / total) * 100}%` }} />
+            </div>
+          </div>
+        )}
         <ol className="flex flex-wrap gap-2">
           {PIPELINE_ORDER.map((key) => {
             const state = stepState(key);
             const runs = runsByStep.get(key) ?? [];
             const last = runs[runs.length - 1];
+            const clickable = Boolean(last) || state === 'failed';
             return (
               <li key={key}>
                 <button
-                  onClick={() => last && setSelectedRun(last.id)}
-                  className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs ${STATE_COLORS[state]} ${last ? 'hover:bg-zinc-800/60' : 'cursor-default'}`}
-                  title={last ? `${runs.length} run(s) — dernier: ${last.status}` : 'pas encore exécuté'}
+                  onClick={() => clickable && openStep(key)}
+                  disabled={!clickable}
+                  aria-expanded={clickable ? selectedStep === key : undefined}
+                  className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs ${STATE_COLORS[state]} ${
+                    clickable ? 'hover:bg-zinc-800/60' : 'cursor-default'
+                  } ${selectedStep === key ? 'ring-1 ring-indigo-400/60' : ''}`}
+                  title={clickable ? T.stepDetail : T.stepNotRun}
                 >
-                  <span>{stepIcon(state)}</span>
+                  <span aria-hidden="true">{stepIcon(state)}</span>
                   <span>{STEP_LABELS[key]}</span>
                   {key === 'implement_task' && detail.tasksTotal > 0 && (
-                    <span className="text-zinc-500">
+                    <span className="text-zinc-400">
                       {detail.tasksDone}/{detail.tasksTotal}
                     </span>
                   )}
-                  {last && state !== 'pending' && <span className="text-zinc-600">{fmtDuration(last.startedAt, last.endedAt)}</span>}
+                  {last && state !== 'pending' && <span className="text-zinc-400">{fmtDuration(last.startedAt, last.endedAt)}</span>}
+                  {clickable && <span aria-hidden="true" className="text-zinc-500">{selectedStep === key ? '▾' : '▸'}</span>}
                 </button>
               </li>
             );
           })}
         </ol>
+        {focusStep && (
+          <div
+            className={`mt-3 rounded-lg border p-3 text-sm ${
+              focusState === 'failed' ? 'border-red-500/40 bg-red-500/10 text-red-100' : 'border-zinc-800 bg-zinc-950/50 text-zinc-200'
+            }`}
+          >
+            <div className="font-semibold">{STEP_LABELS[focusStep]}</div>
+            {focusState === 'failed' && projectFailure && <div className="mt-1">{projectFailure.cause}</div>}
+            {focusLast ? (
+              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs text-zinc-300">
+                <dt className="text-zinc-400">État</dt>
+                <dd>{T.stepRunStatus[focusLast.status] ?? focusLast.status}</dd>
+                <dt className="text-zinc-400">{T.stepDuration}</dt>
+                <dd>{fmtDuration(focusLast.startedAt, focusLast.endedAt)}</dd>
+                <dt className="text-zinc-400">{T.stepAttempts}</dt>
+                <dd>{focusRuns.length}</dd>
+                {focusLast.errorMessage && (
+                  <>
+                    <dt className="text-zinc-400">Erreur</dt>
+                    <dd className="break-words">{focusLast.errorMessage}</dd>
+                  </>
+                )}
+              </dl>
+            ) : (
+              <div className="mt-1 text-xs text-zinc-400">{T.stepNotRun}</div>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {focusState === 'failed' && (
+                <button
+                  className="btn-primary"
+                  title={T.retryHint}
+                  disabled={retrying}
+                  onClick={() => {
+                    setRetrying(true);
+                    setRetryError(null);
+                    api
+                      .retry(detail.id)
+                      .then(() => setSelectedStep(null))
+                      .catch((e: Error) => setRetryError(e.message))
+                      .finally(() => setRetrying(false));
+                  }}
+                >
+                  {retrying ? <Spinner /> : '↻'} {T.retry}
+                </button>
+              )}
+              {focusLast && (
+                <button className="btn-ghost" onClick={() => logsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                  {T.stepShowLogs} ↓
+                </button>
+              )}
+            </div>
+            {retryError && <div className="mt-2 text-xs text-red-300">{retryError}</div>}
+          </div>
+        )}
         {liveRuns.length > 1 && (
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-3 text-xs">
             <span className="text-amber-300">{T.parallelRuns(liveRuns.length)}</span>
@@ -130,7 +237,7 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
               const last = taskRuns[taskRuns.length - 1];
               const icon = t.status === 'done' ? '✓' : t.status === 'in_progress' ? '●' : t.status === 'failed' ? '✗' : '○';
               const color =
-                t.status === 'done' ? 'text-emerald-400' : t.status === 'in_progress' ? 'text-indigo-300' : t.status === 'failed' ? 'text-red-400' : 'text-zinc-600';
+                t.status === 'done' ? 'text-emerald-400' : t.status === 'in_progress' ? 'text-indigo-300' : t.status === 'failed' ? 'text-red-400' : 'text-zinc-400';
               return (
                 <li key={t.taskKey} className="flex items-center gap-2 text-sm">
                   <span className={`w-4 ${color}`}>{icon}</span>
@@ -148,11 +255,11 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
                     </span>
                   )}
                   {t.status === 'pending' && blockers.length > 0 && (
-                    <span className="shrink-0 font-mono text-[10px] text-zinc-600" title={T.taskWaitingFor}>
+                    <span className="shrink-0 font-mono text-[10px] text-zinc-400" title={T.taskWaitingFor}>
                       ⤺ {blockers.join(' ')}
                     </span>
                   )}
-                  {t.commitSha && <span className="ml-auto font-mono text-[10px] text-zinc-600">{t.commitSha.slice(0, 8)}</span>}
+                  {t.commitSha && <span className="ml-auto font-mono text-[10px] text-zinc-400">{t.commitSha.slice(0, 8)}</span>}
                 </li>
               );
             })}
@@ -160,8 +267,8 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
         </div>
       )}
 
-      <div>
-        <div className="mb-1.5 flex items-center justify-between text-sm text-zinc-400">
+      <div ref={logsRef} className="scroll-mt-20">
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 text-sm text-zinc-400">
           <h3 className="font-semibold text-zinc-300">{T.logs}</h3>
           {shownRun !== null && (
             <RunMeta run={detail.stepRuns.find((r) => r.id === shownRun)} live={liveRun?.id === shownRun} />
@@ -176,12 +283,17 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
 export function RunMeta({ run, live }: { run?: StepRunDto; live: boolean }) {
   if (!run) return null;
   return (
-    <span className="flex items-center gap-2 text-xs text-zinc-500">
+    <span className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-400">
       {live && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-400" />}
-      run #{run.id} · {STEP_LABELS[run.stepKey]}
-      {run.taskKey ? ` ${run.taskKey}` : ''} · {T.attempt} {run.attempt} · {run.numTurns} {T.turns} ·{' '}
-      <span title={tokensTitle(run.tokens)}>{fmtTokens(run.tokens)} tok</span>
-      {run.errorKind ? ` · ${run.errorKind}` : ''}
+      {STEP_LABELS[run.stepKey]}
+      {run.taskKey ? ` ${run.taskKey}` : ''} · {T.stepRunStatus[run.status] ?? run.status} · {T.attempt} {run.attempt} · {run.numTurns} {T.turns} ·{' '}
+      <span title={tokensTitle(run.tokens)}>
+        {fmtTokens(run.tokens)} {T.tokShort}
+      </span>
+      {run.errorKind ? ` · ${T.errorKinds[run.errorKind] ?? run.errorKind}` : ''}
+      <span className="text-zinc-500" title={`${T.run} n° ${run.id}`}>
+        · n° {run.id}
+      </span>
     </span>
   );
 }

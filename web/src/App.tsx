@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { api } from './api/client.js';
 import { fmtTime } from './lib/format.js';
 import { ConfirmButton } from './components/ConfirmButton.js';
@@ -42,15 +42,69 @@ function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void api.quota().then(setQuota).catch(() => undefined);
   }, [setQuota]);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const location = useLocation();
+  useEffect(() => setMenuOpen(false), [location.pathname, location.search]);
+  // The live (SSE) feed only runs on the dashboard and project pages: elsewhere the
+  // indicator would read "reconnexion…" forever, which looks like a failure.
+  const liveFeed = location.pathname === '/' || location.pathname.startsWith('/projects/');
+  const navCls = ({ isActive }: { isActive: boolean }) =>
+    `whitespace-nowrap ${isActive ? 'font-semibold text-zinc-100 underline decoration-indigo-400 underline-offset-4' : 'text-zinc-400 hover:text-zinc-100'}`;
+  const links = (
+    <>
+      <NavLink to="/" end className={navCls}>
+        🏠 {T.dashboard}
+      </NavLink>
+      <NavLink to="/github" className={navCls}>
+        🐙 {T.github}
+      </NavLink>
+      <NavLink
+        to="/console?debloquer=1"
+        title={T.consoleAssist}
+        className={() => `whitespace-nowrap ${location.pathname === '/console' && location.search.includes('debloquer') ? 'font-semibold text-zinc-100' : 'text-zinc-400 hover:text-zinc-100'}`}
+      >
+        🛠 {T.unblock}
+      </NavLink>
+      <NavLink
+        to="/console"
+        className={() => `whitespace-nowrap ${location.pathname === '/console' && !location.search.includes('debloquer') ? 'font-semibold text-zinc-100 underline decoration-indigo-400 underline-offset-4' : 'text-zinc-400 hover:text-zinc-100'}`}
+      >
+        ⌨ {T.console}
+      </NavLink>
+      <NavLink to="/stats" className={navCls}>
+        📊 {T.stats}
+      </NavLink>
+      <NavLink to="/settings" className={navCls}>
+        ⚙ {T.settings}
+      </NavLink>
+    </>
+  );
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen overflow-x-clip">
       <header className="sticky top-0 z-40 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
-          <Link to="/" className="flex items-baseline gap-2">
+        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
+          <Link to="/" className="flex shrink-0 items-baseline gap-2 whitespace-nowrap" aria-label={`${T.appName} — ${T.dashboard}`}>
             <span className="text-lg font-bold tracking-tight text-indigo-400">⚡ {T.appName}</span>
-            <span className="hidden text-xs text-zinc-500 sm:inline">{T.tagline}</span>
+            <span className="hidden text-xs text-zinc-500 lg:inline">{T.tagline}</span>
           </Link>
-          <nav className="ml-auto flex items-center gap-3 text-sm">
+          {liveFeed && (
+            <span
+              className={`ml-auto flex items-center gap-1.5 text-xs lg:hidden ${connected ? 'text-emerald-400' : 'text-amber-400'}`}
+              title={connected ? T.connected : T.disconnected}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-emerald-400' : 'animate-pulse bg-amber-400'}`} />
+              {connected ? T.connected : T.disconnected}
+            </span>
+          )}
+          <button
+            className={`btn-ghost !px-3 !py-1.5 text-sm lg:hidden ${liveFeed ? '' : 'ml-auto'}`}
+            aria-expanded={menuOpen}
+            aria-controls="menu-mobile"
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            {menuOpen ? '✕' : '☰'} {T.menu}
+          </button>
+          <nav className="ml-auto hidden items-center gap-3 text-sm lg:flex">
             {quota?.scheduledCut && (
               <span
                 className="hidden text-xs text-indigo-300 sm:inline"
@@ -79,29 +133,39 @@ function Shell({ children }: { children: React.ReactNode }) {
                 onConfirm={() => void api.pauseAll().then(() => api.quota().then(setQuota)).catch(() => undefined)}
               />
             )}
-            <span className={`flex items-center gap-1.5 text-xs ${connected ? 'text-emerald-400' : 'text-amber-400'}`}>
-              <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-emerald-400' : 'animate-pulse bg-amber-400'}`} />
-              {connected ? T.connected : T.disconnected}
-            </span>
-            <Link to="/github" className="text-zinc-400 hover:text-zinc-100">
-              🐙 {T.github}
-            </Link>
-            <Link to="/console?debloquer=1" title={T.consoleAssist} className="text-amber-400 hover:text-amber-300">
-              🛠 {T.unblock}
-            </Link>
-            <Link to="/console" className="text-zinc-400 hover:text-zinc-100">
-              ⌨ {T.console}
-            </Link>
-            <Link to="/stats" className="text-zinc-400 hover:text-zinc-100">
-              📊 {T.stats}
-            </Link>
-            <Link to="/settings" className="text-zinc-400 hover:text-zinc-100">
-              ⚙ {T.settings}
-            </Link>
+            {liveFeed && (
+              <span className={`flex items-center gap-1.5 text-xs ${connected ? 'text-emerald-400' : 'text-amber-400'}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-emerald-400' : 'animate-pulse bg-amber-400'}`} />
+                {connected ? T.connected : T.disconnected}
+              </span>
+            )}
+            {links}
           </nav>
         </div>
+        {menuOpen && (
+          <nav id="menu-mobile" className="flex flex-col gap-3 border-t border-zinc-800 px-4 py-3 text-base lg:hidden">
+            {links}
+            <div className="border-t border-zinc-800 pt-3">
+              {quota?.globalPaused ? (
+                <button
+                  className="btn-primary text-sm"
+                  onClick={() => void api.resumeAll().then(() => api.quota().then(setQuota)).catch(() => undefined)}
+                >
+                  {T.resumeAll}
+                </button>
+              ) : (
+                <ConfirmButton
+                  label={T.pauseAll}
+                  confirmLabel={T.pauseAllConfirm}
+                  className="btn-ghost text-sm"
+                  onConfirm={() => void api.pauseAll().then(() => api.quota().then(setQuota)).catch(() => undefined)}
+                />
+              )}
+            </div>
+          </nav>
+        )}
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
+      <main className="mx-auto min-w-0 max-w-6xl px-4 py-6">{children}</main>
     </div>
   );
 }

@@ -30,15 +30,15 @@ function WindowGauge({ onScheduleCut }: { onScheduleCut: () => void }) {
 
   return (
     <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-4 py-2 text-xs text-zinc-400">
-      <div className="flex items-center justify-between gap-3">
-        <span title={tokensTitle(w.tokensInWindow)}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="min-w-0" title={`${T.windowHint}\n${tokensTitle(w.tokensInWindow)}`}>
           {consumed ? T.windowGauge(fmtCount(consumed)) : T.windowNoData}
-          {pct !== null && w.estimatedCeiling && <span className="text-zinc-500"> · {T.windowCeiling(fmtCount(w.estimatedCeiling), pct)}</span>}
+          {pct !== null && w.estimatedCeiling && <span className="text-zinc-400"> · {T.windowCeiling(fmtCount(w.estimatedCeiling), pct)}</span>}
         </span>
-        <span className="flex shrink-0 items-center gap-3">
-          {w.resetsAt && <span className="text-zinc-500">{T.windowReset(fmtTime(w.resetsAt))}</span>}
+        <span className="flex flex-wrap items-center gap-3">
+          {w.resetsAt && <span className="text-zinc-400">{T.windowReset(fmtTime(w.resetsAt))}</span>}
           {!quota?.scheduledCut && (
-            <button className="text-zinc-500 hover:text-zinc-200" onClick={onScheduleCut}>
+            <button className="text-zinc-400 hover:text-zinc-200" title={T.cutDesc} onClick={onScheduleCut}>
               {T.cutSchedule}
             </button>
           )}
@@ -98,7 +98,7 @@ export function QuotaBanner() {
   return (
     <div className="space-y-2">
       {quota?.globalPaused && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-200">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-200">
           <span>⏸ {T.globalPausedBanner}</span>
           <button
             className="btn-ghost shrink-0 !border-amber-500/40 !text-amber-200"
@@ -110,7 +110,7 @@ export function QuotaBanner() {
       )}
       <CutBanner />
       {limited && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-200">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-200">
           <span>⏳ {T.quotaBanner(fmtTime(quota!.limitedUntil))}</span>
           <button className="btn-ghost shrink-0 !border-amber-500/40 !text-amber-200" onClick={() => void api.quotaProbe().catch(() => undefined)}>
             {T.quotaProbe}

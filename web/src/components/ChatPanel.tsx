@@ -13,9 +13,11 @@ interface Props {
   disabledHint?: string;
   headerActions?: React.ReactNode;
   emptyHint?: string;
+  /** When another action (e.g. "Générer la spécification") is the one that moves the project forward. */
+  sendSecondary?: boolean;
 }
 
-export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, headerActions, emptyHint }: Props) {
+export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, headerActions, emptyHint, sendSecondary }: Props) {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -23,6 +25,17 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
   const list = messages.filter((m) => m.sessionKind === kind);
   const lastAssistant = [...list].reverse().find((m) => m.role === 'assistant');
   const waitingReply = list.length > 0 && list[list.length - 1].role === 'user';
+  const assistants = list.filter((m) => m.role === 'assistant');
+  const prevAssistant = assistants[assistants.length - 2];
+  // The assistant asked exactly the same thing again: say so instead of looking like nothing happened.
+  const repeated =
+    !waitingReply && prevAssistant !== undefined && lastAssistant !== undefined && prevAssistant.content.trim() === lastAssistant.content.trim();
+  // Questions the user already answered since the previous assistant turn are marked as such.
+  const answeredText = list
+    .filter((m) => m.role === 'user' && (!prevAssistant || m.createdAt > prevAssistant.createdAt))
+    .map((m) => m.content.toLowerCase())
+    .join('\n');
+  const isAnswered = (q: string) => repeated || answeredText.includes(q.toLowerCase().slice(0, 40));
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -89,26 +102,37 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
       )}
 
       {lastAssistant?.structured?.open_questions && lastAssistant.structured.open_questions.length > 0 && (
-        <div className="flex flex-wrap gap-2 border-t border-zinc-800 px-4 py-2">
-          {lastAssistant.structured.open_questions.slice(0, 5).map((q, i) => (
-            <button
-              key={i}
-              className="rounded-full border border-zinc-700 px-3 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
-              onClick={() => setInput((cur) => (cur ? `${cur}\n${q} ` : `${q} `))}
-              title="Insérer dans le champ de réponse"
-            >
-              {q.length > 60 ? `${q.slice(0, 60)}…` : q}
-            </button>
-          ))}
+        <div className="border-t border-zinc-800 px-4 py-2">
+          {repeated && <div className="mb-2 text-xs text-amber-300">{T.sameQuestions}</div>}
+          <div className="flex flex-wrap gap-2">
+            {lastAssistant.structured.open_questions.slice(0, 5).map((q, i) => {
+              const done = isAnswered(q);
+              return (
+                <button
+                  key={i}
+                  className={`min-h-9 rounded-full border px-3 py-1.5 text-left text-xs hover:bg-zinc-800 ${
+                    done ? 'border-emerald-500/30 text-zinc-400' : 'border-zinc-700 text-zinc-300'
+                  }`}
+                  onClick={() => setInput((cur) => (cur ? `${cur}\n${q} ` : `${q} `))}
+                  title={done ? `${q} (${T.questionAnswered})` : 'Insérer dans le champ de réponse'}
+                >
+                  {done && <span className="mr-1 text-emerald-400">✓</span>}
+                  {q.length > 60 ? `${q.slice(0, 60)}…` : q}
+                  {done && <span className="sr-only"> ({T.questionAnswered})</span>}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
       <div className="border-t border-zinc-800 p-3">
         {disabled && disabledHint && <div className="mb-2 text-xs text-amber-300">{disabledHint}</div>}
         {error && <div className="mb-2 text-xs text-red-400">{error}</div>}
-        <div className="flex items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2">
           <textarea
-            className="input max-h-40 min-h-[2.6rem] flex-1 resize-y"
+            className="input max-h-40 min-h-[2.6rem] min-w-0 basis-full resize-y sm:flex-1 sm:basis-0"
+            aria-label={T.chatPlaceholder}
             placeholder={T.chatPlaceholder}
             value={input}
             disabled={disabled || sending}
@@ -120,7 +144,7 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
               }
             }}
           />
-          <button className="btn-primary" onClick={() => void send()} disabled={disabled || sending || !input.trim()}>
+          <button className={sendSecondary ? 'btn-ghost' : 'btn-primary'} onClick={() => void send()} disabled={disabled || sending || !input.trim()}>
             {T.send}
           </button>
           {headerActions}

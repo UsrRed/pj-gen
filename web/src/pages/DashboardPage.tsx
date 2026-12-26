@@ -6,6 +6,13 @@ import { ProjectCard } from '../components/ProjectCard.js';
 import { NewProjectModal } from '../components/NewProjectModal.js';
 import { QuotaBanner } from '../components/QuotaBanner.js';
 import { T } from '../i18n/fr.js';
+import type { ProjectStatus } from '@pjgen/shared';
+
+const URGENT: ProjectStatus[] = ['failed', 'deploy_failed', 'awaiting_deploy_approval', 'spec_ready', 'draft', 'interrupted', 'paused_user'];
+const urgency = (s: ProjectStatus) => {
+  const i = URGENT.indexOf(s);
+  return i === -1 ? URGENT.length : i;
+};
 
 export function DashboardPage() {
   const projects = useStore((s) => s.projects);
@@ -27,13 +34,18 @@ export function DashboardPage() {
     void api.settings().then(setSettings);
   }, [setProjects, setQueue, setQuota, setSettings]);
 
-  const all = useMemo(() => Object.values(projects).sort((a, b) => b.createdAt - a.createdAt), [projects]);
+  // Projects waiting on the user first (failed, to approve, to answer), then by recency.
+  const all = useMemo(
+    () => Object.values(projects).sort((a, b) => urgency(a.status) - urgency(b.status) || b.createdAt - a.createdAt),
+    [projects],
+  );
   const active = queue.activeIds.map((id) => projects[id]).filter(Boolean);
   const queued = queue.queuedIds.map((id) => projects[id]).filter(Boolean);
   const slots = settings?.maxConcurrentBuilds ?? 2;
 
   return (
     <div className="space-y-6">
+      <h1 className="text-xl font-bold">{T.dashboard}</h1>
       <QuotaBanner />
 
       <section>
@@ -45,7 +57,7 @@ export function DashboardPage() {
             <ProjectCard key={p.id} p={p} />
           ))}
           {Array.from({ length: Math.max(0, slots - active.length) }).map((_, i) => (
-            <div key={i} className="card flex min-h-24 items-center justify-center border-dashed text-sm text-zinc-600">
+            <div key={i} className="card flex items-center justify-center border-dashed px-3 py-2 text-xs text-zinc-400">
               {T.emptySlot}
             </div>
           ))}

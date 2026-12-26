@@ -3,6 +3,18 @@ import type { ProjectSummary } from '@pjgen/shared';
 import { StatusBadge } from './StatusBadge.js';
 import { STEP_LABELS, T } from '../i18n/fr.js';
 import { fmtTokens, tokensTitle } from '../lib/format.js';
+import { describeError } from '../lib/errorText.js';
+
+/** What the user is expected to do next, for statuses that wait on them. */
+const ACTION_HINTS: Partial<Record<ProjectSummary['status'], string>> = {
+  draft: 'Votre réponse est attendue',
+  spec_ready: 'Spécification à valider',
+  failed: 'À relancer',
+  deploy_failed: 'À relancer',
+  awaiting_deploy_approval: 'Déploiement à approuver',
+  interrupted: 'À reprendre',
+  paused_user: 'À reprendre',
+};
 
 export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boolean }) {
   const progress = p.tasksTotal > 0 ? Math.round((p.tasksDone / p.tasksTotal) * 100) : 0;
@@ -42,7 +54,17 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
               </div>
             </div>
           )}
-          {p.errorMessage && <div className="mt-2 truncate text-xs text-red-400">{p.errorMessage}</div>}
+          {p.errorMessage && (
+            <div className="mt-2 line-clamp-2 text-xs text-red-300" title={p.errorMessage}>
+              {(() => {
+                const e = describeError(p.errorMessage);
+                return e.stepLabel ? `${T.failedTitle(e.stepLabel)} : ${e.cause}` : e.cause;
+              })()}
+            </div>
+          )}
+          {ACTION_HINTS[p.status] && (
+            <div className="mt-2 text-xs font-medium text-amber-300">→ {ACTION_HINTS[p.status]}</div>
+          )}
         </>
       )}
     </Link>
