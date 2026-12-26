@@ -13,3 +13,4 @@
 - 2026-12-26-iter6 — grille v2 — commit 81cef9e0 — **78.8 / 100** — régressions : 4
 - 2026-12-26-iter7 — grille v2 — commit 4870667a — **81.5 / 100** — régressions : 2
 - 2026-12-26-iter8 — grille v2 — commit ca405161 — **78.8 / 100** — régressions : 2
+- *(passe « système de design » : commits 7a82e2bc → 8e3a91d9, viewport mobile fixé à 390×844)*
