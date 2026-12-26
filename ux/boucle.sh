@@ -6,6 +6,7 @@
 #   ux/boucle.sh                 un tour : test + jugement (aucune modification de code)
 #   ux/boucle.sh --tours 3       jusqu'à 3 tours, corrections entre les tours
 #   ux/boucle.sh --juger <run>   rejuge un run existant (mêmes captures)
+#   ux/boucle.sh --corriger <run> applique le correcteur au rapport d'un run existant
 #
 # Variables : UX_SEUIL (90), UX_CORRECTIONS (5 problèmes par tour),
 #             UX_MODELE (modèle claude, défaut : celui de la CLI).
@@ -18,6 +19,7 @@ SEUIL="${UX_SEUIL:-90}"
 NCORR="${UX_CORRECTIONS:-5}"
 TOURS=1
 REJUGER=""
+CORRIGER=""
 MCP_IMAGE=mcr.microsoft.com/playwright/mcp:latest
 MODELE=(); if [ -n "${UX_MODELE:-}" ]; then MODELE=(--model "$UX_MODELE"); fi
 
@@ -25,7 +27,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --tours) TOURS="$2"; shift 2 ;;
     --juger) REJUGER="$2"; shift 2 ;;
-    *) sed -n '2,13p' "$0"; exit 2 ;;
+    --corriger) CORRIGER="$2"; shift 2 ;;
+    *) sed -n '2,14p' "$0"; exit 2 ;;
   esac
 done
 [ "$TOURS" -le 3 ] || { echo "plafond : 3 tours" >&2; exit 2; }
@@ -109,6 +112,9 @@ corriger() { # corriger RUN
   fi
 }
 
+if [ -n "$CORRIGER" ]; then
+  corriger "$(cd "$CORRIGER" && pwd)"; exit $?
+fi
 if [ -n "$REJUGER" ]; then
   s=$(juger "$REJUGER"); echo "score : $s / 100 — $REJUGER/rapport.md"; exit 0
 fi
