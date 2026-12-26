@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Boucle UX de pj-gen : testeur (navigateur headless via MCP Playwright) →
 # juge séparé (captures + scénarios + grille, jamais le code) → score →
-# correcteur (optionnel) → on recommence, jusqu'au seuil ou au plafond de tours.
+# comparatif avec le tour précédent (garde-fou anti-régression, hors score) →
+# correcteur → on recommence, jusqu'au seuil confirmé ou au plafond.
 #
-#   ux/boucle.sh                 un tour : test + jugement (aucune modification de code)
-#   ux/boucle.sh --tours 3       jusqu'à 3 tours, corrections entre les tours
-#   ux/boucle.sh --juger <run>   rejuge un run existant (mêmes captures)
-#   ux/boucle.sh --corriger <run> applique le correcteur au rapport d'un run existant
+#   ux/boucle.sh                    un tour : test + jugement (+ comparatif), sans modifier le code
+#   ux/boucle.sh --corrections 4    jusqu'à 4 × (correction d'après le dernier rapport → test → jugement)
+#   ux/boucle.sh --juger <run>      rejuge un run existant (mêmes captures)
+#   ux/boucle.sh --corriger <run>   applique seulement le correcteur au rapport d'un run
 #
+# Seuil : un tour à ≥ UX_SEUIL déclenche 2 jugements de plus sur les mêmes
+# captures ; le seuil n'est validé que si la MÉDIANE des 3 est ≥ UX_SEUIL.
 # Variables : UX_SEUIL (90), UX_CORRECTIONS (5 problèmes par tour),
 #             UX_MODELE (modèle claude, défaut : celui de la CLI).
 # Chaque tour écrit ux/runs/<date>-iter<N>/ (captures, journaux, rapport, score).
@@ -17,7 +20,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$HERE/.." && pwd)"
 SEUIL="${UX_SEUIL:-90}"
 NCORR="${UX_CORRECTIONS:-5}"
-TOURS=1
+CORRECTIONS=0
 REJUGER=""
 CORRIGER=""
 MCP_IMAGE=mcr.microsoft.com/playwright/mcp:latest
@@ -25,13 +28,13 @@ MODELE=(); if [ -n "${UX_MODELE:-}" ]; then MODELE=(--model "$UX_MODELE"); fi
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --tours) TOURS="$2"; shift 2 ;;
+    --corrections) CORRECTIONS="$2"; shift 2 ;;
     --juger) REJUGER="$2"; shift 2 ;;
     --corriger) CORRIGER="$2"; shift 2 ;;
-    *) sed -n '2,14p' "$0"; exit 2 ;;
+    *) sed -n '2,17p' "$0"; exit 2 ;;
   esac
 done
-[ "$TOURS" -le 3 ] || { echo "plafond : 3 tours" >&2; exit 2; }
+[ "$CORRECTIONS" -le 4 ] || { echo "plafond : 4 corrections" >&2; exit 2; }
 
 gabarit() { # gabarit FICHIER CLE=VALEUR... (substitution {{CLE}}, valeurs multi-lignes OK)
   python3 - "$@" <<'PY'
@@ -79,8 +82,8 @@ PY
   "$HERE/app.sh" down >/dev/null 2>&1 || true
 }
 
-juger() { # juger RUN -> score
-  local run=$1 j
+juger() { # juger RUN [SUFFIXE] -> score
+  local run=$1 suf=${2:-} j
   echo "  juge…" >&2
   # Hors du dépôt : sinon la CLI remonterait jusqu'au CLAUDE.md du projet.
   j=$(mktemp -d "${TMPDIR:-/tmp}/pjgen-ux-juge.XXXXXX")
@@ -92,9 +95,64 @@ juger() { # juger RUN -> score
   cp "$HERE/scenarios.md" "$HERE/grille.md" "$j/"
   (cd "$j" && claude -p "$(cat "$HERE/prompts/juge.md")" "${MODELE[@]}" \
       --strict-mcp-config --tools "Read" --allowedTools "Read" \
-      >"$run/juge-sortie.md" 2>"$run/juge.err") || echo "  ! juge : code $?" >&2
+      >"$run/juge-sortie${suf:+-$suf}.md" 2>"$run/juge${suf:+-$suf}.err") || echo "  ! juge : code $?" >&2
   rm -rf "$j"
-  python3 "$HERE/score.py" "$run/juge-sortie.md" "$run"
+  python3 "$HERE/score.py" "$run/juge-sortie${suf:+-$suf}.md" "$run" $suf
+}
+
+precedent() { # precedent RUN -> run précédent qui a des captures (ou rien)
+  local cur; cur=$(basename "$1")
+  find "$HERE/runs" -mindepth 1 -maxdepth 1 -type d -name '*-iter*' -printf '%f\n' | sort -V \
+    | awk -v c="$cur" '$0 == c {print p; exit} {p = $0}' \
+    | while read -r r; do
+        if [ -n "$r" ] && [ -n "$(ls -A "$HERE/runs/$r/captures" 2>/dev/null)" ]; then echo "$HERE/runs/$r"; fi
+      done || true
+}
+
+comparer() { # comparer RUN -> nb de régressions (garde-fou, hors score)
+  local run=$1 av j
+  av=$(precedent "$run")
+  if [ -z "$av" ]; then echo "  (pas de tour précédent avec captures : pas de comparatif)" >&2; echo 0; return; fi
+  echo "  comparatif avec $(basename "$av")…" >&2
+  j=$(mktemp -d "${TMPDIR:-/tmp}/pjgen-ux-comp.XXXXXX")
+  mkdir -p "$j/avant" "$j/apres"
+  cp -r "$av/captures" "$j/avant/"; cp "$av"/journal-*.md "$j/avant/" 2>/dev/null || true
+  cp -r "$run/captures" "$j/apres/"; cp "$run"/journal-*.md "$j/apres/" 2>/dev/null || true
+  cp "$HERE/scenarios.md" "$j/"
+  gabarit "$HERE/prompts/comparatif.md" AVANT="$(basename "$av")" APRES="$(basename "$run")" >"$run/prompt-comparatif.md"
+  (cd "$j" && claude -p "$(cat "$run/prompt-comparatif.md")" "${MODELE[@]}" \
+      --strict-mcp-config --tools "Read" --allowedTools "Read" \
+      >"$run/comparatif-sortie.md" 2>"$run/comparatif.err") || echo "  ! comparatif : code $?" >&2
+  rm -rf "$j"
+  python3 "$HERE/comparatif.py" "$run/comparatif-sortie.md" "$run" "$(basename "$av")"
+}
+
+ge() { python3 -c "import sys; sys.exit(0 if float('$1') >= float('$2') else 1)"; }
+
+tour() { # tour -> teste, juge, compare ; renvoie 0 si le seuil est CONFIRMÉ (médiane de 3)
+  n=$((n + 1))
+  run="$HERE/runs/$jour-iter$n"
+  mkdir -p "$run/captures"
+  echo "Tour → $run"
+  git -C "$SRC" rev-parse --short HEAD >"$run/commit"
+  tester "$run" desktop
+  tester "$run" mobile
+  local s s2 s3 med regs ligne ok=1
+  s=$(juger "$run")
+  echo "  score : $s / 100"
+  regs=$(comparer "$run")
+  echo "  régressions signalées : $regs"
+  ligne="- $(basename "$run") — grille v2 — commit $(cat "$run/commit") — **$s / 100** — régressions : $regs"
+  if ge "$s" "$SEUIL"; then
+    echo "  ≥ $SEUIL : 2 jugements de confirmation…"
+    s2=$(juger "$run" 2); s3=$(juger "$run" 3)
+    med=$(python3 -c "import statistics; print(statistics.median([$s, $s2, $s3]))")
+    echo "  jugements : $s, $s2, $s3 → médiane $med"
+    ligne="$ligne — confirmation : $s / $s2 / $s3 → médiane **$med**"
+    if ge "$med" "$SEUIL"; then ok=0; fi
+  fi
+  echo "$ligne" >>"$HERE/runs/HISTORIQUE.md"
+  return $ok
 }
 
 corriger() { # corriger RUN
@@ -121,21 +179,17 @@ fi
 
 jour=$(date +%Y-%m-%d)
 mkdir -p "$HERE/runs"
-n=$(find "$HERE/runs" -maxdepth 1 -name "$jour-iter*" 2>/dev/null | wc -l)
-for t in $(seq "$TOURS"); do
-  n=$((n + 1))
-  run="$HERE/runs/$jour-iter$n"
-  mkdir -p "$run/captures"
-  echo "Tour $t/$TOURS → $run"
-  git -C "$SRC" rev-parse --short HEAD >"$run/commit"
-  tester "$run" desktop
-  tester "$run" mobile
-  s=$(juger "$run")
-  echo "  score : $s / 100"
-  printf -- '- %s — commit %s — **%s / 100**\n' "$(basename "$run")" "$(cat "$run/commit")" "$s" >>"$HERE/runs/HISTORIQUE.md"
-  if python3 -c "import sys; sys.exit(0 if float('$s') >= $SEUIL else 1)"; then
-    echo "Seuil $SEUIL atteint."; break
-  fi
-  [ "$t" -lt "$TOURS" ] && corriger "$run"
-done
+n=$(find "$HERE/runs" -maxdepth 1 -name "$jour-iter*" | wc -l)
+run=""
+if [ "$CORRECTIONS" -eq 0 ]; then
+  if tour; then echo "Seuil $SEUIL confirmé (médiane)."; fi
+else
+  run=$(find "$HERE/runs" -mindepth 1 -maxdepth 1 -type d -name '*-iter*' | sort -V | tail -1)
+  [ -f "$run/rapport.md" ] || { echo "aucun rapport de départ — lancer ux/boucle.sh d'abord" >&2; exit 1; }
+  for c in $(seq "$CORRECTIONS"); do
+    echo "Correction $c/$CORRECTIONS d'après $(basename "$run")"
+    corriger "$run" || exit 1
+    if tour; then echo "Seuil $SEUIL confirmé (médiane)."; break; fi
+  done
+fi
 echo "Rapport : $run/rapport.md"

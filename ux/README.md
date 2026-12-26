@@ -9,8 +9,8 @@ séparé note sur une grille fixe, un correcteur corrige, on recommence.
 ## En une commande
 
 ```bash
-ux/boucle.sh              # 1 tour : test desktop + mobile, jugement, score (aucune modif de code)
-ux/boucle.sh --tours 3    # jusqu'à 3 tours avec corrections + commit entre les tours, arrêt à ≥ 90
+ux/boucle.sh                    # 1 tour : test desktop + mobile, jugement, score, comparatif (aucune modif de code)
+ux/boucle.sh --corrections 4    # jusqu'à 4 × (correction d'après le dernier rapport + commit → nouveau tour), arrêt si médiane ≥ 90
 ux/boucle.sh --juger ux/runs/2026-12-26-iter1     # rejuger les mêmes captures
 ux/boucle.sh --corriger ux/runs/2026-12-26-iter3  # corriger d'après un rapport existant (+ check + commit)
 ```
@@ -24,8 +24,9 @@ l'hôte : tout ce qui est node tourne dans des conteneurs jetables.
 |---|---|
 | `app.sh` | instance jetable de pj-gen en simulation (`up`/`down`/`status`/`logs`/`check`) |
 | `scenarios.md` | scénarios figés S1–S6 (desktop) et M1–M4 (mobile), en objectifs |
-| `grille.md` | grille pondérée v1 : 27 critères observables, 6 axes, seuil 90 |
+| `grille.md` | grille pondérée v2 : 32 critères, 7 axes dont G « Qualité visuelle » (niveaux ancrés), seuil 90 |
 | `score.py` | calcule le score /100 depuis le JSON du juge (déterministe) + `rapport.md` |
+| `comparatif.py` | intègre le comparatif tour N vs N−1 (régressions en tête du rapport) |
 | `prompts/` | consignes du testeur, du juge et du correcteur |
 | `boucle.sh` | orchestration des tours |
 | `runs/` | un dossier par tour + `HISTORIQUE.md` (scores successifs) |
@@ -71,7 +72,8 @@ Pour l'utiliser à la main dans une session interactive (exploration, debug) :
 |---|---|---|---|
 | Testeur | navigateur MCP uniquement (`--tools ""`) | l'appli | le code, la grille |
 | Juge | `Read` uniquement, dossier temporaire hors dépôt | captures, journaux factuels du testeur, scénarios, grille | le code, CLAUDE.md, l'historique |
-| Correcteur | `Read/Edit/Write/Glob/Grep` dans le dépôt | rapport du juge, code | — (pas de commit ni de serveur : la boucle s'en charge) |
+| Juge comparatif | `Read` uniquement, dossier temporaire hors dépôt | captures + journaux du tour N−1 (`avant/`) et du tour N (`apres/`), scénarios | le code, la grille, le score |
+| Correcteur | `Read/Edit/Write/Glob/Grep` dans le dépôt | rapport du juge (régressions en tête), code | — (pas de commit ni de serveur : la boucle s'en charge) |
 
 Le testeur rapporte des **faits** (actions comptées, textes affichés,
 hésitations), jamais d'avis : c'est le juge seul qui note. Le score n'est pas
@@ -84,12 +86,22 @@ jetable) ; si ça échoue, la boucle s'arrête sans commit. Sinon un commit
 
 ## Règles de la boucle
 
-- Plafond : **3 tours** (`--tours` > 3 refusé). Arrêt dès **score ≥ 90**.
+- **Un jugement par tour.** Dès qu'un tour atteint ≥ 90, deux jugements de
+  plus sont faits sur les mêmes captures (`juge-sortie-2.md`, `-3`, `score-2.json`…)
+  et c'est la **médiane des trois** qui valide le seuil : un juge clément ne
+  suffit pas.
+- **Comparatif N vs N−1** après chaque tour (s'il existe un tour précédent
+  avec ses captures sur disque) : le juge comparatif dit, scénario par
+  scénario, quel tour est meilleur et signale toute **régression**. Il n'entre
+  pas dans le score : c'est un garde-fou. Les régressions sont placées en tête
+  de `rapport.md` et le correcteur doit les traiter avant tout le reste.
+- Plafond : **4 corrections** (`--corrections` > 4 refusé). Arrêt dès que la
+  médiane ≥ 90 est confirmée.
 - Scénarios et grille **figés** : les changer = nouvelle version (`grille v2`)
   notée dans `runs/HISTORIQUE.md`, et les scores d'avant ne sont plus comparables.
 - Le correcteur n'a pas le droit de toucher à `ux/`.
 - Archivage : `runs/<date>-iter<N>/` garde `journal-*.md`, `juge-sortie.md`,
-  `rapport.md`, `score.json`, `commit` (versionnés) ; `captures/`, logs et
+  `rapport.md`, `score*.json`, `comparatif*`, `commit` (versionnés) ; `captures/`, logs et
   configs générées sont ignorés par git (lourds/régénérables).
 
 ## Suite prévue
