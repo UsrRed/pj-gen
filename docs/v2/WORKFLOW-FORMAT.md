@@ -201,10 +201,18 @@ policies:
 `tools` : `none | read_only | workshop | { allow: [...] }` (calqué sur les
 politiques `noTools`, `readOnly` et `workshop` de claude-core). `mcp` : serveurs
 autorisés, chacun avec un `when` (allowlist stricte, jamais la config de
-l'utilisateur). `secrets.env` : **noms** de variables seulement. `permissions:
-bypass` (pas de confirmation par appel) exige une frontière `sandbox`. Le moteur
-refuse une étape dont l'adaptateur ne sait pas appliquer la politique (par exemple
-`read_only` vérifié appel par appel, voir `ADAPTERS.md`).
+l'utilisateur). `secrets.env` : **noms** de variables seulement.
+
+`sandbox` : `host_user` (la session tourne avec l'utilisateur et l'environnement de
+l'application, comme pj-gen aujourd'hui dans son conteneur), `container` (conteneur
+jetable par session, garanti par le moteur), `none`.
+
+`permissions` (tranché le 2026-12-26) : `guarded` **par défaut**, c'est la garde de
+claude-core (`workshop` : `acceptEdits` et Bash ; `readOnly(root)` : chaque appel
+d'outil est vérifié contre la racine). `bypass` (l'équivalent de
+`--dangerously-skip-permissions`) n'est permis **qu'avec `sandbox: container`** ;
+le validateur et le moteur l'imposent. Le moteur refuse une étape dont l'adaptateur
+ne sait pas appliquer la politique.
 
 ### Budgets, retries, échecs
 

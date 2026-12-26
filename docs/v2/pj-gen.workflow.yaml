@@ -98,14 +98,18 @@ policies:
     network: { mode: none }
     sandbox: host_user
     description: "Read/Grep/Glob : lit des données non fiables (demande d'issue)"
+  # Garde claude-core (politique workshop, permissions guarded) par défaut.
+  # ÉCART / DETTE : pj-gen lance aujourd'hui TOUTES ses sessions outillées avec
+  # --dangerously-skip-permissions, dans son propre conteneur (= host_user ici).
+  # bypass n'est permis qu'avec sandbox: container (validateur) : à corriger à la migration.
   workshop:
     tools: workshop
     bash: true
     fs: { root: workspace, write: true }
     network: { mode: default }
-    permissions: bypass
-    sandbox: container
-    description: "outils par défaut + --dangerously-skip-permissions ; le conteneur pj-gen est la frontière"
+    permissions: guarded
+    sandbox: host_user
+    description: "garde claude-core workshop (acceptEdits, Bash) dans l'environnement de l'app"
   # Exécution contaminée (donnée dérivée d'un texte non fiable : issue GitHub) :
   # conteneur jetable par session, sans réseau, sans secret, sans MCP (validateur + moteur).
   # Conséquence assumée : pas de `npm install` par le modèle ; l'installation passe par
@@ -113,6 +117,7 @@ policies:
   isolated:
     tools: workshop
     bash: true
+    permissions: bypass   # permis : conteneur jetable sans réseau ni secret
     fs: { root: workspace, write: true }
     network: { mode: none }
     sandbox: container
@@ -120,6 +125,7 @@ policies:
   isolated_worktree:
     tools: workshop
     bash: true
+    permissions: bypass   # permis : conteneur jetable sans réseau ni secret
     fs: { root: worktree, write: true }
     network: { mode: none }
     sandbox: container
@@ -128,8 +134,8 @@ policies:
     bash: true
     fs: { root: worktree, write: true }
     network: { mode: default }
-    permissions: bypass
-    sandbox: container
+    permissions: guarded
+    sandbox: host_user
 
 defaults:
   on_rate_limit: park

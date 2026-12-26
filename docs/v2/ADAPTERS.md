@@ -132,6 +132,13 @@ registre d'usage. L'adaptateur est une fine couche `RunRequest → RunOptions`
 types d'échec : `cli_not_found → provider_not_found`, les autres à l'identique.
 
 Écarts à résoudre au module 3 (constatés en lisant les deux codes) :
+- **Dette (décision du 2026-12-26)** : pj-gen lance aujourd'hui **toutes** ses
+  sessions outillées en `bypass` (`--dangerously-skip-permissions`) dans son propre
+  conteneur, partagé avec le réseau et les identifiants `gh`. Le contrat v0 met la
+  garde claude-core par défaut et ne permet `bypass` qu'avec `sandbox: container`
+  (conteneur jetable par session). Dans `pj-gen.workflow.yaml`, `workshop` est
+  donc déjà en `guarded` / `host_user`. À corriger lors de la migration ; ce n'est
+  pas encore le comportement réel.
 - pj-gen lance le CLI avec `--dangerously-skip-permissions` pour ses étapes
   outillées. claude-core passe par `--permission-mode` et la politique `workshop`
   (`acceptEdits`, Bash permis). Il faut vérifier que `workshop` couvre ce dont les
