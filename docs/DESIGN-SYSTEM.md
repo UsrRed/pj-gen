@@ -20,7 +20,7 @@ Unicode servant d'icône dans `web/src`.
 | Texte | `fg` #f4f4f5, `fg-soft` #d4d4d8, `fg-muted` #a8a8b3, `fg-disabled` #71717a |
 | Accent (un seul) | `accent` #4f46e5 (fond de l'action primaire), `accent-hover`, `on-accent`, `accent-fg` #aab4ff, `accent-bg`, `accent-border`, `accent-solid` ; anneau de focus `focus` #aab4ff |
 | Statuts | `success`, `warning`, `danger`, `info`, `neutral`, chacun en `-fg` (texte), `-bg` (fond), `-border`, `-solid` (pastille, barre) |
-| Texte | `text-display` 22/30 px, `text-title` 17/24, `text-body` 14/22, `text-caption` 13/18 ; `font-sans`, `font-mono` |
+| Texte | `text-display` 24/32 px (titre de page, seul à cette taille), `text-title` 17/24 (titre de section, gras ; un titre de carte descend d'un niveau : `text-body` semi-gras), `text-body` 14/22, `text-caption` 13/18 ; `font-sans`, `font-mono`. Un document affiché (SPEC, Markdown) ne dépasse jamais `text-title`, mais garde trois niveaux nets (`.prose-chat`) : h1 `title` gras + filet dessous, h2 `title` semi-gras, h3 `body` gras |
 | Rayons | `rounded-sm` 6 px, `rounded-md` 10, `rounded-lg` 14 (+ `rounded-full`) |
 | Élévation | `shadow-raised` (bouton primaire), `shadow-overlay` (dialogue) |
 | Variables | `--touch-target` 44 px (`min-h-11`), `--header-height` |
@@ -49,18 +49,18 @@ Espacements : l'échelle Tailwind (pas de 4 px) est conservée telle quelle.
 | `Icon` | `name` (jeu SVG local dérivé de Lucide, licence ISC en tête du fichier), `size`, `label` (sinon `aria-hidden`) |
 | `Button` | `variant` primary/secondary/ghost/danger/link-danger, `size` md (44 px) / sm (36 px, 44 au doigt), `icon`, `iconRight`, `busy` + `busyLabel`, `fullWidth` ; `type="button"` par défaut. `buttonClass()` pour un lien stylé en bouton |
 | `IconButton` | `icon`, `label` **obligatoire** (nom accessible + infobulle) |
-| `Card` | `level` 1/2, `padding` none/sm/md, `as` ; `interactiveCardClass` pour une carte cliquable |
+| `Card` | `level` 1/2, `padding` none/sm/md, `as` ; `interactiveCardClass` pour une carte cliquable ; `attentionCardClass` (liseré ambre à gauche) pour une carte isolée qui attend l'utilisateur, toujours avec le libellé d'action en texte — pas dans une liste déjà regroupée sous « À traiter » (le regroupement suffit) |
 | `Badge`, `StatusBadge`, `StatusIcon` | `tone` ; `StatusBadge` : `label`, `srPrefix` (« Statut : »), `icon`, `pulse` ; `StatusIcon` : `state` done/active/failed/paused/pending + libellé lu par les lecteurs d'écran |
-| `ProgressBar` | `value`, `tone`, `label` (role=progressbar) |
+| `ProgressBar` | `value`, `tone`, `label` (role=progressbar, `aria-valuetext` « NN % ») ; toujours nommée, y compris dans une carte-lien (masquer plutôt le pourcentage visible voisin avec `aria-hidden`) |
 | `Alert` | `tone`, `title`, `icon`, `actions` (la remédiation vit DANS l'alerte), `role` |
 | `Toast` | `message`, `tone`, `busy` ; région `aria-live` toujours montée |
 | `EmptyState` | `icon`, `title`, `description`, `action`, `compact` |
-| `PageHeader` | `title`, `breadcrumb`, `badges`, `meta`, `primaryAction`, `secondaryActions` |
-| `Section` | `title`, `description`, `actions`, `card` (false = pas de fond, pour une liste de cartes) |
+| `PageHeader` | `title`, `breadcrumb`, `badges`, `meta`, `primaryAction`, `secondaryActions`, `menu` (menu « Autres actions » : à droite du titre sur mobile, après les actions sur écran large ; même libellé visible « Autres actions » et même style `secondary` sur toutes les tailles, chevron à partir de `sm` seulement) ; `compact` : les actions restent sur la ligne du titre même sur mobile (titre court, une action courte — tableau de bord) |
+| `Section` | `title`, `description` (limitée à ~70 caractères par ligne, `max-w-prose`), `actions`, `card` (false = pas de fond, pour une liste de cartes) ; sur mobile, les actions passent sous le titre plutôt que de le tasser (titre ≥ 240 px) |
 | `StickyActionBar` | barre d'action collée en bas (`fixed`), `status` à gauche |
-| `Tabs` / `TabPanel` | `tabs` {id, label, indicator}, `value`, `onChange`, `label`, `idPrefix` ; flèches/Début/Fin, passe à la ligne sur mobile |
-| `Dialog` / `ConfirmDialog` | portail, piège de focus, Échap, focus rendu à la fermeture ; `ConfirmDialog` : `confirmVariant`, `busy`, focus initial sur Annuler |
-| `Field`, `Input`, `Textarea`, `Select`, `CheckboxField` | `Field` : `label`, `hint`, `error`, `inline`, `hideLabel` + rendu enfant qui reçoit `id`/`aria-describedby`/`aria-invalid` ; `CheckboxField` : toute la ligne fait 44 px |
+| `Tabs` / `TabPanel` | `tabs` {id, label, indicator}, `value`, `onChange`, `label`, `idPrefix` ; flèches/Début/Fin ; à plat (soulignement accent sous l'onglet actif, pas de carte), toujours sur **une** ligne : sur mobile, libellés en `text-caption`, marges serrées et largeur partagée, pour que cinq onglets courts tiennent sur 360 px sans défiler ; s'ils débordent malgré tout, défilement horizontal, onglet actif gardé visible — et l'onglet `attention` (prochaine action de l'utilisateur) avec lui quand les deux tiennent —, fondu + chevron sur le bord qui déborde. `scrollLabels` {prev, next} : les chevrons deviennent de vrais boutons nommés (hors de l'ordre Tab, les flèches du clavier suffisent) ; sans, ils sont décoratifs et non cliquables |
+| `Dialog` / `ConfirmDialog` | portail, piège de focus, Échap, focus rendu à la fermeture ; le reste de la page devient `inert` tant qu'il est ouvert (seule la boîte existe pour un lecteur d'écran) ; `ConfirmDialog` : `confirmVariant`, `busy`, focus initial sur Annuler |
+| `Field`, `Input`, `Textarea`, `Select`, `CheckboxField` | `Field` : `label`, `hint`, `error`, `inline`, `hideLabel` + rendu enfant qui reçoit `id`/`aria-describedby`/`aria-invalid` ; `Select` : `select` natif (clavier, sélecteur mobile) sans la flèche du système, chevron `Icon` à droite ; `CheckboxField` : toute la ligne fait 44 px, à utiliser pour toute case à cocher (y compris hors formulaire, ex. « Afficher les détails techniques » du journal) |
 
 Les correspondances métier (statut de projet → ton, etc.) restent côté application dans
 `web/src/components/badges.ts`.
@@ -72,14 +72,25 @@ Les correspondances métier (statut de projet → ton, etc.) restent côté appl
 2. **Pas de carte dans une carte** : une `Section` sans `card` pour une liste de cartes,
    `Card level={2}` ou un simple fond `surface-2` pour un bloc interne.
 3. **Icônes = `Icon`**, jamais d'émoji ni de glyphe Unicode (✓ ✗ ⏸ ▶ ↻…). Le texte brut des
-   journaux peut en contenir, l'interface non.
+   journaux peut en contenir, l'interface non : `LogViewer` remplace le glyphe de tête de chaque
+   ligne (⚠ ✗ ✓ ■ ▶ ● →) par l'`Icon` correspondante.
 4. **Statut jamais par la seule couleur** : icône + texte (ou texte `sr-only`), et
    `aria-live` pour ce qui change en direct (étape courante, compteurs).
 5. **Cibles de 44 px** au doigt (`min-h-11`, `pointer-coarse:`), focus visible partout
    (anneau global dans `index.css`).
 6. **Rien ne doit masquer le titre, le statut ni l'action primaire** : pas de défilement
    automatique de la page, pas de zone de défilement interne sur mobile.
-7. Libellés en français simple dans `web/src/i18n/fr.ts` ; pas de jargon (build, commit,
+7. **Une couleur, un rôle** : l'accent porte les boutons, les liens et l'état courant ; l'ambre
+   (`warning`) porte les avertissements ; la couleur d'un projet est celle de son badge de statut,
+   et rien d'autre sur sa carte ne la concurrence. Le « à toi de jouer » d'une carte du tableau de
+   bord est une consigne, pas un accent : texte `fg` semi-gras + flèche `fg-muted`, sous la section
+   « À traiter » qui fait déjà le regroupement (pas de liseré coloré). Les identifiants (dossier)
+   restent en `font-mono` `fg-muted`. Un bandeau d'information permanent (mode démonstration)
+   reste neutre (`surface-1` + icône `info-fg`), en une ligne courte sur mobile.
+8. **Confirmation au plus près de ce qu'elle confirme** : un message d'état qui concerne un bloc
+   (« La spécification est prête ») vit dans ce bloc, pas dans un bandeau au-dessus des onglets
+   qui le repousserait hors de l'écran.
+9. Libellés en français simple dans `web/src/i18n/fr.ts` ; pas de jargon (build, commit,
    poller…) sans explication.
 
 ## Étendre
