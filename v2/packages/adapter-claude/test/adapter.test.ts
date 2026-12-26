@@ -195,6 +195,13 @@ test('the guard decides every tool call (PreToolUse hook run by the fake CLI)', 
   ]);
   const ws = await run('tool-guard', { policy: POL.workshop });
   assert.deepEqual((ws.events.filter((e) => e.type === 'tool_result') as any[]).map((r) => r.isError), [false, true, true, true, true, false]);
+  process.env.FAKE_TOOL_CALLS = JSON.stringify([
+    { tool_name: 'StructuredOutput', tool_input: { kind: 'bug' } },
+    { tool_name: 'Grep', tool_input: { pattern: 'x', path: dir } },
+    { tool_name: 'WebFetch', tool_input: { url: 'https://example.org' } },
+  ]);
+  const al = await run('tool-guard', { policy: { tools: { allow: ['Read'] }, fs: { root: 'workspace', write: false } } });
+  assert.deepEqual((al.events.filter((e) => e.type === 'tool_result') as any[]).map((r) => r.isError), [false, true, true]);
   delete process.env.FAKE_TOOL_CALLS;
 });
 

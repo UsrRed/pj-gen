@@ -47,6 +47,8 @@ process.stdin.on('end', () => {
   const tool = hook.tool_name ?? '';
   const ti = hook.tool_input ?? {};
   const root = policy.root ?? hook.cwd ?? process.cwd();
+  // the CLI implements --json-schema as a StructuredOutput tool: answering is always allowed
+  if (tool === 'StructuredOutput') process.exit(0);
   if (policy.tools === 'none') out(`${tool}: no tool allowed`);
   if (Array.isArray(policy.allow) && !policy.allow.includes(tool) && !tool.startsWith('mcp__')) out(`${tool}: not in the allowlist`);
   if (tool in FILE_TOOLS) {
