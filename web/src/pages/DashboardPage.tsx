@@ -6,6 +6,8 @@ import { ProjectCard } from '../components/ProjectCard.js';
 import { NewProjectModal } from '../components/NewProjectModal.js';
 import { QuotaBanner, QuotaGauge } from '../components/QuotaBanner.js';
 import { T } from '../i18n/fr.js';
+import { fmtCount } from '../lib/format.js';
+import { Button, EmptyState, Icon, PageHeader, Section } from '../ui/index.js';
 import type { ProjectStatus } from '@pjgen/shared';
 
 const URGENT: ProjectStatus[] = ['failed', 'deploy_failed', 'awaiting_deploy_approval', 'spec_ready', 'draft', 'interrupted', 'paused_user'];
@@ -43,59 +45,67 @@ export function DashboardPage() {
   const queued = queue.queuedIds.map((id) => projects[id]).filter(Boolean);
   const slots = settings?.maxConcurrentBuilds ?? 2;
 
+  const quota = useStore((s) => s.quota);
+  const consumed = quota?.window.tokensInWindow.total ?? 0;
+
   // Mobile: the projects (sorted by urgency) come first, the gauge and build slots after them,
-  // so a project needing action is visible without scrolling. Desktop keeps the overview order.
+  // so a project needing action is visible without scrolling — and a one-line summary under the
+  // title keeps « is something building, how much quota is left » visible at a glance.
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-xl font-bold">{T.dashboard}</h1>
+      <PageHeader
+        title={T.dashboard}
+        meta={
+          <a href="#activite" className="inline-flex min-h-11 items-center gap-2 text-fg-soft underline-offset-4 hover:underline md:hidden">
+            <Icon name={active.length ? 'loader' : 'clock'} className={active.length ? 'animate-spin text-accent-fg' : ''} />
+            {T.dashboardSummary(active.length, slots, consumed ? fmtCount(consumed) : null)}
+          </a>
+        }
+        primaryAction={
+          <Button variant="primary" icon="plus" onClick={() => setShowNew(true)}>
+            {T.newProject}
+          </Button>
+        }
+      />
       <QuotaBanner gauge={false} />
 
-      <div className="order-3 md:order-none">
+      <div id="activite" className="order-3 scroll-mt-24 md:order-none">
         <QuotaGauge />
       </div>
 
-      <section className="order-4 md:order-none">
-        <h2 className="mb-2 text-sm font-semibold text-zinc-300">
-          {T.activeBuilds} ({active.length}/{slots})
-        </h2>
+      <Section card={false} className="order-4 md:order-none" title={`${T.activeBuilds} (${active.length}/${slots})`}>
         {active.length === 0 ? (
-          <p className="text-sm text-zinc-400">{T.noActiveBuilds}</p>
+          <EmptyState compact icon="clock" title={T.noActiveBuilds} description={T.noActiveBuildsHint} />
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {active.map((p) => (
               <ProjectCard key={p.id} p={p} />
             ))}
-            {Array.from({ length: Math.max(0, slots - active.length) }).map((_, i) => (
-              <div key={i} className="card hidden items-center justify-center border-dashed px-3 py-2 text-sm text-zinc-400 md:flex">
-                {T.emptySlot}
-              </div>
-            ))}
           </div>
         )}
-      </section>
+      </Section>
 
       {queued.length > 0 && (
-        <section className="order-5 md:order-none">
-          <h2 className="mb-2 text-sm font-semibold text-zinc-300">
-            {T.queue} ({queued.length})
-          </h2>
+        <Section card={false} className="order-5 md:order-none" title={`${T.queue} (${queued.length})`}>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
             {queued.map((p) => (
               <ProjectCard key={p.id} p={p} compact />
             ))}
           </div>
-        </section>
+        </Section>
       )}
 
-      <section className="order-2 md:order-none">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-zinc-300">{T.allProjects}</h2>
-          <button className="btn-primary min-h-11" onClick={() => setShowNew(true)}>
-            + {T.newProject}
-          </button>
-        </div>
+      <Section card={false} className="order-2 md:order-none" title={T.allProjects}>
         {all.length === 0 ? (
-          <div className="card p-10 text-center text-zinc-500">{T.noProjects}</div>
+          <EmptyState
+            icon="folder"
+            title={T.noProjects}
+            action={
+              <Button variant="secondary" icon="plus" onClick={() => setShowNew(true)}>
+                {T.newProject}
+              </Button>
+            }
+          />
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {all.map((p) => (
@@ -103,7 +113,7 @@ export function DashboardPage() {
             ))}
           </div>
         )}
-      </section>
+      </Section>
 
       {showNew && <NewProjectModal onClose={() => setShowNew(false)} />}
     </div>

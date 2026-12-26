@@ -4,6 +4,7 @@ import { StatusBadge } from './StatusBadge.js';
 import { STEP_LABELS, T } from '../i18n/fr.js';
 import { fmtTokens, tokensTitle } from '../lib/format.js';
 import { describeError } from '../lib/errorText.js';
+import { Icon, interactiveCardClass, ProgressBar } from '../ui/index.js';
 
 /** What the user is expected to do next, for statuses that wait on them. */
 const ACTION_HINTS: Partial<Record<ProjectSummary['status'], string>> = {
@@ -27,18 +28,20 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
   const progress = Math.round((stepsDone / total) * 100);
   const showProgress = allDone || curIdx >= 0;
   const failed = p.status === 'failed' || p.status === 'deploy_failed';
+  const tone = failed ? 'danger' : allDone ? 'success' : 'accent';
   return (
-    <Link to={`/projects/${p.id}`} className="card card-hover block p-4">
+    <Link to={`/projects/${p.id}`} className={interactiveCardClass}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="truncate font-semibold text-zinc-100">{p.title}</div>
-          <div className="truncate text-sm text-zinc-400">{p.slug}</div>
+          <div className="truncate text-title font-semibold text-fg">{p.title}</div>
+          <div className="truncate font-mono text-caption text-fg-muted">{p.slug}</div>
         </div>
         <StatusBadge status={p.status} />
       </div>
       {!compact && (
         <>
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-zinc-400">
+          {/* One left-aligned column of metadata: nothing floats alone on the right. */}
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-caption text-fg-muted">
             {p.currentStepKey && (
               <span>
                 {STEP_LABELS[p.currentStepKey]}
@@ -47,26 +50,21 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
             )}
             {p.queuePosition !== null && <span>{T.queuePosition(p.queuePosition)}</span>}
             {Boolean(p.tokens?.total) && (
-              <span className="ml-auto" title={tokensTitle(p.tokens)}>
+              <span title={tokensTitle(p.tokens)}>
                 {T.tokens} : {fmtTokens(p.tokens)}
               </span>
             )}
           </div>
           {showProgress && (
-            <div className="mt-2">
-              <div className={`flex justify-between text-sm ${failed ? 'text-red-300' : 'text-zinc-400'}`}>
+            <div className="mt-3">
+              <div className={`flex justify-between text-caption ${failed ? 'text-danger-fg' : 'text-fg-muted'}`}>
                 <span>
                   {allDone ? `${total}/${total}` : `Étape ${curIdx + 1}/${total}`}
                   {p.tasksTotal > 0 && ` · ${T.tasks} ${p.tasksDone}/${p.tasksTotal}`}
                 </span>
-                <span>{progress} %</span>
+                <span className="tabular-nums">{progress} %</span>
               </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-800">
-                <div
-                  className={`h-full rounded-full transition-all ${failed ? 'bg-red-500' : allDone ? 'bg-emerald-500' : 'bg-indigo-500'}`}
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
+              <ProgressBar className="mt-1" value={progress} tone={tone} label={`${T.progress} ${progress} %`} />
             </div>
           )}
           {p.errorMessage &&
@@ -75,14 +73,17 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
               const e = describeError(p.errorMessage);
               const text = e.stepLabel ? `${T.failedTitle(e.stepLabel)} : ${e.cause}` : e.cause;
               return (
-                <div className="mt-2 line-clamp-2 text-sm text-red-300" title={text}>
+                <div className="mt-2 line-clamp-2 text-danger-fg" title={text}>
                   {text}
                 </div>
               );
             })()}
           {ACTION_HINTS[p.status] && (
             // Amber = « waiting on you »: stands out from the card's links and neutral text.
-            <div className="mt-2 text-sm font-medium text-amber-300">→ {ACTION_HINTS[p.status]}</div>
+            <div className="mt-3 flex items-center gap-1.5 font-medium text-warning-fg">
+              <Icon name="arrow-right" />
+              {ACTION_HINTS[p.status]}
+            </div>
           )}
         </>
       )}

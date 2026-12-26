@@ -3,18 +3,19 @@ import type { LogLineDto } from '@pjgen/shared';
 import { api } from '../api/client.js';
 import { useStore } from '../store/useStore.js';
 import { T } from '../i18n/fr.js';
+import { EmptyState } from '../ui/index.js';
 
 /** Stable empty reference — an inline `?? []` makes the zustand snapshot unstable (render loop). */
 const EMPTY_LINES: LogLineDto[] = [];
 
 function lineClass(display: string): string {
-  if (display.startsWith('⚠') || display.startsWith('✗')) return 'text-red-400';
-  if (display.startsWith('→')) return 'text-cyan-300/90';
-  if (display.startsWith('✓')) return 'text-zinc-300';
-  if (display.startsWith('■')) return 'text-emerald-300';
-  if (display.startsWith('▶')) return 'text-indigo-300';
-  if (display.startsWith('●')) return 'text-zinc-200';
-  return 'text-zinc-400';
+  if (display.startsWith('⚠') || display.startsWith('✗')) return 'text-danger-fg';
+  if (display.startsWith('→')) return 'text-info-fg';
+  if (display.startsWith('✓')) return 'text-fg-soft';
+  if (display.startsWith('■')) return 'text-success-fg';
+  if (display.startsWith('▶')) return 'text-accent-fg';
+  if (display.startsWith('●')) return 'text-fg';
+  return 'text-fg-muted';
 }
 
 /** Session ids, model names and raw tool calls (« → Bash npm test »): useful to debug, noise otherwise. */
@@ -47,7 +48,7 @@ export function LogViewer({ runId, emptyHint, live }: { runId: number | null; em
   }, [shown.length]);
 
   if (runId === null) {
-    return <div className="card flex h-64 items-center justify-center text-sm text-zinc-400">{T.logs} — aucune exécution sélectionnée</div>;
+    return <EmptyState compact icon="file" title={T.logsNoRun} />;
   }
 
   return (
@@ -58,11 +59,13 @@ export function LogViewer({ runId, emptyHint, live }: { runId: number | null; em
           const el = e.currentTarget;
           autoScroll.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
         }}
-        className="card h-64 overflow-y-auto p-3 text-sm leading-relaxed"
+        tabIndex={0}
+        aria-label={T.logs}
+        className="h-72 overflow-y-auto rounded-lg bg-surface-1 p-3"
       >
         {shown.length === 0 && (
-          <div className="flex h-full items-center justify-center gap-2 text-center text-sm text-zinc-300" role="status">
-            {live && <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-indigo-400" aria-hidden="true" />}
+          <div className="flex h-full items-center justify-center gap-2 text-center text-fg-soft" role="status">
+            {live && <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-accent-solid" aria-hidden="true" />}
             {emptyHint ?? T.logsEmpty}
           </div>
         )}
@@ -70,17 +73,17 @@ export function LogViewer({ runId, emptyHint, live }: { runId: number | null; em
           // Sentences read in the UI font; only commands and session ids stay monospaced.
           <div
             key={l.seq}
-            className={`whitespace-pre-wrap ${isTechnical(l.display) ? 'break-all font-mono text-xs' : 'break-words'} ${lineClass(l.display)}`}
+            className={`whitespace-pre-wrap ${isTechnical(l.display) ? 'break-all font-mono text-caption' : 'break-words'} ${lineClass(l.display)}`}
           >
             {l.display}
           </div>
         ))}
       </div>
       {(hiddenCount > 0 || showTech) && (
-        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs text-zinc-400">
+        <label className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 text-caption text-fg-muted">
           <input type="checkbox" className="h-5 w-5" checked={showTech} onChange={(e) => setShowTech(e.target.checked)} />
           {T.logsTechToggle}
-          {!showTech && <span className="text-zinc-400">— {T.logsTechHidden(hiddenCount)}</span>}
+          {!showTech && <span>— {T.logsTechHidden(hiddenCount)}</span>}
         </label>
       )}
     </div>

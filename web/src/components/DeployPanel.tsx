@@ -5,6 +5,7 @@ import { T } from '../i18n/fr.js';
 import { ChatPanel } from './ChatPanel.js';
 import { LogViewer } from './LogViewer.js';
 import { useStore } from '../store/useStore.js';
+import { Alert, Button, EmptyState, Field, Section, Textarea } from '../ui/index.js';
 
 export function DeployPanel({ detail }: { detail: ProjectDetail }) {
   const [notes, setNotes] = useState('');
@@ -19,16 +20,17 @@ export function DeployPanel({ detail }: { detail: ProjectDetail }) {
 
   if (detail.status === 'awaiting_deploy_approval') {
     return (
-      <div className="card mx-auto max-w-2xl p-6">
-        <h3 className="text-lg font-semibold text-emerald-300">{T.deployGateTitle}</h3>
-        <p className="mt-1 text-sm text-zinc-400">{T.deployGateDesc}</p>
-        <textarea className="input mt-4 min-h-32" aria-label={T.deployNotes} placeholder={T.deployNotes} value={notes} onChange={(e) => setNotes(e.target.value)} />
-        <p className="mt-2 text-xs text-amber-300/80">{T.deployNotesWarning}</p>
-        {error && <div className="mt-2 text-sm text-red-400">{error}</div>}
-        <div className="mt-4 flex justify-end">
-          <button
-            className="btn-primary"
-            disabled={busy}
+      <Section title={T.deployGateTitle} description={T.deployGateDesc}>
+        <Field label={T.deployNotes} hint={T.deployNotesWarning} error={error}>
+          {(p) => <Textarea {...p} className="min-h-32" value={notes} onChange={(e) => setNotes(e.target.value)} />}
+        </Field>
+        <div className="mt-4 flex sm:justify-end">
+          <Button
+            variant="primary"
+            icon="check"
+            fullWidth
+            className="sm:w-auto"
+            busy={busy}
             onClick={() => {
               setBusy(true);
               setError(null);
@@ -38,10 +40,10 @@ export function DeployPanel({ detail }: { detail: ProjectDetail }) {
                 .finally(() => setBusy(false));
             }}
           >
-            {busy ? T.loading : T.approveDeploy}
-          </button>
+            {T.approveDeploy}
+          </Button>
         </div>
-      </div>
+      </Section>
     );
   }
 
@@ -49,26 +51,30 @@ export function DeployPanel({ detail }: { detail: ProjectDetail }) {
     return (
       <div className="space-y-4">
         {detail.status !== 'deployed' && (
-          <div className="flex justify-end">
-            <button
-              className="btn-primary"
-              onClick={() => void api.markDeployed(detail.id).catch(() => undefined)}
-            >
-              {T.markDeployed}
-            </button>
-          </div>
+          <Alert
+            tone="info"
+            icon="info"
+            actions={
+              <Button variant="primary" icon="check" onClick={() => void api.markDeployed(detail.id).catch(() => undefined)}>
+                {T.markDeployed}
+              </Button>
+            }
+          >
+            {T.markDeployedHint}
+          </Alert>
         )}
         <ChatPanel
           projectId={detail.id}
           messages={detail.messages}
           kind="deploy"
+          sendSecondary={detail.status !== 'deployed'}
           disabled={detail.status === 'deployed' || quotaLimited}
-          disabledHint={quotaLimited ? 'Quota épuisé — le chat reprendra après la fenêtre de 5 h.' : undefined}
-          emptyHint="L’assistant de déploiement démarre…"
+          disabledHint={quotaLimited ? T.deployQuotaHint : undefined}
+          emptyHint={T.deployChatStarting}
         />
         {lastDeployRun && (
           <div>
-            <h3 className="mb-1.5 text-sm font-semibold text-zinc-300">{T.logs} (déploiement)</h3>
+            <h3 className="mb-2 text-title font-semibold text-fg">{T.deployLogs}</h3>
             <LogViewer runId={lastDeployRun.id} />
           </div>
         )}
@@ -76,9 +82,5 @@ export function DeployPanel({ detail }: { detail: ProjectDetail }) {
     );
   }
 
-  return (
-    <div className="card p-8 text-center text-sm text-zinc-500">
-      Le déploiement sera disponible quand la construction sera terminée et vérifiée.
-    </div>
-  );
+  return <EmptyState icon="clock" title={T.deployNotYet} />;
 }

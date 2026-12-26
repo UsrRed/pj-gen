@@ -63,9 +63,11 @@ export function localizeStamps(text: string): string {
   });
 }
 
+/** One unit family (Ko / Mo, French decimal comma): never « 412 octets » next to « 1.2 Ko ». */
 export function fmtSize(bytes: number | undefined): string {
   if (bytes === undefined) return '';
-  if (bytes < 1024) return `${bytes} octets`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+  if (bytes === 0) return '0 Ko';
+  const fr = (n: number) => n.toFixed(1).replace('.', ',').replace(/,0$/, '');
+  if (bytes < 1024 * 1024) return `${fr(Math.max(0.1, bytes / 1024))} Ko`;
+  return `${fr(bytes / (1024 * 1024))} Mo`;
 }

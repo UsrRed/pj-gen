@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PIPELINE_ORDER, phaseRank, type ProjectDetail, type StepKey, type StepRunDto, type TaskDto } from '@pjgen/shared';
 import { api } from '../api/client.js';
-import { STEP_LABELS, TASK_PHASE_HINTS, TASK_PHASE_LABELS, TASK_PHASE_STYLE, T } from '../i18n/fr.js';
+import { STEP_LABELS, TASK_PHASE_HINTS, TASK_PHASE_LABELS, T } from '../i18n/fr.js';
 import { fmtDuration, fmtTokens, tokensTitle } from '../lib/format.js';
 import { describeError } from '../lib/errorText.js';
 import { LogViewer } from './LogViewer.js';
-import { Spinner } from './ConfirmButton.js';
+import { TASK_PHASE_TONES } from './badges.js';
+import { Badge, Button, Card, cx, Icon, ProgressBar, Section, StatusIcon } from '../ui/index.js';
 
 /** Keys a pending task is still waiting on — contract deps, ordering relations, then the phase barrier. */
 function blockersOf(task: TaskDto, all: TaskDto[]): string[] {
@@ -16,28 +17,15 @@ function blockersOf(task: TaskDto, all: TaskDto[]): string[] {
   return earlier.length ? [TASK_PHASE_LABELS[earlier[0].phase]] : [];
 }
 
-function stepIcon(state: 'done' | 'active' | 'pending' | 'failed' | 'paused'): string {
-  switch (state) {
-    case 'done':
-      return '✓';
-    case 'active':
-      return '●';
-    case 'failed':
-      return '✗';
-    case 'paused':
-      return '‖'; // text glyph: ⏸ renders as a coloured emoji
-    default:
-      return '○';
-  }
-}
+type StepUiState = 'done' | 'active' | 'pending' | 'failed' | 'paused';
 
 /** A frieze, not a stack of boxes: only the live, failed or paused step gets a tinted background. */
-const STATE_COLORS = {
-  done: 'text-emerald-400',
-  active: 'bg-indigo-500/10 text-indigo-300',
-  failed: 'bg-red-500/10 text-red-400',
-  paused: 'bg-amber-500/10 text-amber-300',
-  pending: 'text-zinc-400',
+const STATE_COLORS: Record<StepUiState, string> = {
+  done: 'text-fg-soft',
+  active: 'bg-accent-bg text-fg',
+  failed: 'bg-danger-bg text-fg',
+  paused: 'bg-warning-bg text-fg',
+  pending: 'text-fg-muted',
 };
 
 export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
@@ -68,7 +56,7 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
     if (liveRun?.id !== undefined) setSelectedRun(null);
   }, [liveRun?.id]);
 
-  const stepState = (key: StepKey): keyof typeof STATE_COLORS => {
+  const stepState = (key: StepKey): StepUiState => {
     const runs = runsByStep.get(key) ?? [];
     const idx = PIPELINE_ORDER.indexOf(key);
     const curIdx = detail.currentStepKey ? PIPELINE_ORDER.indexOf(detail.currentStepKey) : -1;
@@ -111,27 +99,27 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
     if (last) setSelectedRun(last.id);
   };
 
+  const pct = Math.round((doneCount / total) * 100);
+  const summary = allDone ? T.buildDoneSummary(total) : failedNow && counter ? `${counter} — ${T.stepRunStatus.failed}` : counter;
+
   return (
     <div className="space-y-4">
-      <div className="card p-4">
+      <Card>
         {counter && (
           <div className="mb-3">
-            <div className={`flex justify-between gap-3 text-sm ${failedNow ? 'text-red-300' : 'text-zinc-300'}`}>
-              <span>
-                {/* Neutral summary: the call to action lives once, in the green banner above the tabs. */}
-                {allDone ? T.buildDoneSummary(total) : failedNow ? `✗ ${counter} — ${T.stepRunStatus.failed}` : counter}
+            <div className={cx('flex justify-between gap-3', failedNow ? 'text-danger-fg' : 'text-fg-soft')}>
+              {/* Announced on change: the current step is spoken without opening the logs. */}
+              <span role="status" aria-live="polite" className="flex items-center gap-2 font-medium">
+                {failedNow && <Icon name="circle-x" />}
+                {summary}
               </span>
-              <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-zinc-400">{Math.round((doneCount / total) * 100)}&nbsp;%</span>
+              <span className="shrink-0 whitespace-nowrap text-caption tabular-nums text-fg-muted">{pct}&nbsp;%</span>
             </div>
-            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
-              <div
-                className={`h-full rounded-full transition-all ${failedNow ? 'bg-red-500' : allDone ? 'bg-emerald-500' : 'bg-indigo-500'}`}
-                style={{ width: `${(doneCount / total) * 100}%` }}
-              />
-            </div>
+            <ProgressBar className="mt-1.5" value={pct} tone={failedNow ? 'danger' : allDone ? 'success' : 'accent'} label={`${T.progress} ${pct} %`} />
           </div>
         )}
-        <ol className="flex flex-wrap gap-x-1 gap-y-1">
+        {/* Phone: one step per row (no ragged wrapping). From sm: a wrapping frieze. */}
+        <ol className="grid grid-cols-1 gap-1 sm:flex sm:flex-wrap" aria-label={T.stepsListLabel}>
           {PIPELINE_ORDER.map((key) => {
             const state = stepState(key);
             const runs = runsByStep.get(key) ?? [];
@@ -140,62 +128,64 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
             return (
               <li key={key}>
                 <button
+                  type="button"
                   onClick={() => clickable && openStep(key)}
                   disabled={!clickable}
                   aria-expanded={clickable ? selectedStep === key : undefined}
-                  className={`flex min-h-11 items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm sm:min-h-9 ${STATE_COLORS[state]} ${
-                    clickable ? 'hover:bg-zinc-800/60' : 'cursor-default'
-                  } ${selectedStep === key ? 'ring-1 ring-indigo-400/60' : ''}`}
+                  aria-current={state === 'active' ? 'step' : undefined}
+                  className={cx(
+                    'flex min-h-11 w-full items-center gap-2 rounded-md px-2.5 text-left sm:w-auto',
+                    STATE_COLORS[state],
+                    clickable ? 'hover:bg-surface-3' : 'cursor-default',
+                    selectedStep === key && 'ring-2 ring-inset ring-accent-border',
+                  )}
                   title={clickable ? T.stepDetail : state === 'done' ? T.stepDoneNoLog : T.stepNotRun}
                 >
-                  <span aria-hidden="true">{stepIcon(state)}</span>
+                  <StatusIcon state={state} label={`${T.stepStateLabels[state]} :`} />
                   <span>{STEP_LABELS[key]}</span>
                   {key === 'implement_task' && detail.tasksTotal > 0 && (
-                    <span className="text-zinc-400">
+                    <span className="text-caption text-fg-muted">
                       {detail.tasksDone}/{detail.tasksTotal}
                     </span>
                   )}
-                  {last && state !== 'pending' && <span className="text-zinc-400">{fmtDuration(last.startedAt, last.endedAt)}</span>}
+                  {last && state !== 'pending' && <span className="text-caption text-fg-muted">{fmtDuration(last.startedAt, last.endedAt)}</span>}
                   {/* Checked without an AI session (or skipped by the template): say so, not a silent grey item. */}
-                  {!last && state === 'done' && <span className="text-zinc-400">{T.stepDoneNoLogShort}</span>}
-                  {clickable && <span aria-hidden="true" className="text-zinc-500">{selectedStep === key ? '▾' : '▸'}</span>}
+                  {!last && state === 'done' && <span className="text-caption text-fg-muted">{T.stepDoneNoLogShort}</span>}
+                  {clickable && <Icon name={selectedStep === key ? 'chevron-down' : 'chevron-right'} className="ml-auto text-fg-muted sm:ml-0" />}
                 </button>
               </li>
             );
           })}
         </ol>
         {focusStep && (
-          <div
-            className={`mt-3 rounded-lg border p-3 text-sm ${
-              focusState === 'failed' ? 'border-red-500/40 bg-red-500/10 text-red-100' : 'border-zinc-800 bg-zinc-950/50 text-zinc-200'
-            }`}
-          >
-            <div className="font-semibold">{STEP_LABELS[focusStep]}</div>
-            {focusState === 'failed' && projectFailure && <div className="mt-1">{projectFailure.cause}</div>}
+          <div className={cx('mt-3 rounded-md p-3', focusState === 'failed' ? 'bg-danger-bg' : 'bg-surface-2')}>
+            <div className="font-semibold text-fg">{STEP_LABELS[focusStep]}</div>
+            {focusState === 'failed' && projectFailure && <div className="mt-1 text-fg-soft">{projectFailure.cause}</div>}
             {focusLast ? (
-              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs text-zinc-300">
-                <dt className="text-zinc-400">État</dt>
+              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-caption text-fg-soft">
+                <dt className="text-fg-muted">État</dt>
                 <dd>{T.stepRunStatus[focusLast.status] ?? focusLast.status}</dd>
-                <dt className="text-zinc-400">{T.stepDuration}</dt>
+                <dt className="text-fg-muted">{T.stepDuration}</dt>
                 <dd>{fmtDuration(focusLast.startedAt, focusLast.endedAt)}</dd>
-                <dt className="text-zinc-400">{T.stepAttempts}</dt>
+                <dt className="text-fg-muted">{T.stepAttempts}</dt>
                 <dd>{focusRuns.length}</dd>
                 {focusLast.errorMessage && (
                   <>
-                    <dt className="text-zinc-400">Erreur</dt>
+                    <dt className="text-fg-muted">Erreur</dt>
                     <dd className="break-words">{focusLast.errorMessage}</dd>
                   </>
                 )}
               </dl>
             ) : (
-              <div className="mt-1 text-xs text-zinc-400">{T.stepNotRun}</div>
+              <div className="mt-1 text-caption text-fg-muted">{T.stepNotRun}</div>
             )}
             <div className="mt-3 flex flex-wrap gap-2">
               {focusState === 'failed' && (
-                <button
-                  className="btn-primary"
+                <Button
+                  variant="primary"
+                  icon="retry"
                   title={T.retryHint}
-                  disabled={retrying}
+                  busy={retrying}
                   onClick={() => {
                     setRetrying(true);
                     setRetryError(null);
@@ -206,80 +196,82 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
                       .finally(() => setRetrying(false));
                   }}
                 >
-                  {retrying ? <Spinner /> : '↻'} {T.retry}
-                </button>
+                  {T.retry}
+                </Button>
               )}
               {focusLast && (
-                <button className="btn-ghost" onClick={() => logsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
-                  {T.stepShowLogs} ↓
-                </button>
+                <Button variant="ghost" iconRight="arrow-down" onClick={() => logsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                  {T.stepShowLogs}
+                </Button>
               )}
             </div>
-            {retryError && <div className="mt-2 text-xs text-red-300">{retryError}</div>}
+            {retryError && <div className="mt-2 text-danger-fg">{retryError}</div>}
           </div>
         )}
         {liveRuns.length > 1 && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-3 text-xs">
-            <span className="text-amber-300">{T.parallelRuns(liveRuns.length)}</span>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-caption text-warning-fg">{T.parallelRuns(liveRuns.length)}</span>
             {liveRuns.map((r) => (
               <button
                 key={r.id}
+                type="button"
                 onClick={() => setSelectedRun(r.id)}
-                className={`rounded-full border px-2 py-0.5 font-mono ${
-                  shownRun === r.id ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-300' : 'border-zinc-700 text-zinc-400 hover:bg-zinc-800'
-                }`}
+                aria-pressed={shownRun === r.id}
+                className={cx(
+                  'min-h-9 rounded-sm px-2.5 font-mono text-caption pointer-coarse:min-h-11',
+                  shownRun === r.id ? 'bg-accent-bg text-accent-fg' : 'bg-surface-2 text-fg-muted hover:bg-surface-3',
+                )}
               >
                 {r.taskKey ?? STEP_LABELS[r.stepKey]}
               </button>
             ))}
           </div>
         )}
-      </div>
+      </Card>
 
       {detail.tasks.length > 0 && (
-        <div className="card p-4">
-          <h3 className="mb-2 text-sm font-semibold text-zinc-300">{T.tasks}</h3>
+        <Section title={T.tasks}>
           <ul className="space-y-1">
             {detail.tasks.map((t) => {
               // Why a task hasn't started yet: the keys (or phase) it is still waiting on.
               const blockers = blockersOf(t, detail.tasks);
               const taskRuns = detail.stepRuns.filter((r) => r.taskKey === t.taskKey);
               const last = taskRuns[taskRuns.length - 1];
-              const icon = t.status === 'done' ? '✓' : t.status === 'in_progress' ? '●' : t.status === 'failed' ? '✗' : '○';
-              const color =
-                t.status === 'done' ? 'text-emerald-400' : t.status === 'in_progress' ? 'text-indigo-300' : t.status === 'failed' ? 'text-red-400' : 'text-zinc-400';
+              const state: StepUiState = t.status === 'done' ? 'done' : t.status === 'in_progress' ? 'active' : t.status === 'failed' ? 'failed' : 'pending';
               return (
-                <li key={t.taskKey} className="flex items-center gap-2 text-sm">
-                  <span className={`w-4 ${color}`}>{icon}</span>
-                  <span className="font-mono text-xs text-zinc-400">{t.taskKey}</span>
+                <li key={t.taskKey} className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <StatusIcon state={state} label={`${T.taskStateLabels[state]} :`} />
+                  <span className="font-mono text-caption text-fg-muted">{t.taskKey}</span>
                   <button
-                    className={`truncate text-left ${last ? 'hover:underline' : ''} ${t.status === 'in_progress' ? 'text-zinc-100' : 'text-zinc-400'}`}
+                    type="button"
+                    className={cx('min-w-0 truncate text-left', last && 'hover:underline', t.status === 'in_progress' ? 'text-fg' : 'text-fg-soft')}
                     onClick={() => last && setSelectedRun(last.id)}
                     disabled={!last}
                   >
                     {t.title}
                   </button>
                   {t.phase !== 'core' && (
-                    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] ${TASK_PHASE_STYLE[t.phase]}`} title={TASK_PHASE_HINTS[t.phase]}>
+                    <Badge tone={TASK_PHASE_TONES[t.phase]} title={TASK_PHASE_HINTS[t.phase]}>
                       {TASK_PHASE_LABELS[t.phase]}
-                    </span>
+                    </Badge>
                   )}
                   {t.status === 'pending' && blockers.length > 0 && (
-                    <span className="shrink-0 font-mono text-[10px] text-zinc-400" title={T.taskWaitingFor}>
-                      ⤺ {blockers.join(' ')}
+                    <span className="inline-flex shrink-0 items-center gap-1 text-caption text-fg-muted" title={T.taskWaitingFor}>
+                      <Icon name="clock" size={14} />
+                      {T.taskWaitingShort(blockers.join(', '))}
                     </span>
                   )}
-                  {t.commitSha && <span className="ml-auto font-mono text-[10px] text-zinc-400">{t.commitSha.slice(0, 8)}</span>}
+                  {t.commitSha && <span className="ml-auto font-mono text-caption text-fg-muted">{t.commitSha.slice(0, 8)}</span>}
                 </li>
               );
             })}
           </ul>
-        </div>
+        </Section>
       )}
 
-      <div ref={logsRef} className="scroll-mt-20">
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 text-sm text-zinc-400">
-          <h3 className="font-semibold text-zinc-300">{T.logs}</h3>
+      <div ref={logsRef} className="scroll-mt-24">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3">
+          <h3 className="text-title font-semibold text-fg">{T.logs}</h3>
           {shownRun !== null && (
             <RunMeta run={detail.stepRuns.find((r) => r.id === shownRun)} live={liveRun?.id === shownRun} runs={detail.stepRuns} />
           )}
@@ -310,8 +302,8 @@ export function RunMeta({ run, live, runs }: { run?: StepRunDto; live: boolean; 
   const hasTokens = Boolean(run.tokens?.total);
   const attempt = attemptNumber(run, runs);
   return (
-    <span className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-400">
-      {live && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-400" />}
+    <span className="flex flex-wrap items-center gap-x-2 text-caption text-fg-muted">
+      {live && <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent-solid" />}
       {STEP_LABELS[run.stepKey]}
       {run.taskKey ? ` ${run.taskKey}` : ''} · {T.stepRunStatus[run.status] ?? run.status}
       {/* A first attempt carries no information: the count only shows once the step was retried. */}

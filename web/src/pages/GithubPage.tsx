@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import type { GithubRepoView, GithubStatusDto, IssueDto } from '@pjgen/shared';
 import { api } from '../api/client.js';
 import { StatusBadge } from '../components/StatusBadge.js';
-import { Spinner } from '../components/ConfirmButton.js';
 import { T } from '../i18n/fr.js';
-import { DECISION_STYLE } from '../components/badges.js';
+import { DECISION_TONES } from '../components/badges.js';
+import { Alert, Button, buttonClass, Card, cx, Icon, IconButton, Input, PageHeader, Section, Spinner, StatusBadge as UiStatusBadge } from '../ui/index.js';
 import { DEFAULT_ISSUE_LIMIT, sortIssuesByPriority } from '../lib/issuePriority.js';
 
 function CommandBlock({ command }: { command: string }) {
@@ -21,16 +21,14 @@ function CommandBlock({ command }: { command: string }) {
     }
   };
   return (
-    <div className="mt-2 space-y-1.5">
-      <p className="text-xs opacity-80">{T.ghSetupHint}</p>
-      <div className="relative">
-        <pre id="pjgen-gh-setup-cmd" className="max-w-full select-all overflow-x-auto rounded bg-zinc-950 px-3 py-2 pr-20 font-mono text-xs leading-relaxed text-zinc-300">
-          {command}
-        </pre>
-        <button className="btn-ghost !absolute !right-1.5 !top-1.5 !px-2 !py-0.5 !text-xs" onClick={() => void copy()}>
-          {copied ? T.copied : `📋 ${T.ghCopyCmd}`}
-        </button>
-      </div>
+    <div className="mt-2 space-y-2">
+      <p className="text-caption">{T.ghSetupHint}</p>
+      <pre id="pjgen-gh-setup-cmd" tabIndex={0} className="max-w-full select-all overflow-x-auto rounded-md bg-page px-3 py-2 font-mono text-caption text-fg-soft">
+        {command}
+      </pre>
+      <Button size="sm" icon={copied ? 'check' : 'copy'} onClick={() => void copy()}>
+        {copied ? T.copied : T.ghCopyCmd}
+      </Button>
     </div>
   );
 }
@@ -45,104 +43,108 @@ function LinkedRepoCard({ repo, onAction, busy }: { repo: GithubRepoView; onActi
         ? T.ghUpToDate
         : [repo.ahead > 0 ? T.ghAhead(repo.ahead) : '', (repo.behind ?? 0) > 0 ? T.ghBehind(repo.behind!) : ''].filter(Boolean).join(' · ');
   const key = repo.projectId!;
+  const isPrivate = repo.visibility?.toLowerCase() === 'private';
   return (
-    <div className="card space-y-2 p-4">
+    <Card className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Link to={`/projects/${repo.projectId}`} className="font-semibold text-zinc-100 hover:text-indigo-300">
+        <Link to={`/projects/${repo.projectId}`} className="text-title font-semibold text-fg hover:text-accent-fg">
           {repo.title}
         </Link>
         {repo.projectStatus && <StatusBadge status={repo.projectStatus} />}
-        <a href={repo.url} target="_blank" rel="noreferrer" className="font-mono text-xs text-zinc-500 underline hover:text-zinc-300">
+        <a href={repo.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-caption text-fg-muted underline hover:text-fg">
           {repo.nameWithOwner}
+          <Icon name="external" size={12} />
         </a>
-        <span className="text-xs text-zinc-600">{repo.visibility?.toLowerCase()}</span>
-        <span className={`ml-auto text-xs ${repo.ahead ? 'text-amber-300' : 'text-zinc-500'}`}>{sync}</span>
+        <span className="text-caption text-fg-muted">{repo.visibility ? T.ghVisibility[repo.visibility.toLowerCase()] ?? repo.visibility.toLowerCase() : ''}</span>
+        <span className={cx('text-caption sm:ml-auto', repo.ahead ? 'text-warning-fg' : 'text-fg-muted')}>{sync}</span>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          className="input !w-72 text-xs"
-          placeholder={T.ghPushMessage}
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-          disabled={!stable}
-        />
-        <button
-          className="btn-ghost text-xs"
+        <Input className="sm:!w-80" aria-label={T.ghPushMessage} placeholder={T.ghPushMessage} value={message} onChange={(e) => setMessage(e.target.value)} disabled={!stable} />
+        <Button
+          size="sm"
+          icon="upload"
+          busy={busy === `push:${key}`}
           disabled={!stable || busy !== null}
           title={stable ? undefined : T.ghBusy}
           onClick={() => onAction(`push:${key}`, () => api.githubPush(key, message.trim() || undefined).then(() => setMessage('')))}
         >
-          {busy === `push:${key}` ? <Spinner /> : '⬆'} {T.ghPushBtn}
-        </button>
-        <button
-          className="btn-ghost text-xs"
+          {T.ghPushBtn}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="check"
+          busy={busy === `ci:${key}`}
           disabled={!stable || busy !== null}
           title={T.ghGenerateCiHint}
           onClick={() => onAction(`ci:${key}`, () => api.githubGenerateCi(key))}
         >
-          {busy === `ci:${key}` ? <Spinner /> : '🔁'} {T.ghGenerateCi}
-        </button>
+          {T.ghGenerateCi}
+        </Button>
         <label
-          className={`ml-auto flex items-center gap-1.5 text-xs ${repo.visibility?.toLowerCase() === 'private' ? 'text-zinc-300' : 'text-zinc-600'}`}
-          title={repo.visibility?.toLowerCase() === 'private' ? T.ghAutoModeHint : T.ghAutoModePublic}
+          className={cx('flex min-h-11 cursor-pointer items-center gap-2 sm:ml-auto', isPrivate ? 'text-fg-soft' : 'cursor-not-allowed text-fg-muted')}
+          title={isPrivate ? T.ghAutoModeHint : T.ghAutoModePublic}
         >
           <input
             type="checkbox"
-            className="h-3.5 w-3.5"
+            className="h-5 w-5"
             checked={repo.autoMode ?? false}
-            disabled={repo.visibility?.toLowerCase() !== 'private' || busy !== null}
+            disabled={!isPrivate || busy !== null}
             onChange={(e) => onAction(`auto:${key}`, () => api.githubAutoMode(key, e.target.checked))}
           />
-          🤖 {T.ghAutoMode}
+          <Icon name="bot" />
+          {T.ghAutoMode}
         </label>
       </div>
-    </div>
+    </Card>
   );
 }
 
 export function IssuesSection({ issues, onDecision, busy }: { issues: IssueDto[]; onDecision: (id: number, d: 'skipped' | 'queued') => void; busy: string | null }) {
   const [expanded, setExpanded] = useState(false);
-  if (!issues.length) return <p className="text-sm text-zinc-500">{T.ghNoIssues}</p>;
+  if (!issues.length) return <p className="text-fg-muted">{T.ghNoIssues}</p>;
   const sorted = sortIssuesByPriority(issues);
   const visible = expanded ? sorted : sorted.slice(0, DEFAULT_ISSUE_LIMIT);
   const hidden = sorted.length - visible.length;
   return (
     <div className="space-y-1.5">
-      {visible.map((i) => (
-        <div key={i.id} className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-xs">
-          <span className="shrink-0 font-mono text-zinc-500">#{i.number}</span>
-          <span className={`shrink-0 rounded-full px-2 py-0.5 font-medium ${DECISION_STYLE[i.decision]}`}>{T.ghIssueDecision[i.decision]}</span>
-          {i.ghState === 'closed' && <span className="shrink-0 text-zinc-600">(fermée)</span>}
-          <span className="truncate text-zinc-300" title={i.body}>
-            {i.title}
-          </span>
-          <span className="shrink-0 text-zinc-600">@{i.author}</span>
-          {['fixing', 'ci_running', 'fixed', 'failed', 'needs_clarification'].includes(i.decision) && (
-            <Link to={`/projects/${i.projectId}/issues/${i.id}`} className="btn-ghost !px-2 !py-0.5 text-xs">
-              📋 {T.issueTrack}
-            </Link>
-          )}
-          {(i.decision === 'pending' || i.decision === 'skipped' || i.decision === 'failed') && i.ghState === 'open' && (
-            <button className="btn-ghost !px-2 !py-0.5 text-xs" disabled={busy !== null} onClick={() => onDecision(i.id, 'queued')}>
-              ▶ {T.ghIssueDo}
-            </button>
-          )}
-          {i.decision === 'pending' && (
-            <button className="btn-ghost !px-2 !py-0.5 text-xs !text-zinc-500" disabled={busy !== null} onClick={() => onDecision(i.id, 'skipped')}>
-              ✕ {T.ghIssueSkip}
-            </button>
-          )}
-        </div>
-      ))}
+      <ul className="space-y-1.5">
+        {visible.map((i) => (
+          <li key={i.id} className="flex flex-wrap items-center gap-2 rounded-md bg-surface-1 px-3 py-2">
+            <span className="shrink-0 font-mono text-caption text-fg-muted">#{i.number}</span>
+            <UiStatusBadge tone={DECISION_TONES[i.decision] ?? 'neutral'} label={T.ghIssueDecision[i.decision]} />
+            {i.ghState === 'closed' && <span className="shrink-0 text-caption text-fg-muted">{T.ghClosed}</span>}
+            <span className="min-w-0 flex-1 truncate text-fg-soft" title={i.body}>
+              {i.title}
+            </span>
+            <span className="shrink-0 text-caption text-fg-muted">@{i.author}</span>
+            {['fixing', 'ci_running', 'fixed', 'failed', 'needs_clarification'].includes(i.decision) && (
+              <Link to={`/projects/${i.projectId}/issues/${i.id}`} className={buttonClass({ variant: 'ghost', size: 'sm' })}>
+                <Icon name="clipboard" />
+                {T.issueTrack}
+              </Link>
+            )}
+            {(i.decision === 'pending' || i.decision === 'skipped' || i.decision === 'failed') && i.ghState === 'open' && (
+              <Button size="sm" icon="play" disabled={busy !== null} onClick={() => onDecision(i.id, 'queued')}>
+                {T.ghIssueDo}
+              </Button>
+            )}
+            {i.decision === 'pending' && (
+              <Button size="sm" variant="ghost" icon="x" disabled={busy !== null} onClick={() => onDecision(i.id, 'skipped')}>
+                {T.ghIssueSkip}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
       {(hidden > 0 || expanded) && sorted.length > DEFAULT_ISSUE_LIMIT && (
-        <button className="btn-ghost !px-2 !py-0.5 text-xs !text-zinc-500" onClick={() => setExpanded((e) => !e)}>
+        <Button size="sm" variant="ghost" icon={expanded ? 'chevron-up' : 'chevron-down'} onClick={() => setExpanded((e) => !e)}>
           {expanded ? T.ghIssuesShowLess : T.ghIssuesShowMore(hidden)}
-        </button>
+        </Button>
       )}
     </div>
   );
 }
-
 export function GithubPage() {
   const [status, setStatus] = useState<GithubStatusDto | null>(null);
   const [repos, setRepos] = useState<GithubRepoView[] | null>(null);
@@ -184,150 +186,157 @@ export function GithubPage() {
   const decide = (id: number, decision: 'skipped' | 'queued') =>
     act(`issue:${id}`, () => api.issueDecision(id, decision).then((updated) => setIssues((list) => list.map((i) => (i.id === updated.id ? updated : i)))));
 
-  if (loading && !repos) return <div className="p-10 text-center text-zinc-500">{T.loading}</div>;
+  if (loading && !repos)
+    return (
+      <div className="flex items-center justify-center gap-2 p-10 text-fg-muted" role="status">
+        <Spinner /> {T.loading}
+      </div>
+    );
 
   const linked = (repos ?? []).filter((r) => r.category === 'linked');
   const unpublished = (repos ?? []).filter((r) => r.category === 'local_unpublished');
   const remoteOnly = (repos ?? []).filter((r) => r.category === 'remote_only');
   const issuesByProject = new Map<string, IssueDto[]>();
   for (const i of issues) issuesByProject.set(i.projectId, [...(issuesByProject.get(i.projectId) ?? []), i]);
+  const none = <p className="text-fg-muted">{T.ghNone}</p>;
+  const addTrusted = () =>
+    act('trust', () =>
+      api.addTrustedUser(newTrusted.trim()).then((r) => {
+        setTrusted(r.users);
+        setNewTrusted('');
+      }),
+    );
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-bold">🐙 {T.ghTitle}</h1>
-        {status?.authOk && status.login && <span className="text-xs text-emerald-400">{T.ghConnectedAs(status.login)}</span>}
-        <button className="btn-ghost ml-auto text-xs" onClick={refresh} disabled={loading}>
-          {loading ? <Spinner /> : '↻'} {T.ghRefresh}
-        </button>
-      </div>
+      <PageHeader
+        title={T.ghTitle}
+        meta={status?.authOk && status.login ? <span className="text-success-fg">{T.ghConnectedAs(status.login)}</span> : undefined}
+        secondaryActions={
+          <Button icon="refresh" busy={loading} onClick={refresh}>
+            {T.ghRefresh}
+          </Button>
+        }
+      />
 
-      {error && <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm text-red-200">{error}</div>}
+      {error && <Alert tone="danger">{error}</Alert>}
 
       {status && !status.authOk && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
-          {status.installed ? T.ghNotAuth : T.ghNotInstalled}
-          {status.detail && <div className="mt-1 text-xs opacity-70">{status.detail}</div>}
+        <Alert tone="warning" title={status.installed ? T.ghNotAuth : T.ghNotInstalled}>
+          {status.detail && <div className="text-caption text-fg-muted">{status.detail}</div>}
           <CommandBlock command={status.installed ? T.ghSetupAuthCmd : T.ghSetupInstallCmd} />
-        </div>
+        </Alert>
       )}
 
       {status?.authOk && (
         <>
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-zinc-300">{T.ghLinked}</h2>
+          <Section card={false} title={T.ghLinked}>
             {linked.length ? (
-              linked.map((r) => (
-                <div key={r.projectId} className="space-y-2">
-                  <LinkedRepoCard repo={r} onAction={act} busy={busy} />
-                  {(issuesByProject.get(r.projectId!) ?? []).length > 0 && (
-                    <div className="ml-4">
-                      <h3 className="mb-1 text-xs font-semibold text-zinc-500">{T.ghIssues}</h3>
-                      <IssuesSection issues={issuesByProject.get(r.projectId!) ?? []} onDecision={decide} busy={busy} />
-                    </div>
-                  )}
-                </div>
-              ))
-            ) : (
-              <p className="text-sm text-zinc-500">—</p>
-            )}
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-zinc-300">{T.ghLocalUnpublished}</h2>
-            {unpublished.length ? (
-              unpublished.map((r) => (
-                <div key={r.projectId} className="card flex flex-wrap items-center gap-2 p-4">
-                  <Link to={`/projects/${r.projectId}`} className="font-semibold text-zinc-100 hover:text-indigo-300">
-                    {r.title}
-                  </Link>
-                  {r.projectStatus && <StatusBadge status={r.projectStatus} />}
-                  <span className="font-mono text-xs text-zinc-600">{r.slug}</span>
-                  <button
-                    className="btn-primary ml-auto text-xs"
-                    disabled={busy !== null || r.projectStatus === 'building' || r.projectStatus === 'deploying'}
-                    title={r.projectStatus === 'building' ? T.ghBusy : undefined}
-                    onClick={() => act(`link:${r.projectId}`, () => api.githubLink(r.projectId!))}
-                  >
-                    {busy === `link:${r.projectId}` ? <Spinner /> : '🔒'} {T.ghPublishPrivate}
-                  </button>
-                </div>
-              ))
-            ) : (
-              <p className="text-sm text-zinc-500">—</p>
-            )}
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-zinc-300">{T.ghRemoteOnly}</h2>
-            {remoteOnly.length ? (
-              <div className="space-y-1.5">
-                {remoteOnly.map((r) => (
-                  <div key={r.nameWithOwner} className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/40 px-3 py-2 text-xs">
-                    <a href={r.url} target="_blank" rel="noreferrer" className="font-mono text-zinc-300 underline hover:text-indigo-300">
-                      {r.nameWithOwner}
-                    </a>
-                    <span className="text-zinc-600">{r.visibility?.toLowerCase()}</span>
-                    {r.updatedAt && <span className="ml-auto text-zinc-600">{new Date(r.updatedAt).toLocaleDateString('fr-FR')}</span>}
-                    <button
-                      className="btn-ghost !px-2 !py-0.5 text-xs"
-                      disabled={busy !== null}
-                      title={T.ghCloneHint}
-                      onClick={() => act(`clone:${r.nameWithOwner}`, () => api.githubClone(r.nameWithOwner!))}
-                    >
-                      {busy === `clone:${r.nameWithOwner}` ? <Spinner /> : '⬇'} {T.ghClone}
-                    </button>
+              <div className="space-y-4">
+                {linked.map((r) => (
+                  <div key={r.projectId} className="space-y-2">
+                    <LinkedRepoCard repo={r} onAction={act} busy={busy} />
+                    {(issuesByProject.get(r.projectId!) ?? []).length > 0 && (
+                      <div className="sm:ml-4">
+                        <h3 className="mb-1.5 font-semibold text-fg-soft">{T.ghIssues}</h3>
+                        <IssuesSection issues={issuesByProject.get(r.projectId!) ?? []} onDecision={decide} busy={busy} />
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-zinc-500">—</p>
+              none
             )}
-          </section>
+          </Section>
 
-          <section className="card space-y-2 p-4">
-            <h2 className="text-sm font-semibold text-zinc-300">{T.ghTrustedUsers}</h2>
-            <p className="text-xs text-zinc-500">{T.ghTrustedHint}</p>
+          <Section card={false} title={T.ghLocalUnpublished}>
+            {unpublished.length ? (
+              <ul className="space-y-2">
+                {unpublished.map((r) => (
+                  <Card as="li" key={r.projectId} className="flex flex-wrap items-center gap-2">
+                    <Link to={`/projects/${r.projectId}`} className="font-semibold text-fg hover:text-accent-fg">
+                      {r.title}
+                    </Link>
+                    {r.projectStatus && <StatusBadge status={r.projectStatus} />}
+                    <span className="font-mono text-caption text-fg-muted">{r.slug}</span>
+                    <Button
+                      size="sm"
+                      icon="lock"
+                      className="sm:ml-auto"
+                      busy={busy === `link:${r.projectId}`}
+                      disabled={busy !== null || r.projectStatus === 'building' || r.projectStatus === 'deploying'}
+                      title={r.projectStatus === 'building' ? T.ghBusy : undefined}
+                      onClick={() => act(`link:${r.projectId}`, () => api.githubLink(r.projectId!))}
+                    >
+                      {T.ghPublishPrivate}
+                    </Button>
+                  </Card>
+                ))}
+              </ul>
+            ) : (
+              none
+            )}
+          </Section>
+
+          <Section card={false} title={T.ghRemoteOnly}>
+            {remoteOnly.length ? (
+              <ul className="space-y-1.5">
+                {remoteOnly.map((r) => (
+                  <li key={r.nameWithOwner} className="flex flex-wrap items-center gap-2 rounded-md bg-surface-1 px-3 py-2">
+                    <a href={r.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-caption text-fg-soft underline hover:text-accent-fg">
+                      {r.nameWithOwner}
+                      <Icon name="external" size={12} />
+                    </a>
+                    <span className="text-caption text-fg-muted">{r.visibility ? T.ghVisibility[r.visibility.toLowerCase()] ?? r.visibility.toLowerCase() : ''}</span>
+                    {r.updatedAt && <span className="text-caption text-fg-muted sm:ml-auto">{new Date(r.updatedAt).toLocaleDateString('fr-FR')}</span>}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon="download"
+                      busy={busy === `clone:${r.nameWithOwner}`}
+                      disabled={busy !== null}
+                      title={T.ghCloneHint}
+                      onClick={() => act(`clone:${r.nameWithOwner}`, () => api.githubClone(r.nameWithOwner!))}
+                    >
+                      {T.ghClone}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              none
+            )}
+          </Section>
+
+          <Section title={T.ghTrustedUsers} description={T.ghTrustedHint}>
             <div className="flex flex-wrap items-center gap-2">
               {trusted.map((login) => (
-                <span key={login} className="flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-800/60 px-2.5 py-0.5 text-xs">
+                <span key={login} className="inline-flex items-center gap-1 rounded-sm bg-surface-2 py-0.5 pl-2.5 text-caption text-fg-soft">
                   @{login}
-                  <button
-                    className="text-zinc-500 hover:text-red-400"
+                  <IconButton
+                    icon="x"
+                    size="sm"
+                    label={T.ghTrustedRemove(login)}
                     onClick={() => act(`untrust:${login}`, () => api.removeTrustedUser(login).then((r) => setTrusted(r.users)))}
-                  >
-                    ✕
-                  </button>
+                  />
                 </span>
               ))}
-              <input
-                className="input !w-44 text-xs"
+              <Input
+                className="!w-48"
+                aria-label={T.ghTrustedPlaceholder}
                 placeholder={T.ghTrustedPlaceholder}
                 value={newTrusted}
                 onChange={(e) => setNewTrusted(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && newTrusted.trim()) {
-                    act('trust', () => api.addTrustedUser(newTrusted.trim()).then((r) => {
-                      setTrusted(r.users);
-                      setNewTrusted('');
-                    }));
-                  }
+                  if (e.key === 'Enter' && newTrusted.trim()) addTrusted();
                 }}
               />
-              <button
-                className="btn-ghost text-xs"
-                disabled={!newTrusted.trim() || busy !== null}
-                onClick={() =>
-                  act('trust', () => api.addTrustedUser(newTrusted.trim()).then((r) => {
-                    setTrusted(r.users);
-                    setNewTrusted('');
-                  }))
-                }
-              >
+              <Button size="sm" icon="plus" disabled={!newTrusted.trim() || busy !== null} onClick={addTrusted}>
                 {T.ghTrustedAdd}
-              </button>
+              </Button>
             </div>
-          </section>
+          </Section>
         </>
       )}
     </div>

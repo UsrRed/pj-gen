@@ -8,6 +8,7 @@ import type { ConsoleStatusDto } from '@pjgen/shared';
 import { api, API_BASE } from '../api/client.js';
 import { ConfirmButton } from '../components/ConfirmButton.js';
 import { T } from '../i18n/fr.js';
+import { Alert, Button, Card, Field, IconButton, PageHeader, StatusBadge, Textarea, Toast, type IconName } from '../ui/index.js';
 
 /** One-click commands typed into the shell — the console exists mostly for these. */
 const QUICK_COMMANDS: { label: string; cmd: string }[] = [
@@ -22,22 +23,22 @@ const MAINTENANCE_CMD =
   "cd /app && claude 'Lis /app/docs/MAINTENANCE.md puis diagnostique ce qui bloque dans pj-gen et les projets (issues, builds, auth, push), explique-le moi et propose/applique les correctifs.'";
 
 /** On-screen keys for touch/mobile: a phone keyboard has no arrows (claude's trust/permission menus need them). */
-const KEYS: { label: string; seq: string; title: string }[] = [
-  { label: '↑', seq: '\x1b[A', title: 'Flèche haut' },
-  { label: '↓', seq: '\x1b[B', title: 'Flèche bas' },
-  { label: '←', seq: '\x1b[D', title: 'Flèche gauche' },
-  { label: '→', seq: '\x1b[C', title: 'Flèche droite' },
-  { label: '⏎', seq: '\r', title: 'Entrée' },
-  { label: 'Esc', seq: '\x1b', title: 'Échap' },
+const KEYS: { label: string; icon?: IconName; seq: string; title: string }[] = [
+  { label: 'Flèche haut', icon: 'arrow-up', seq: '\x1b[A', title: 'Flèche haut' },
+  { label: 'Flèche bas', icon: 'arrow-down', seq: '\x1b[B', title: 'Flèche bas' },
+  { label: 'Flèche gauche', icon: 'arrow-left', seq: '\x1b[D', title: 'Flèche gauche' },
+  { label: 'Flèche droite', icon: 'arrow-right', seq: '\x1b[C', title: 'Flèche droite' },
+  { label: 'Entrée', icon: 'enter', seq: '\r', title: 'Entrée' },
+  { label: 'Échap', seq: '\x1b', title: 'Échap' },
   { label: 'Tab', seq: '\t', title: 'Tabulation' },
-  { label: '⇧Tab', seq: '\x1b[Z', title: 'Maj+Tab (changer de mode claude)' },
+  { label: 'Maj+Tab', seq: '\x1b[Z', title: 'Maj+Tab (changer de mode claude)' },
   { label: '1', seq: '1', title: 'Choix 1' },
   { label: '2', seq: '2', title: 'Choix 2' },
   { label: '3', seq: '3', title: 'Choix 3' },
   { label: 'y', seq: 'y', title: 'Oui' },
   { label: 'n', seq: 'n', title: 'Non' },
-  { label: '^C', seq: '\x03', title: 'Ctrl+C' },
-  { label: '^D', seq: '\x04', title: 'Ctrl+D' },
+  { label: 'Ctrl+C', seq: '\x03', title: 'Ctrl+C (interrompre)' },
+  { label: 'Ctrl+D', seq: '\x04', title: 'Ctrl+D (fin de saisie)' },
 ];
 
 /** Keystrokes are coalesced for this long before one POST — a paste or a fast typist = one request. */
@@ -48,7 +49,7 @@ export function ConsolePage() {
   const termRef = useRef<Terminal | null>(null);
   const [status, setStatus] = useState<ConsoleStatusDto | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [authMsg, setAuthMsg] = useState<string | null>(null);
+  const [authMsg, setAuthMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pasteBox, setPasteBox] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   const assistPending = useRef(params.get('debloquer') === '1');
@@ -72,7 +73,7 @@ export function ConsolePage() {
       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
       fontSize: 13,
       scrollback: 5000,
-      theme: { background: '#09090b' },
+      theme: { background: '#151519' },
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -151,7 +152,7 @@ export function ConsolePage() {
 
   const running = status?.running ?? false;
 
-  // « 🛠 Débloquer » (header) lands here with ?debloquer=1: launch the maintenance session once the shell is up.
+  // « Dépannage » (header) lands here with ?debloquer=1: launch the maintenance session once the shell is up.
   useEffect(() => {
     if (!assistPending.current || !running) return;
     assistPending.current = false;
@@ -196,75 +197,77 @@ export function ConsolePage() {
     setAuthMsg(null);
     void api
       .consoleRecheckAuth()
-      .then((a) => setAuthMsg(a.ok ? T.consoleAuthOk(a.detail) : T.consoleAuthKo(a.detail)))
-      .catch((e: Error) => setAuthMsg(e.message));
+      .then((a) => setAuthMsg({ ok: a.ok, text: a.ok ? T.consoleAuthOk(a.detail) : T.consoleAuthKo(a.detail) }))
+      .catch((e: Error) => setAuthMsg({ ok: false, text: e.message }));
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-xl font-bold">{T.consoleTitle}</h1>
-        <span className="text-xs text-zinc-500">
-          {running ? T.consoleRunning(status?.pid ?? null) : status?.available === false ? T.consoleUnavailable : T.consoleStopped}
-        </span>
-      </div>
-      <p className="text-sm text-zinc-400">{T.consoleHint}</p>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <button className="btn-primary !px-2.5 !py-1 text-xs" disabled={!running} title={T.consoleAssist} onClick={() => type(MAINTENANCE_CMD)}>
-          🛠 {T.unblock}
-        </button>
-        {QUICK_COMMANDS.map((q) => (
-          <button key={q.label} className="btn-ghost !px-2.5 !py-1 font-mono text-xs" disabled={!running} onClick={() => type(q.cmd)}>
-            {q.label}
-          </button>
-        ))}
-        <button className="btn-ghost !px-2.5 !py-1 text-xs" disabled={!running} onClick={paste}>
-          📋 {T.consolePaste}
-        </button>
-        <button className="btn-ghost !px-2.5 !py-1 text-xs" onClick={recheck}>
-          {T.consoleRecheckAuth}
-        </button>
-        <span className="ml-auto flex gap-2">
-          {running ? (
-            <ConfirmButton
-              label={T.consoleKill}
-              confirmLabel={T.consoleKillConfirm}
-              className="btn-danger !px-2.5 !py-1 text-xs"
-              onConfirm={() => void api.consoleKill().catch((e: Error) => setError(e.message))}
-            />
+      <PageHeader
+        title={T.consoleTitle}
+        badges={
+          <StatusBadge
+            tone={running ? 'success' : status?.available === false ? 'danger' : 'neutral'}
+            label={running ? T.consoleRunning(status?.pid ?? null) : status?.available === false ? T.consoleUnavailable : T.consoleStopped}
+          />
+        }
+        meta={<span className="text-body">{T.consoleHint}</span>}
+        secondaryActions={
+          running ? (
+            <ConfirmButton label={T.consoleKill} confirmLabel={T.consoleKillConfirm} variant="ghost" onConfirm={() => void api.consoleKill().catch((e: Error) => setError(e.message))} />
+          ) : undefined
+        }
+        primaryAction={
+          running ? (
+            <Button variant="primary" icon="wrench" title={T.consoleAssist} onClick={() => type(MAINTENANCE_CMD)}>
+              {T.unblock}
+            </Button>
           ) : (
-            <button className="btn-primary !px-2.5 !py-1 text-xs" disabled={status?.available === false} onClick={start}>
+            <Button variant="primary" icon="play" disabled={status?.available === false} onClick={start}>
               {status?.startedAt ? T.consoleRestart : T.consoleStart}
-            </button>
-          )}
-        </span>
-      </div>
+            </Button>
+          )
+        }
+      />
 
-      <div className="flex flex-wrap items-center gap-1.5">
-        {KEYS.map((k) => (
-          <button key={k.label} className="btn-ghost !px-2.5 !py-1 font-mono text-xs" disabled={!running} title={k.title} onClick={() => sendKey(k.seq)}>
-            {k.label}
-          </button>
+      <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label={T.consoleQuickCommands}>
+        {QUICK_COMMANDS.map((q) => (
+          <Button key={q.label} size="sm" className="font-mono" disabled={!running} onClick={() => type(q.cmd)}>
+            {q.label}
+          </Button>
         ))}
+        <Button size="sm" icon="clipboard" disabled={!running} onClick={paste}>
+          {T.consolePaste}
+        </Button>
+        <Button size="sm" variant="ghost" icon="refresh" onClick={recheck}>
+          {T.consoleRecheckAuth}
+        </Button>
       </div>
 
-      {authMsg && <div className="text-xs text-zinc-300">{authMsg}</div>}
-      {(error || status?.reason) && <div className="text-sm text-red-400">⚠️ {error ?? status?.reason}</div>}
+      <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label={T.consoleKeys}>
+        {KEYS.map((k) =>
+          k.icon ? (
+            <IconButton key={k.label} icon={k.icon} label={k.title} variant="secondary" size="sm" disabled={!running} onClick={() => sendKey(k.seq)} />
+          ) : (
+            <Button key={k.label} size="sm" className="font-mono" disabled={!running} title={k.title} onClick={() => sendKey(k.seq)}>
+              {k.label}
+            </Button>
+          ),
+        )}
+      </div>
+
+      <Toast message={authMsg?.text} tone={authMsg?.ok ? 'success' : 'danger'} icon={authMsg?.ok ? 'circle-check' : 'circle-x'} />
+      {(error || status?.reason) && <Alert tone="danger">{error ?? status?.reason}</Alert>}
 
       {pasteBox !== null && (
-        <div className="space-y-2">
-          <div className="text-xs text-zinc-400">{T.consolePasteManual}</div>
-          <textarea
-            autoFocus
-            className="w-full rounded border border-zinc-700 bg-zinc-900 p-2 font-mono text-xs"
-            rows={4}
-            value={pasteBox}
-            onChange={(e) => setPasteBox(e.target.value)}
-          />
-          <span className="flex gap-2">
-            <button
-              className="btn-primary !px-2.5 !py-1 text-xs"
+        <Card className="space-y-2">
+          <Field label={T.consolePasteManual}>
+            {(p) => <Textarea {...p} data-autofocus autoFocus className="font-mono" rows={4} value={pasteBox} onChange={(e) => setPasteBox(e.target.value)} />}
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              icon="send"
               disabled={!pasteBox}
               onClick={() => {
                 sendPaste(pasteBox);
@@ -272,17 +275,17 @@ export function ConsolePage() {
               }}
             >
               {T.consolePasteSend}
-            </button>
-            <button className="btn-ghost !px-2.5 !py-1 text-xs" onClick={() => setPasteBox(null)}>
+            </Button>
+            <Button variant="ghost" onClick={() => setPasteBox(null)}>
               {T.consolePasteCancel}
-            </button>
-          </span>
-        </div>
+            </Button>
+          </div>
+        </Card>
       )}
 
-      <div className="card overflow-hidden p-2">
+      <Card padding="sm" className="overflow-hidden">
         <div ref={hostRef} className="h-[65vh] min-h-64 w-full" />
-      </div>
+      </Card>
     </div>
   );
 }

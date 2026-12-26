@@ -4,26 +4,20 @@ import { MEMORY_PROVIDERS, MODEL_NAMES, type UpdateStatusDto, type LanStatusDto,
 import { api } from '../api/client.js';
 import { useSse } from '../api/sse.js';
 import { useStore } from '../store/useStore.js';
-import { ALL_STEP_LABELS, T } from '../i18n/fr.js';
+import { ALL_STEP_LABELS, MODEL_LABELS, MODEL_SHORT, T } from '../i18n/fr.js';
+import { Alert, Button, Card, CheckboxField, ConfirmDialog, cx, Field, Icon, Input, PageHeader, Section, Select, Spinner, StatusBadge, StickyActionBar, Toast } from '../ui/index.js';
 import { fmtTime } from '../lib/format.js';
 
-/** Label + one-line explanation, shared by every settings row. */
-function RowLabel({ label, hint, id }: { label: string; hint?: string; id?: string }) {
+const MEMORY_LABELS: Record<string, string> = { mem0: 'Mem0', supermemory: 'Supermemory' };
+
+/** Bounded number input of a settings row (label + hint on the left, the field on the right). */
+function NumberRow({ label, hint, value, min, max, step, onChange }: { label: string; hint?: string; value: number; min: number; max?: number; step?: number; onChange: (n: number) => void }) {
   return (
-    <span className="flex min-w-0 flex-col">
-      {label}
-      {hint && (
-        <span id={id} className="mt-0.5 text-xs text-zinc-400">
-          {hint}
-        </span>
-      )}
-    </span>
+    <Field label={label} hint={hint} inline>
+      {(p) => <Input {...p} type="number" min={min} max={max} step={step} className="sm:!w-28" value={value} onChange={(e) => onChange(Number(e.target.value))} />}
+    </Field>
   );
 }
-
-const CHECKBOX = 'h-5 w-5 shrink-0 cursor-pointer';
-/** Whole row is the hit target (≥ 44 px), not only the 20 px box. */
-const CHECK_ROW = 'flex min-h-11 cursor-pointer items-center justify-between gap-4 text-sm';
 
 const INTEGRATION_SECRET_VARS = {
   context7: 'CONTEXT7_API_KEY',
@@ -39,7 +33,8 @@ export function SettingsPage() {
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notifyResult, setNotifyResult] = useState<string | null>(null);
+  const [notifyResult, setNotifyResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirmUpdate, setConfirmUpdate] = useState(false);
   const [lan, setLan] = useState<LanStatusDto | null>(null);
   const [update, setUpdate] = useState<UpdateStatusDto | null>(null);
   const [secretsPresent, setSecretsPresent] = useState<string[]>([]);
@@ -75,7 +70,12 @@ export function SettingsPage() {
     refreshSecrets();
   };
 
-  if (!form) return <div className="p-10 text-center text-zinc-500">{T.loading}</div>;
+  if (!form)
+    return (
+      <div className="flex items-center justify-center gap-2 p-10 text-fg-muted" role="status">
+        <Spinner /> {T.loading}
+      </div>
+    );
 
   const memoryProvider = form.integrations.memoryProvider;
   const memoryVar = memoryProvider === 'none' ? null : INTEGRATION_SECRET_VARS[memoryProvider];
@@ -100,413 +100,340 @@ export function SettingsPage() {
     }
   };
 
+  const clamp = (n: number, lo: number, hi: number, fallback: number) => Math.max(lo, Math.min(hi, n || fallback));
+
   return (
-    <div className="mx-auto max-w-2xl space-y-5 pb-24">
-      <div>
-        <nav aria-label="Fil d’Ariane" className="mb-1 text-xs text-zinc-400">
-          <Link to="/" className="underline hover:text-zinc-100">
-            {T.breadcrumbHome}
-          </Link>
-          <span aria-hidden="true"> › </span>
-          <span aria-current="page">{T.settingsTitle}</span>
-        </nav>
-        <h1 className="text-xl font-bold">{T.settingsTitle}</h1>
-      </div>
+    <div className="mx-auto max-w-2xl space-y-5 pb-28">
+      <PageHeader
+        breadcrumb={
+          <nav aria-label={T.breadcrumbLabel} className="flex items-center gap-1">
+            <Link to="/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-fg hover:underline sm:min-h-0">
+              {T.breadcrumbHome}
+            </Link>
+            <Icon name="chevron-right" size={12} />
+            <span aria-current="page">{T.settingsTitle}</span>
+          </nav>
+        }
+        title={T.settingsTitle}
+      />
 
-      <div className="card space-y-4 p-5">
-        <label className="flex items-start justify-between gap-4 text-sm">
-          <RowLabel label={T.sConcurrency} hint={T.sConcurrencyHint} />
-          <input
-            type="number"
-            min={1}
-            max={4}
-            className="input !w-24 shrink-0"
-            value={form.maxConcurrentBuilds}
-            onChange={(e) => setForm({ ...form, maxConcurrentBuilds: Math.max(1, Math.min(4, Number(e.target.value) || 1)) })}
-          />
-        </label>
-        <label className="flex items-start justify-between gap-4 text-sm">
-          <RowLabel label={T.sMaxSessions} hint={T.sMaxSessionsHint} />
-          <input
-            type="number"
-            min={1}
-            max={8}
-            className="input !w-24 shrink-0"
-            value={form.maxConcurrentSessions}
-            onChange={(e) => setForm({ ...form, maxConcurrentSessions: Math.max(1, Math.min(8, Number(e.target.value) || 1)) })}
-          />
-        </label>
-        <label className="flex items-start justify-between gap-4 text-sm">
-          <RowLabel label={T.sTaskParallelism} hint={T.sTaskParallelismHint} />
-          <input
-            type="number"
-            min={1}
-            max={4}
-            className="input !w-24 shrink-0"
-            value={form.taskParallelism}
-            onChange={(e) => setForm({ ...form, taskParallelism: Math.max(1, Math.min(4, Number(e.target.value) || 1)) })}
-          />
-        </label>
-        <label className="flex items-start justify-between gap-4 text-sm">
-          <RowLabel label={T.sDefaultModel} hint={T.sDefaultModelHint} />
-          <select className="input !w-32 shrink-0" value={form.defaultModel} onChange={(e) => setForm({ ...form, defaultModel: e.target.value as ModelName })}>
-            {MODEL_NAMES.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={CHECK_ROW}>
-          <RowLabel label={T.sAutoResume} hint={T.sAutoResumeHint} />
-          <input type="checkbox" className={CHECKBOX} checked={form.autoResumeOnBoot} onChange={(e) => setForm({ ...form, autoResumeOnBoot: e.target.checked })} />
-        </label>
-        <label className={CHECK_ROW}>
-          <RowLabel label={T.sSkipHardening} hint={T.sSkipHardeningHint} />
-          <input type="checkbox" className={CHECKBOX} checked={form.skipTestHardening} onChange={(e) => setForm({ ...form, skipTestHardening: e.target.checked })} />
-        </label>
-        <label className={CHECK_ROW}>
-          <RowLabel label={T.sDesignBenchmark} hint={T.sDesignBenchmarkSettingHint} />
-          <input type="checkbox" className={CHECKBOX} checked={form.designBenchmark} onChange={(e) => setForm({ ...form, designBenchmark: e.target.checked })} />
-        </label>
-        <label className="flex items-start justify-between gap-4 text-sm">
-          <RowLabel label={T.sBudget} hint={T.sBudgetHint} />
-          <input
-            type="number"
-            min={0}
-            max={100}
-            step={0.5}
-            className="input !w-24 shrink-0"
-            value={form.maxBudgetUsdPerSession}
-            onChange={(e) => setForm({ ...form, maxBudgetUsdPerSession: Number(e.target.value) || 0 })}
-          />
-        </label>
-      </div>
-
-      <div className="card space-y-4 p-5">
-        <h2 className="text-sm font-semibold text-zinc-300">{T.sNotifySection}</h2>
-        <div className="space-y-1.5">
-          <label className="block text-sm">
-            <span className="mb-1 block">{T.sNotifyUrl}</span>
-            <input
-              type="url"
-              className="input w-full"
-              placeholder="https://ntfy.sh/mon-topic"
-              value={form.notifyUrl}
-              onChange={(e) => setForm({ ...form, notifyUrl: e.target.value })}
-            />
-          </label>
-          <p className="text-xs text-zinc-400">{T.sNotifyUrlHint}</p>
+      <Section title={T.sBuildSection}>
+        <div className="space-y-4">
+          <NumberRow label={T.sConcurrency} hint={T.sConcurrencyHint} min={1} max={4} value={form.maxConcurrentBuilds} onChange={(n) => setForm({ ...form, maxConcurrentBuilds: clamp(n, 1, 4, 1) })} />
+          <NumberRow label={T.sMaxSessions} hint={T.sMaxSessionsHint} min={1} max={8} value={form.maxConcurrentSessions} onChange={(n) => setForm({ ...form, maxConcurrentSessions: clamp(n, 1, 8, 1) })} />
+          <NumberRow label={T.sTaskParallelism} hint={T.sTaskParallelismHint} min={1} max={4} value={form.taskParallelism} onChange={(n) => setForm({ ...form, taskParallelism: clamp(n, 1, 4, 1) })} />
+          <Field label={T.sDefaultModel} hint={T.sDefaultModelHint} inline>
+            {(p) => (
+              <Select {...p} value={form.defaultModel} onChange={(e) => setForm({ ...form, defaultModel: e.target.value as ModelName })}>
+                {MODEL_NAMES.map((m) => (
+                  <option key={m} value={m}>
+                    {MODEL_LABELS[m] ?? m}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <CheckboxField label={T.sAutoResume} hint={T.sAutoResumeHint} checked={form.autoResumeOnBoot} onChange={(e) => setForm({ ...form, autoResumeOnBoot: e.target.checked })} />
+          <CheckboxField label={T.sSkipHardening} hint={T.sSkipHardeningHint} checked={form.skipTestHardening} onChange={(e) => setForm({ ...form, skipTestHardening: e.target.checked })} />
+          <CheckboxField label={T.sDesignBenchmark} hint={T.sDesignBenchmarkSettingHint} checked={form.designBenchmark} onChange={(e) => setForm({ ...form, designBenchmark: e.target.checked })} />
+          <NumberRow label={T.sBudget} hint={T.sBudgetHint} min={0} max={100} step={0.5} value={form.maxBudgetUsdPerSession} onChange={(n) => setForm({ ...form, maxBudgetUsdPerSession: n || 0 })} />
         </div>
-        {(
-          [
-            ['deployReady', T.sNotifyDeployReady],
-            ['buildFailed', T.sNotifyBuildFailed],
-            ['quotaResumed', T.sNotifyQuotaResumed],
-          ] as const
-        ).map(([key, label]) => (
-          <label key={key} className={CHECK_ROW}>
-            <span>{label}</span>
-            <input
-              type="checkbox"
-              className={CHECKBOX}
+      </Section>
+
+      <Section title={T.sNotifySection}>
+        <div className="space-y-3">
+          <Field label={T.sNotifyUrl} hint={T.sNotifyUrlHint}>
+            {(p) => <Input {...p} type="url" placeholder="https://ntfy.sh/mon-sujet" value={form.notifyUrl} onChange={(e) => setForm({ ...form, notifyUrl: e.target.value })} />}
+          </Field>
+          {(
+            [
+              ['deployReady', T.sNotifyDeployReady],
+              ['buildFailed', T.sNotifyBuildFailed],
+              ['quotaResumed', T.sNotifyQuotaResumed],
+            ] as const
+          ).map(([key, label]) => (
+            <CheckboxField
+              key={key}
+              label={label}
               checked={form.notifyEvents[key]}
               onChange={(e) => setForm({ ...form, notifyEvents: { ...form.notifyEvents, [key]: e.target.checked } })}
             />
-          </label>
-        ))}
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            className="btn-ghost"
-            disabled={!form.notifyUrl.trim()}
-            aria-describedby={!form.notifyUrl.trim() ? 'notify-test-missing' : undefined}
-            onClick={() => {
-              setNotifyResult(null);
-              void api
-                .patchSettings({ notifyUrl: form.notifyUrl, notifyEvents: form.notifyEvents })
-                .then(() => {
-                  // Those two fields are now on the server: don't report them as unsaved.
-                  setBaseline((b) => JSON.stringify({ ...(JSON.parse(b) as SettingsDto), notifyUrl: form.notifyUrl, notifyEvents: form.notifyEvents }));
-                  return api.notifyTest();
-                })
-                .then(() => setNotifyResult(T.sNotifyTestOk))
-                .catch((err: Error) => setNotifyResult(`⚠️ ${err.message}`));
-            }}
-          >
-            {T.sNotifyTest}
-          </button>
-          {!form.notifyUrl.trim() && (
-            <span id="notify-test-missing" className="text-xs text-zinc-400">
-              {T.sNotifyTestMissing}
-            </span>
-          )}
-          {notifyResult && <span className={`text-xs ${notifyResult.startsWith('⚠️') ? 'text-amber-400' : 'text-emerald-400'}`}>{notifyResult}</span>}
-        </div>
-      </div>
-
-      <div className="card space-y-4 p-5">
-        <h2 className="text-sm font-semibold text-zinc-300">{T.sGithubSection}</h2>
-        <label className={CHECK_ROW}>
-          <span>{T.sGithubDefaultPrivate}</span>
-          <input
-            type="checkbox"
-            className={CHECKBOX}
-            checked={form.githubDefaultPrivate}
-            onChange={(e) => setForm({ ...form, githubDefaultPrivate: e.target.checked })}
-          />
-        </label>
-        <label className="flex items-start justify-between gap-4 text-sm">
-          <RowLabel label={T.sIssuePoll} hint={T.sIssuePollHint} />
-          <input
-            type="number"
-            min={1}
-            max={120}
-            className="input !w-24 shrink-0"
-            value={form.issuePollMinutes}
-            onChange={(e) => setForm({ ...form, issuePollMinutes: Math.max(1, Math.min(120, Number(e.target.value) || 5)) })}
-          />
-        </label>
-      </div>
-
-      <div className="card space-y-3 p-5">
-        <h2 className="text-sm font-semibold text-zinc-300">{T.sUpdateSection}</h2>
-        <p className="text-xs text-zinc-400">{T.sUpdateHint}</p>
-        <div className={`text-sm ${update?.armed ? 'text-emerald-400' : 'text-zinc-400'}`}>
-          {update?.armed && update.expiresAt ? T.sUpdateArmed(new Date(update.expiresAt).toLocaleTimeString()) : T.sUpdateClosed}
-        </div>
-        {update && update.busyProjects.length > 0 && <p className="text-xs text-amber-400">{T.sUpdateBusy(update.busyProjects.join(', '))}</p>}
-        <div className="flex gap-2">
-          <button className="btn-primary !px-3 !py-1.5 text-sm" disabled={update?.armed} onClick={() => void api.updateArm().then(setUpdate)}>
-            {T.sUpdateArm}
-          </button>
-          {update?.armed && (
-            <button className="btn-ghost !px-3 !py-1.5 text-sm" onClick={() => void api.updateDisarm().then(setUpdate)}>
-              {T.sUpdateDisarm}
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="card space-y-3 p-5">
-        <h2 className="text-sm font-semibold text-zinc-300">{T.sLanSection}</h2>
-        <label className={CHECK_ROW}>
-          <span>{T.sLanToggle}</span>
-          <input
-            type="checkbox"
-            className={CHECKBOX}
-            checked={form.exposeLan}
-            disabled={lan?.alreadyExposed}
-            onChange={(e) => setForm({ ...form, exposeLan: e.target.checked })}
-          />
-        </label>
-        <p className="text-xs text-zinc-400">{T.sLanHint}</p>
-        <p className="text-xs text-amber-400/90">{T.sLanWarning}</p>
-        {lan?.alreadyExposed && <p className="text-xs text-zinc-400">{T.sLanAlreadyExposed}</p>}
-        {lan?.enabled && lan.urls.length > 0 && (
-          <div className="text-xs text-emerald-400">
-            {T.sLanUrls}{' '}
-            {lan.urls.map((u) => (
-              <a key={u} href={u} target="_blank" rel="noreferrer" className="mr-2 underline">
-                {u}
-              </a>
-            ))}
+          ))}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              icon="send"
+              disabled={!form.notifyUrl.trim()}
+              aria-describedby={!form.notifyUrl.trim() ? 'notify-test-missing' : undefined}
+              onClick={() => {
+                setNotifyResult(null);
+                void api
+                  .patchSettings({ notifyUrl: form.notifyUrl, notifyEvents: form.notifyEvents })
+                  .then(() => {
+                    // Those two fields are now on the server: don't report them as unsaved.
+                    setBaseline((b) => JSON.stringify({ ...(JSON.parse(b) as SettingsDto), notifyUrl: form.notifyUrl, notifyEvents: form.notifyEvents }));
+                    return api.notifyTest();
+                  })
+                  .then(() => setNotifyResult({ ok: true, text: T.sNotifyTestOk }))
+                  .catch((err: Error) => setNotifyResult({ ok: false, text: err.message }));
+              }}
+            >
+              {T.sNotifyTest}
+            </Button>
+            {!form.notifyUrl.trim() && (
+              <span id="notify-test-missing" className="text-caption text-fg-muted">
+                {T.sNotifyTestMissing}
+              </span>
+            )}
           </div>
-        )}
-        {lan?.enabled && !lan.alreadyExposed && lan.urls.length === 0 && <p className="text-xs text-amber-400">{T.sLanNoInterface}</p>}
-        {lan && lan.errors.length > 0 && (
-          <p className="text-xs text-red-400">
-            {T.sLanErrors} {lan.errors.join(' · ')}
-          </p>
-        )}
-      </div>
-
-      <div className="card space-y-4 p-5">
-        <div>
-          <h2 className="text-sm font-semibold text-zinc-300">{T.sIntegrationsSection}</h2>
-          <p className="mt-1 text-xs text-zinc-400">{T.sIntegrationsHint}</p>
+          <Toast message={notifyResult?.text} tone={notifyResult?.ok ? 'success' : 'warning'} icon={notifyResult?.ok ? 'circle-check' : 'alert'} />
         </div>
+      </Section>
 
-        <div className="space-y-2 border-t border-zinc-800 pt-3">
-          <label className={CHECK_ROW}>
-            <RowLabel label={T.sIntegrationContext7} hint={T.sIntegrationContext7Hint} />
-            <input
-              type="checkbox"
-              className={CHECKBOX}
-              aria-label={T.sIntegrationContext7}
+      <Section title={T.sGithubSection}>
+        <div className="space-y-4">
+          <CheckboxField label={T.sGithubDefaultPrivate} checked={form.githubDefaultPrivate} onChange={(e) => setForm({ ...form, githubDefaultPrivate: e.target.checked })} />
+          <NumberRow label={T.sIssuePoll} hint={T.sIssuePollHint} min={1} max={120} value={form.issuePollMinutes} onChange={(n) => setForm({ ...form, issuePollMinutes: clamp(n, 1, 120, 5) })} />
+        </div>
+      </Section>
+
+      <Section title={T.sUpdateSection} description={T.sUpdateHint}>
+        <div className="space-y-3">
+          <StatusBadge
+            tone={update?.armed ? 'success' : 'neutral'}
+            icon={update?.armed ? 'circle-check' : 'lock'}
+            label={update?.armed && update.expiresAt ? T.sUpdateArmed(new Date(update.expiresAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) : T.sUpdateClosed}
+          />
+          {update && update.busyProjects.length > 0 && <p className="text-warning-fg">{T.sUpdateBusy(update.busyProjects.join(', '))}</p>}
+          {/* Secondary on purpose: « Enregistrer » is the page's only primary action. Restarting
+              pj-gen can cut a build, so it asks first. */}
+          <div className="flex flex-wrap gap-2">
+            <Button icon="download" disabled={update?.armed} onClick={() => setConfirmUpdate(true)}>
+              {T.sUpdateArm}
+            </Button>
+            {update?.armed && (
+              <Button variant="ghost" onClick={() => void api.updateDisarm().then(setUpdate)}>
+                {T.sUpdateDisarm}
+              </Button>
+            )}
+          </div>
+        </div>
+      </Section>
+
+      <Section title={T.sLanSection} description={T.sLanHint}>
+        <div className="space-y-2">
+          <CheckboxField label={T.sLanToggle} checked={form.exposeLan} disabled={lan?.alreadyExposed} onChange={(e) => setForm({ ...form, exposeLan: e.target.checked })} />
+          <Alert tone="warning" role="note">
+            {T.sLanWarning}
+          </Alert>
+          {lan?.alreadyExposed && <p className="text-fg-muted">{T.sLanAlreadyExposed}</p>}
+          {lan?.enabled && lan.urls.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-3 text-success-fg">
+              {T.sLanUrls}
+              {lan.urls.map((u) => (
+                <a key={u} href={u} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline">
+                  {u}
+                </a>
+              ))}
+            </div>
+          )}
+          {lan?.enabled && !lan.alreadyExposed && lan.urls.length === 0 && <p className="text-warning-fg">{T.sLanNoInterface}</p>}
+          {lan && lan.errors.length > 0 && (
+            <p className="text-danger-fg">
+              {T.sLanErrors} {lan.errors.join(' · ')}
+            </p>
+          )}
+        </div>
+      </Section>
+
+      <Section title={T.sIntegrationsSection} description={T.sIntegrationsHint}>
+        <div className="space-y-5">
+          <div className="space-y-2">
+            <CheckboxField
+              label={T.sIntegrationContext7}
+              hint={T.sIntegrationContext7Hint}
               checked={form.integrations.context7}
               onChange={(e) => setForm({ ...form, integrations: { ...form.integrations, context7: e.target.checked } })}
             />
-          </label>
-          <IntegrationKeyRow
-            service="context7"
-            varName={INTEGRATION_SECRET_VARS.context7}
-            present={secretsPresent.includes(INTEGRATION_SECRET_VARS.context7)}
-            value={keyInputs[INTEGRATION_SECRET_VARS.context7] ?? ''}
-            onChange={(v) => setKeyInputs({ ...keyInputs, [INTEGRATION_SECRET_VARS.context7]: v })}
-            onSave={() => void saveIntegrationKey(INTEGRATION_SECRET_VARS.context7)}
-            justSaved={keySaved === INTEGRATION_SECRET_VARS.context7}
-          />
-        </div>
-
-        <div className="space-y-2 border-t border-zinc-800 pt-3">
-          <label className={CHECK_ROW}>
-            <RowLabel label={T.sIntegrationExa} hint={T.sIntegrationExaHint} />
-            <input
-              type="checkbox"
-              className={CHECKBOX}
-              aria-label={T.sIntegrationExa}
+            <IntegrationKeyRow
+              service="Context7"
+              varName={INTEGRATION_SECRET_VARS.context7}
+              present={secretsPresent.includes(INTEGRATION_SECRET_VARS.context7)}
+              value={keyInputs[INTEGRATION_SECRET_VARS.context7] ?? ''}
+              onChange={(v) => setKeyInputs({ ...keyInputs, [INTEGRATION_SECRET_VARS.context7]: v })}
+              onSave={() => void saveIntegrationKey(INTEGRATION_SECRET_VARS.context7)}
+              justSaved={keySaved === INTEGRATION_SECRET_VARS.context7}
+            />
+          </div>
+          <div className="space-y-2">
+            <CheckboxField
+              label={T.sIntegrationExa}
+              hint={T.sIntegrationExaHint}
               checked={form.integrations.exa}
               onChange={(e) => setForm({ ...form, integrations: { ...form.integrations, exa: e.target.checked } })}
             />
-          </label>
-          <IntegrationKeyRow
-            service="EXA"
-            varName={INTEGRATION_SECRET_VARS.exa}
-            present={secretsPresent.includes(INTEGRATION_SECRET_VARS.exa)}
-            value={keyInputs[INTEGRATION_SECRET_VARS.exa] ?? ''}
-            onChange={(v) => setKeyInputs({ ...keyInputs, [INTEGRATION_SECRET_VARS.exa]: v })}
-            onSave={() => void saveIntegrationKey(INTEGRATION_SECRET_VARS.exa)}
-            justSaved={keySaved === INTEGRATION_SECRET_VARS.exa}
-          />
-        </div>
-
-        <div className="space-y-2 border-t border-zinc-800 pt-3">
-          <label className="flex items-start justify-between gap-4 text-sm">
-            <RowLabel label={T.sIntegrationMemory} hint={T.sIntegrationMemoryHint} />
-            <select
-              className="input !w-40 shrink-0"
-              value={form.integrations.memoryProvider}
-              onChange={(e) => setForm({ ...form, integrations: { ...form.integrations, memoryProvider: e.target.value as MemoryProvider } })}
-            >
-              {MEMORY_PROVIDERS.map((p) => (
-                <option key={p} value={p}>
-                  {p === 'none' ? T.sIntegrationMemoryNone : p}
-                </option>
-              ))}
-            </select>
-          </label>
-          {memoryVar && (
             <IntegrationKeyRow
-              service={memoryProvider}
-              varName={memoryVar}
-              present={secretsPresent.includes(memoryVar)}
-              value={keyInputs[memoryVar] ?? ''}
-              onChange={(v) => setKeyInputs({ ...keyInputs, [memoryVar]: v })}
-              onSave={() => void saveIntegrationKey(memoryVar)}
-              justSaved={keySaved === memoryVar}
+              service="Exa"
+              varName={INTEGRATION_SECRET_VARS.exa}
+              present={secretsPresent.includes(INTEGRATION_SECRET_VARS.exa)}
+              value={keyInputs[INTEGRATION_SECRET_VARS.exa] ?? ''}
+              onChange={(v) => setKeyInputs({ ...keyInputs, [INTEGRATION_SECRET_VARS.exa]: v })}
+              onSave={() => void saveIntegrationKey(INTEGRATION_SECRET_VARS.exa)}
+              justSaved={keySaved === INTEGRATION_SECRET_VARS.exa}
             />
-          )}
+          </div>
+          <div className="space-y-2">
+            <Field label={T.sIntegrationMemory} hint={T.sIntegrationMemoryHint} inline>
+              {(p) => (
+                <Select
+                  {...p}
+                  value={form.integrations.memoryProvider}
+                  onChange={(e) => setForm({ ...form, integrations: { ...form.integrations, memoryProvider: e.target.value as MemoryProvider } })}
+                >
+                  {MEMORY_PROVIDERS.map((m) => (
+                    <option key={m} value={m}>
+                      {m === 'none' ? T.sIntegrationMemoryNone : (MEMORY_LABELS[m] ?? m)}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            {memoryVar && (
+              <IntegrationKeyRow
+                service={MEMORY_LABELS[memoryProvider] ?? memoryProvider}
+                varName={memoryVar}
+                present={secretsPresent.includes(memoryVar)}
+                value={keyInputs[memoryVar] ?? ''}
+                onChange={(v) => setKeyInputs({ ...keyInputs, [memoryVar]: v })}
+                onSave={() => void saveIntegrationKey(memoryVar)}
+                justSaved={keySaved === memoryVar}
+              />
+            )}
+          </div>
         </div>
-      </div>
+      </Section>
 
       {/* Folded content is not rendered at all: closed, it still filled the accessibility tree with
           ~60 unlabelled model options. */}
-      <details className="card p-5" open={advancedOpen} onToggle={(e) => setAdvancedOpen((e.currentTarget as HTMLDetailsElement).open)}>
-        <summary className="flex min-h-11 cursor-pointer list-none items-start gap-1.5 text-sm font-semibold text-zinc-300 [&::-webkit-details-marker]:hidden">
-          <span aria-hidden="true" className="inline-block w-3">
-            {advancedOpen ? '▾' : '▸'}
-          </span>
+      <Card as="section" aria-label={T.sAdvanced}>
+        <button type="button" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((o) => !o)} className="flex min-h-11 w-full items-start gap-2 rounded-md text-left">
+          <Icon name={advancedOpen ? 'chevron-down' : 'chevron-right'} className="mt-1 text-fg-muted" />
           <span>
-            {T.sAdvanced}
-            <span className="mt-0.5 block text-xs font-normal text-zinc-400">{T.sAdvancedHint}</span>
+            <span className="block text-title font-semibold text-fg">{T.sAdvanced}</span>
+            <span className="mt-0.5 block text-fg-muted">{T.sAdvancedHint}</span>
           </span>
-        </summary>
-      {advancedOpen && (
-      <div className="mt-4 space-y-6">
-      <div>
-        <h2 className="mb-1 text-sm font-semibold text-zinc-300">{T.sStepModels}</h2>
-        <p className="mb-3 text-xs text-zinc-400">{T.sStepModelsHint}</p>
-        <div className="space-y-2">
-          {Object.entries(form.stepModels).map(([key, model]) => (
-            <div key={key} className="flex items-center gap-3 text-sm">
-              <label htmlFor={`step-model-${key}`} className="w-44 text-zinc-300">
-                {ALL_STEP_LABELS[key] ?? key}
-                <span className="sr-only"> — {T.model}</span>
-              </label>
-              <select
-                id={`step-model-${key}`}
-                className="input !w-32"
-                value={model}
-                onChange={(e) => setForm({ ...form, stepModels: { ...form.stepModels, [key]: e.target.value as ModelName } })}
-              >
-                {MODEL_NAMES.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
+        </button>
+        {advancedOpen && (
+          <div className="mt-5 space-y-8">
+            <div>
+              <h3 className="font-semibold text-fg">{T.sStepModels}</h3>
+              <p className="mb-3 mt-0.5 text-fg-muted">{T.sStepModelsHint}</p>
+              <div className="space-y-2">
+                {Object.entries(form.stepModels).map(([key, model]) => (
+                  <div key={key} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <label htmlFor={`step-model-${key}`} className="w-full text-fg-soft sm:w-52">
+                      {ALL_STEP_LABELS[key] ?? key}
+                      <span className="sr-only"> — {T.model}</span>
+                    </label>
+                    <Select
+                      id={`step-model-${key}`}
+                      value={model}
+                      onChange={(e) => setForm({ ...form, stepModels: { ...form.stepModels, [key]: e.target.value as ModelName } })}
+                    >
+                      {MODEL_NAMES.map((m) => (
+                        <option key={m} value={m}>
+                          {MODEL_SHORT[m] ?? m}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
                 ))}
-              </select>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <h2 className="mb-1 text-sm font-semibold text-zinc-300">{T.sCaps}</h2>
-        <p className="mb-3 text-xs text-zinc-400">{T.sCapsHint}</p>
-        <div className="space-y-2">
-          {Object.entries(form.stepCaps).map(([key, cap]) => {
-            const step = ALL_STEP_LABELS[key] ?? key;
-            return (
-              <div key={key} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                <span className="w-44 text-zinc-300">{step}</span>
-                <label className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    min={1}
-                    className="input !w-20"
-                    aria-label={T.sCapsTurns(step)}
-                    value={cap.turns}
-                    onChange={(e) =>
-                      setForm({ ...form, stepCaps: { ...form.stepCaps, [key]: { ...cap, turns: Math.max(1, Number(e.target.value) || 1) } } })
-                    }
-                  />
-                  <span className="text-xs text-zinc-400" aria-hidden="true">
-                    échanges
-                  </span>
-                </label>
-                <label className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    min={1}
-                    className="input !w-20"
-                    aria-label={T.sCapsMinutes(step)}
-                    value={cap.timeoutMin}
-                    onChange={(e) =>
-                      setForm({ ...form, stepCaps: { ...form.stepCaps, [key]: { ...cap, timeoutMin: Math.max(1, Number(e.target.value) || 1) } } })
-                    }
-                  />
-                  <span className="text-xs text-zinc-400" aria-hidden="true">
-                    min
-                  </span>
-                </label>
               </div>
-            );
-          })}
-        </div>
-      </div>
-      </div>
-      )}
-      </details>
+            </div>
 
-      {/* Always-visible save bar: the action must not hide at the bottom of a long page. */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-800 bg-zinc-950/95 backdrop-blur">
-        <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-end gap-3 px-4 py-3">
-          <span role="status" aria-live="polite" className="mr-auto text-sm">
-            {error ? (
-              <span className="text-red-400">{T.sSaveError(error)}</span>
-            ) : dirty ? (
-              <span className="text-amber-300">● {T.sDirty}</span>
-            ) : savedAt ? (
-              <span className="text-emerald-400">{T.sSavedAt(fmtTime(savedAt))}</span>
-            ) : (
-              <span className="text-zinc-400">{T.sNoChanges}</span>
-            )}
-          </span>
-          <button className="btn-primary" disabled={saving} onClick={() => void save()}>
-            {saving ? T.sSaving : T.save}
-          </button>
-        </div>
-      </div>
+            <div>
+              <h3 className="font-semibold text-fg">{T.sCaps}</h3>
+              <p className="mb-3 mt-0.5 text-fg-muted">{T.sCapsHint}</p>
+              <div className="space-y-2">
+                {Object.entries(form.stepCaps).map(([key, cap]) => {
+                  const step = ALL_STEP_LABELS[key] ?? key;
+                  return (
+                    <div key={key} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="w-full text-fg-soft sm:w-52">{step}</span>
+                      <label className="flex items-center gap-1.5">
+                        <Input
+                          type="number"
+                          min={1}
+                          className="!w-24"
+                          aria-label={T.sCapsTurns(step)}
+                          value={cap.turns}
+                          onChange={(e) => setForm({ ...form, stepCaps: { ...form.stepCaps, [key]: { ...cap, turns: Math.max(1, Number(e.target.value) || 1) } } })}
+                        />
+                        <span className="text-caption text-fg-muted" aria-hidden="true">
+                          {T.sCapsTurnsUnit}
+                        </span>
+                      </label>
+                      <label className="flex items-center gap-1.5">
+                        <Input
+                          type="number"
+                          min={1}
+                          className="!w-24"
+                          aria-label={T.sCapsMinutes(step)}
+                          value={cap.timeoutMin}
+                          onChange={(e) => setForm({ ...form, stepCaps: { ...form.stepCaps, [key]: { ...cap, timeoutMin: Math.max(1, Number(e.target.value) || 1) } } })}
+                        />
+                        <span className="text-caption text-fg-muted" aria-hidden="true">
+                          min
+                        </span>
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      {/* Always-visible save bar: the page's single primary action never hides at the bottom. */}
+      <StickyActionBar
+        fixed
+        status={
+          error ? (
+            <span className="text-danger-fg">{T.sSaveError(error)}</span>
+          ) : dirty ? (
+            <span className="flex items-center gap-2 text-warning-fg">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-warning-solid" />
+              {T.sDirty}
+            </span>
+          ) : savedAt ? (
+            <span className="flex items-center gap-2 text-success-fg">
+              <Icon name="circle-check" />
+              {T.sSavedAt(fmtTime(savedAt))}
+            </span>
+          ) : (
+            <span className="text-fg-muted">{T.sNoChanges}</span>
+          )
+        }
+      >
+        <Button variant="primary" icon="check" busy={saving} busyLabel={T.sSaving} onClick={() => void save()}>
+          {T.save}
+        </Button>
+      </StickyActionBar>
+
+      {confirmUpdate && (
+        <ConfirmDialog
+          title={T.sUpdateConfirmTitle}
+          description={update && update.busyProjects.length > 0 ? `${T.sUpdateConfirmDesc} ${T.sUpdateBusy(update.busyProjects.join(', '))}` : T.sUpdateConfirmDesc}
+          confirmLabel={T.sUpdateArm}
+          cancelLabel={T.back}
+          confirmVariant={update && update.busyProjects.length > 0 ? 'danger' : 'primary'}
+          onClose={() => setConfirmUpdate(false)}
+          onConfirm={() => {
+            setConfirmUpdate(false);
+            void api.updateArm().then(setUpdate);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -521,25 +448,18 @@ function IntegrationKeyRow(props: {
   onSave: () => void;
   justSaved: boolean;
 }) {
-  const inputId = `integration-key-${props.varName}`;
   return (
-    <div className="flex flex-wrap items-center gap-2 pl-1 text-sm">
-      <label htmlFor={inputId} className="w-36 shrink-0 text-zinc-300">
-        {T.sIntegrationKeyFor(props.service)}
-      </label>
-      <input
-        id={inputId}
-        type="password"
-        autoComplete="off"
-        className="input min-h-11 min-w-0 flex-1 sm:min-h-0"
-        placeholder={T.sIntegrationKeyPlaceholder}
-        value={props.value}
-        onChange={(e) => props.onChange(e.target.value)}
-      />
-      <button className="btn-ghost min-h-11 justify-center sm:min-h-0 sm:py-2" disabled={!props.value.trim()} title={!props.value.trim() ? T.sIntegrationKeyPlaceholder : undefined} onClick={props.onSave}>
+    <div className="flex flex-col gap-2 rounded-md bg-surface-2 p-3 sm:flex-row sm:items-end">
+      <Field label={T.sIntegrationKeyFor(props.service)} className="min-w-0 flex-1">
+        {(p) => (
+          <Input {...p} type="password" autoComplete="off" placeholder={T.sIntegrationKeyPlaceholder} value={props.value} onChange={(e) => props.onChange(e.target.value)} />
+        )}
+      </Field>
+      <Button disabled={!props.value.trim()} icon="key" title={!props.value.trim() ? T.sIntegrationKeyPlaceholder : undefined} onClick={props.onSave}>
         {T.sIntegrationKeySave}
-      </button>
-      <span role="status" className={props.present ? 'text-emerald-400' : 'text-zinc-400'}>
+      </Button>
+      <span role="status" className={cx('flex min-h-11 items-center gap-1.5 text-caption', props.present || props.justSaved ? 'text-success-fg' : 'text-fg-muted')}>
+        {(props.present || props.justSaved) && <Icon name="circle-check" size={14} />}
         {props.justSaved ? T.sIntegrationKeySaved : props.present ? T.sIntegrationKeySet : T.sIntegrationKeyMissing}
       </span>
     </div>

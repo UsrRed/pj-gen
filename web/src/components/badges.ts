@@ -1,26 +1,57 @@
-import type { MicroRequestDto } from '@pjgen/shared';
+import type { AccessStatus, MicroRequestDto, ProjectStatus, TaskPhase } from '@pjgen/shared';
+import type { Tone } from '../ui/index.js';
 
-/** Pill styles for GitHub issue decisions (GithubPage, IssuePage). */
-export const DECISION_STYLE: Record<string, string> = {
-  pending: 'bg-zinc-500/15 text-zinc-300',
-  skipped: 'bg-zinc-600/15 text-zinc-500',
-  queued: 'bg-sky-500/15 text-sky-300',
-  fixing: 'bg-indigo-500/15 text-indigo-300',
-  ci_running: 'bg-cyan-500/15 text-cyan-300',
-  fixed: 'bg-emerald-500/15 text-emerald-300',
-  failed: 'bg-red-500/15 text-red-300',
-  needs_clarification: 'bg-amber-500/15 text-amber-300',
-  escalated: 'bg-violet-500/15 text-violet-300',
-  awaiting_reply: 'bg-amber-500/15 text-amber-300',
-  blocked_security: 'bg-red-700/20 text-red-400',
+/** Semantic tone of each project status: same colour in the list, the project page and GitHub. */
+export const STATUS_TONES: Record<ProjectStatus, Tone> = {
+  draft: 'info',
+  spec_ready: 'info',
+  queued: 'neutral',
+  building: 'accent',
+  paused_limit: 'warning',
+  paused_user: 'warning',
+  interrupted: 'warning',
+  failed: 'danger',
+  awaiting_deploy_approval: 'success',
+  deploying: 'accent',
+  deploy_failed: 'danger',
+  deployed: 'success',
+  canceled: 'neutral',
 };
 
-/** Pill styles for micro-request statuses (ProjectPage, IssuePage). */
-export const MICRO_STATUS_STYLE: Record<MicroRequestDto['status'], string> = {
-  pending: 'bg-zinc-500/15 text-zinc-300',
-  task_created: 'bg-indigo-500/15 text-indigo-300',
-  done: 'bg-emerald-500/15 text-emerald-300',
-  failed: 'bg-red-500/15 text-red-300',
-  needs_clarification: 'bg-amber-500/15 text-amber-300',
-  escalated: 'bg-violet-500/15 text-violet-300',
+/** GitHub issue decisions (GithubPage, IssuePage). */
+export const DECISION_TONES: Record<string, Tone> = {
+  pending: 'neutral',
+  skipped: 'neutral',
+  queued: 'info',
+  fixing: 'accent',
+  ci_running: 'accent',
+  fixed: 'success',
+  failed: 'danger',
+  needs_clarification: 'warning',
+  escalated: 'info',
+  awaiting_reply: 'warning',
+  blocked_security: 'danger',
+};
+
+/** Micro-request statuses (ProjectPage, IssuePage). */
+export const MICRO_STATUS_TONES: Record<MicroRequestDto['status'], Tone> = {
+  pending: 'neutral',
+  task_created: 'accent',
+  done: 'success',
+  failed: 'danger',
+  needs_clarification: 'warning',
+  escalated: 'info',
+};
+
+export const ACCESS_STATUS_TONES: Record<AccessStatus, Tone> = {
+  needed: 'warning',
+  provided: 'success',
+  skipped: 'neutral',
+};
+
+/** Task phases are information, not states: neutral except the two barrier phases. */
+export const TASK_PHASE_TONES: Record<TaskPhase, Tone> = {
+  foundation: 'info',
+  core: 'neutral',
+  polish: 'neutral',
 };

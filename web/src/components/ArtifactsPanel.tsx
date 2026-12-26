@@ -5,15 +5,17 @@ import { api } from '../api/client.js';
 import { useStore } from '../store/useStore.js';
 import { fmtSize, localizeStamps } from '../lib/format.js';
 import { T } from '../i18n/fr.js';
+import { Alert, Button, Card, cx, Icon } from '../ui/index.js';
 
 /** One folder: a single open/closed chevron (the browser's own marker is hidden, it doubled ours). */
 function DirNode({ node, onOpen, depth, selected }: { node: ArtifactNode; onOpen: (p: string) => void; depth: number; selected: string | null }) {
   const [open, setOpen] = useState(depth < 1);
   return (
     <details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
-      <summary className="flex min-h-8 cursor-pointer list-none select-none items-center gap-1.5 py-0.5 text-sm text-zinc-300 hover:text-zinc-100 [&::-webkit-details-marker]:hidden">
-        <span aria-hidden="true" className="inline-block w-3 text-zinc-400">{open ? '▾' : '▸'}</span>
-        {node.name}/
+      <summary className="flex min-h-9 cursor-pointer list-none select-none items-center gap-1.5 rounded-sm px-1 text-fg-soft hover:bg-surface-2 hover:text-fg pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+        <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} className="text-fg-muted" />
+        <Icon name="folder" size={14} className="text-fg-muted" />
+        {node.name}
       </summary>
       {node.children && <Tree nodes={node.children} onOpen={onOpen} depth={depth + 1} selected={selected} />}
     </details>
@@ -22,20 +24,24 @@ function DirNode({ node, onOpen, depth, selected }: { node: ArtifactNode; onOpen
 
 function Tree({ nodes, onOpen, depth = 0, selected }: { nodes: ArtifactNode[]; onOpen: (p: string) => void; depth?: number; selected: string | null }) {
   return (
-    <ul className={depth ? 'ml-3 border-l border-zinc-800 pl-2' : ''}>
+    <ul className={depth ? 'ml-3 border-l border-line pl-2' : ''}>
       {nodes.map((n) => (
         <li key={n.path}>
           {n.type === 'dir' ? (
             <DirNode node={n} onOpen={onOpen} depth={depth} selected={selected} />
           ) : (
             <button
-              className={`flex w-full items-center justify-between gap-2 rounded px-1 py-0.5 text-left text-sm hover:bg-zinc-800/60 ${
-                selected === n.path ? 'bg-zinc-800 text-indigo-300' : 'text-zinc-300'
-              }`}
+              type="button"
+              aria-current={selected === n.path ? 'true' : undefined}
+              className={cx(
+                'flex min-h-9 w-full items-center gap-1.5 rounded-sm px-1 text-left hover:bg-surface-2 pointer-coarse:min-h-11',
+                selected === n.path ? 'bg-surface-3 text-fg' : 'text-fg-soft',
+              )}
               onClick={() => onOpen(n.path)}
             >
-              <span className="truncate">{n.name}</span>
-              <span className="shrink-0 text-[11px] text-zinc-400">{fmtSize(n.size)}</span>
+              <Icon name="file" size={14} className="text-fg-muted" />
+              <span className="min-w-0 flex-1 truncate">{n.name}</span>
+              <span className="shrink-0 text-caption text-fg-muted">{fmtSize(n.size)}</span>
             </button>
           )}
         </li>
@@ -62,26 +68,32 @@ function WorkspaceBar({ projectId, workspacePath }: { projectId: string; workspa
 
   return (
     <div className="lg:col-span-2">
-      <div className="card flex flex-wrap items-center gap-2 px-3 py-2">
-        <span className="text-xs text-zinc-500">{T.workspace} :</span>
-        <code id="pjgen-workspace-path" className="min-w-0 flex-1 select-all truncate rounded bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-300">
+      <Card padding="sm" className="flex flex-wrap items-center gap-2">
+        <span className="text-caption text-fg-muted">{T.workspace} :</span>
+        <code id="pjgen-workspace-path" className="min-w-0 flex-1 select-all truncate rounded-sm bg-page px-2 py-1.5 font-mono text-caption text-fg-soft">
           {workspacePath}
         </code>
-        <button className="btn-ghost !px-2.5 !py-1 !text-xs" onClick={() => void copy()}>
+        <Button size="sm" variant="ghost" icon={copied ? 'check' : 'copy'} onClick={() => void copy()}>
           {copied ? T.copied : T.copyPath}
-        </button>
-        <button
-          className="btn-ghost !px-2.5 !py-1 !text-xs"
-          title="Ouvre le gestionnaire de fichiers sur la machine qui héberge pj-gen"
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="folder"
+          title={T.openFolderHint}
           onClick={() => {
             setOpenError(null);
             void api.openFolder(projectId).catch((e) => setOpenError((e as Error).message));
           }}
         >
           {T.openFolder}
-        </button>
-      </div>
-      {openError && <div className="mt-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">{openError}</div>}
+        </Button>
+      </Card>
+      {openError && (
+        <Alert tone="warning" className="mt-2">
+          {openError}
+        </Alert>
+      )}
     </div>
   );
 }
@@ -118,8 +130,8 @@ export function ArtifactsPanel({ projectId, workspacePath }: { projectId: string
   // Plain-language entry points, the end-of-build report first: nobody should have to guess file names.
   const shortcuts = [
     { label: T.artifactsReport, hint: T.artifactsReportHint, path: docPath('FEATURE_AUDIT.md') },
-    { label: T.artifactsSpec, hint: 'Ce qui a été demandé et validé', path: docPath('SPEC.md') },
-    { label: T.artifactsProgress, hint: 'Ce qui a été fait, étape par étape', path: docPath('PROGRESS.md') },
+    { label: T.artifactsSpec, hint: T.artifactsSpecHint, path: docPath('SPEC.md') },
+    { label: T.artifactsProgress, hint: T.artifactsProgressHint, path: docPath('PROGRESS.md') },
   ].filter((s): s is { label: string; hint: string; path: string } => s.path !== null);
 
   useEffect(() => {
@@ -136,24 +148,26 @@ export function ArtifactsPanel({ projectId, workspacePath }: { projectId: string
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_1fr]">
       <WorkspaceBar projectId={projectId} workspacePath={workspacePath} />
-      <div className="card max-h-[calc(100vh-16rem)] overflow-y-auto p-3">
-        {tree.length === 0 && <div className="text-sm text-zinc-400">{T.loading}</div>}
+      <Card padding="sm" as="nav" aria-label={T.artifactsNav} className="max-h-[calc(100vh-16rem)] overflow-y-auto">
+        {tree.length === 0 && <div className="text-fg-muted">{T.loading}</div>}
         {shortcuts.length > 0 && (
-          <div className="mb-3 border-b border-zinc-800 pb-3">
-            <h3 className="mb-1.5 text-sm font-semibold text-zinc-300">{T.artifactsShortcuts}</h3>
+          <div className="mb-3 pb-1">
+            <h3 className="mb-1.5 px-1 font-semibold text-fg">{T.artifactsShortcuts}</h3>
             <ul className="space-y-1">
               {shortcuts.map((s) => (
                 <li key={s.path}>
                   <button
-                    className={`flex min-h-11 w-full flex-col justify-center rounded px-2 py-1 text-left hover:bg-zinc-800/60 ${
-                      selected === s.path ? 'bg-zinc-800 text-indigo-300' : 'text-zinc-200'
-                    }`}
+                    type="button"
+                    className={cx(
+                      'flex min-h-11 w-full flex-col justify-center rounded-md px-2 py-1 text-left hover:bg-surface-2',
+                      selected === s.path ? 'bg-surface-3 text-fg' : 'text-fg-soft',
+                    )}
                     aria-label={`${s.label} — ${s.hint}`}
                     aria-current={selected === s.path ? 'true' : undefined}
                     onClick={() => setSelected(s.path)}
                   >
-                    <span className="block text-sm font-medium">{s.label}</span>
-                    <span className="block text-xs text-zinc-400">{s.hint}</span>
+                    <span className="block font-medium">{s.label}</span>
+                    <span className="block text-caption text-fg-muted">{s.hint}</span>
                   </button>
                 </li>
               ))}
@@ -161,23 +175,23 @@ export function ArtifactsPanel({ projectId, workspacePath }: { projectId: string
           </div>
         )}
         <Tree nodes={tree} onOpen={setSelected} selected={selected} />
-      </div>
-      <div className="card max-h-[calc(100vh-16rem)] overflow-y-auto p-4">
-        {error && <div className="text-sm text-red-400">{error}</div>}
-        {!selected && !error && <div className="text-sm text-zinc-400">{T.noSpec}</div>}
+      </Card>
+      <Card className="max-h-[calc(100vh-16rem)] overflow-y-auto" tabIndex={0} aria-label={selectedShortcut?.label ?? selected ?? T.noSpec}>
+        {error && <Alert tone="danger">{error}</Alert>}
+        {!selected && !error && <div className="text-fg-muted">{T.noSpec}</div>}
         {selected && !error && (
           <>
-            <div className="mb-2 border-b border-zinc-800 pb-2 text-xs text-zinc-400">
+            <div className="mb-3 text-caption text-fg-muted">
               {/* A key document reads by its name; the file path is only shown for raw files. */}
               {selectedShortcut ? (
-                <h3 className="text-sm font-semibold text-zinc-200" title={selected}>
+                <h3 className="text-title font-semibold text-fg" title={selected}>
                   {selectedShortcut.label}
-                  {truncated ? <span className="ml-1 font-normal text-zinc-400">(tronqué)</span> : null}
+                  {truncated ? <span className="ml-1 text-caption font-normal text-fg-muted">{T.truncated}</span> : null}
                 </h3>
               ) : (
                 <p>
                   <span className="font-mono">{selected}</span>
-                  {truncated ? ' (tronqué)' : ''}
+                  {truncated ? ` ${T.truncated}` : ''}
                 </p>
               )}
             </div>
@@ -186,11 +200,11 @@ export function ArtifactsPanel({ projectId, workspacePath }: { projectId: string
                 <Markdown>{localizeStamps(content)}</Markdown>
               </div>
             ) : (
-              <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-xs text-zinc-300">{content}</pre>
+              <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-caption text-fg-soft">{content}</pre>
             )}
           </>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

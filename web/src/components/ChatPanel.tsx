@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { ChatMessageDto } from '@pjgen/shared';
 import { Markdown } from './Markdown.js';
 import { api } from '../api/client.js';
-import { SIZE_BADGES, SIZE_LABELS, T } from '../i18n/fr.js';
+import { SIZE_LABELS, T } from '../i18n/fr.js';
 import { fmtTime } from '../lib/format.js';
+import { Alert, Badge, Button, Card, cx, Icon, Textarea } from '../ui/index.js';
 
 interface Props {
   projectId: string;
@@ -20,13 +21,21 @@ interface Props {
   draftHint?: string;
 }
 
+/** Server notices start with a status glyph (« ⏳ Génération… »): the icon replaces it. */
+const LEADING_GLYPH = /^[\p{Extended_Pictographic}\u2190-\u27BF\uFE0F\s]+/u;
+
+/**
+ * The conversation flows with the page (no inner scrolling box) and opens on the last exchange —
+ * the assistant's current questions are visible on arrival without any automatic scroll; the
+ * history is one click away. Only the reply field sticks to the bottom of the screen.
+ */
 export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, headerActions, emptyHint, sendSecondary, draftHint }: Props) {
   const [input, setInput] = useState('');
   // A typed reply makes « Envoyer » the move to make, whatever else the parent would promote.
   const hasDraft = input.trim().length > 0 && !disabled;
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const all = messages.filter((m) => m.sessionKind === kind);
   // A "⏳ … en cours" notice is superseded by whatever came after it: only the result stays in the thread.
   const list = all.filter((m, i) => !(m.role === 'system' && m.content.startsWith('⏳') && i < all.length - 1));
@@ -44,34 +53,11 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
     .join('\n');
   const isAnswered = (q: string) => repeated || answeredText.includes(q.toLowerCase().slice(0, 40));
 
-  // The card ends at the bottom of the screen (page scrolled to the top): the reply field and
-  // « Générer la spécification » are always whole in the first screen, the thread scrolls inside.
-  const cardRef = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const fit = () => {
-      const el = cardRef.current;
-      if (!el) return;
-      const top = el.getBoundingClientRect().top + window.scrollY;
-      const avail = window.innerHeight - top - 16;
-      // Pushed far down (SPEC preview above it): a near full-screen card once scrolled to.
-      setHeight(avail >= 320 ? avail : Math.max(320, Math.min(window.innerHeight - 96, 640)));
-    };
-    fit();
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, [list.length]);
-
-  // Scroll the thread itself, never the page: scrollIntoView moved the whole window and hid the
-  // project title, the tabs and the SPEC heading under the sticky header. A last assistant message
-  // taller than the thread is shown from its top — its questions, not the bottom of a cut bubble.
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const last = el.querySelector<HTMLElement>('[data-last-assistant="true"]');
-    if (last && !waitingReply && last.offsetHeight > el.clientHeight - 32) el.scrollTop = Math.max(0, last.offsetTop - 12);
-    else el.scrollTop = el.scrollHeight;
-  }, [list.length, height, waitingReply]);
+  // Last exchange: the message before the last assistant turn (usually the user's answer), then everything after.
+  const lastAssistantIdx = lastAssistant ? list.indexOf(lastAssistant) : -1;
+  const start = lastAssistantIdx > 0 ? lastAssistantIdx - 1 : 0;
+  const hiddenCount = showHistory ? 0 : start;
+  const shown = list.slice(hiddenCount);
 
   const send = async (text?: string) => {
     const content = (text ?? input).trim();
@@ -88,84 +74,101 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
     }
   };
 
+  const size = lastAssistant?.structured?.suggested_size;
+  const questions = lastAssistant?.structured?.open_questions ?? [];
+
   return (
-    <div ref={cardRef} className="card flex min-h-80 flex-col" style={{ height: height ?? undefined }}>
-      <div ref={scrollRef} className="relative min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-        {list.length === 0 && <div className="py-8 text-center text-sm text-zinc-500">{emptyHint ?? T.emptyChat}</div>}
-        {list.map((m) => (
-          <div
-            key={m.id}
-            data-last-assistant={m === lastAssistant ? 'true' : undefined}
-            className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
-          >
-            {m.role === 'system' ? (
-              <div className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-center text-xs text-zinc-400">{m.content}</div>
-            ) : (
-              <div
-                className={`max-w-[85%] rounded-2xl px-4 py-2.5 ${
-                  // Tinted, not saturated: the user's own words must not outweigh the assistant's questions.
-                  m.role === 'user' ? 'border border-indigo-500/30 bg-indigo-500/15 text-zinc-100' : 'border border-zinc-800 bg-zinc-900'
-                }`}
-              >
-                <div className="prose-chat">
-                  <Markdown>{m.content}</Markdown>
+    <Card padding="none" as="section" aria-label={kind === 'cadrage' ? T.chatTitleCadrage : T.chatTitleDeploy}>
+      <div className="space-y-3 p-4">
+        {list.length === 0 && <div className="py-6 text-center text-fg-muted">{emptyHint ?? T.emptyChat}</div>}
+        {hiddenCount > 0 && (
+          <Button variant="ghost" size="sm" icon="chevron-up" onClick={() => setShowHistory(true)}>
+            {T.chatShowHistory(hiddenCount)}
+          </Button>
+        )}
+        <ol className="space-y-3" aria-live="polite" aria-relevant="additions">
+          {shown.map((m) => (
+            <li key={m.id} className={cx('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
+              {m.role === 'system' ? (
+                <div className="flex w-full items-center justify-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-center text-caption text-fg-muted">
+                  <Icon name="clock" />
+                  {m.content.replace(LEADING_GLYPH, '')}
                 </div>
-                <div className={`mt-1 text-right text-xs ${m.role === 'user' ? 'text-indigo-200' : 'text-zinc-400'}`}>{fmtTime(m.createdAt)}</div>
-              </div>
+              ) : (
+                <div
+                  className={cx(
+                    'max-w-[92%] rounded-lg px-4 py-3 sm:max-w-[85%]',
+                    // Tinted, not saturated: the user's own words must not outweigh the assistant's questions.
+                    m.role === 'user' ? 'bg-accent-bg text-fg' : 'bg-surface-2',
+                  )}
+                >
+                  <span className="sr-only">{m.role === 'user' ? T.chatYou : T.chatAssistant} : </span>
+                  <div className="prose-chat">
+                    <Markdown>{m.content}</Markdown>
+                  </div>
+                  <div className="mt-1 text-right text-caption text-fg-muted">{fmtTime(m.createdAt)}</div>
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+        {waitingReply && (
+          <div className="flex items-center gap-2 text-fg-muted" role="status">
+            <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-accent-solid" />
+            {T.loading}
+          </div>
+        )}
+
+        {size && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1" title={lastAssistant?.structured?.size_rationale ?? undefined}>
+            <span className="text-fg-muted">{T.sizeProposed} :</span>
+            <Badge tone="neutral">{SIZE_LABELS[size]}</Badge>
+            {lastAssistant?.structured?.size_rationale && (
+              <span className="min-w-0 truncate text-caption text-fg-muted">{lastAssistant.structured.size_rationale}</span>
             )}
           </div>
-        ))}
-        {waitingReply && (
-          <div className="flex items-center gap-2 text-sm text-zinc-500">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-indigo-400" />
-            {T.loading}
+        )}
+
+        {questions.length > 0 && (
+          <div>
+            {repeated && <div className="mb-2 text-warning-fg">{T.sameQuestions}</div>}
+            {/* One sideways-scrolling row: the quick replies never push the conversation off screen. */}
+            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:thin]">
+              {questions.slice(0, 5).map((q, i) => {
+                const done = isAnswered(q);
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    className={cx(
+                      'inline-flex min-h-11 max-w-[18rem] shrink-0 items-center gap-1.5 rounded-md bg-surface-2 px-3 text-left hover:bg-surface-3',
+                      done ? 'text-fg-muted' : 'text-fg-soft',
+                    )}
+                    onClick={() => setInput((cur) => (cur ? `${cur}\n${q} ` : `${q} `))}
+                    title={done ? `${q} (${T.questionAnswered})` : T.chatInsertQuestion}
+                  >
+                    {done && <Icon name="check" className="text-success-fg" />}
+                    <span className="truncate">{q}</span>
+                    {done && <span className="sr-only"> ({T.questionAnswered})</span>}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>
 
-      {lastAssistant?.structured?.suggested_size && (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-zinc-800 px-4 py-2 text-sm">
-          <span className="text-zinc-400">{T.sizeProposed} :</span>
-          <span className={`rounded border px-2 py-0.5 font-medium ${SIZE_BADGES[lastAssistant.structured.suggested_size]}`}>
-            {SIZE_LABELS[lastAssistant.structured.suggested_size]}
-          </span>
-          {lastAssistant.structured.size_rationale && (
-            <span className="min-w-0 break-words text-zinc-400">{lastAssistant.structured.size_rationale}</span>
-          )}
-        </div>
-      )}
-
-      {lastAssistant?.structured?.open_questions && lastAssistant.structured.open_questions.length > 0 && (
-        <div className="border-t border-zinc-800 px-4 py-2">
-          {repeated && <div className="mb-2 text-xs text-amber-300">{T.sameQuestions}</div>}
-          <div className="flex flex-wrap gap-2">
-            {lastAssistant.structured.open_questions.slice(0, 5).map((q, i) => {
-              const done = isAnswered(q);
-              return (
-                <button
-                  key={i}
-                  className={`min-h-11 rounded-full border px-3 py-1.5 text-left text-sm hover:bg-zinc-800 ${
-                    done ? 'border-emerald-500/30 text-zinc-400' : 'border-zinc-700 text-zinc-300'
-                  }`}
-                  onClick={() => setInput((cur) => (cur ? `${cur}\n${q} ` : `${q} `))}
-                  title={done ? `${q} (${T.questionAnswered})` : 'Insérer dans le champ de réponse'}
-                >
-                  {done && <span className="mr-1 text-emerald-400">✓</span>}
-                  {q.length > 60 ? `${q.slice(0, 60)}…` : q}
-                  {done && <span className="sr-only"> ({T.questionAnswered})</span>}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      <div className="border-t border-zinc-800 p-3">
-        {disabled && disabledHint && <div className="mb-2 text-xs text-amber-300">{disabledHint}</div>}
-        {error && <div className="mb-2 text-xs text-red-400">{error}</div>}
-        <div className="flex flex-wrap items-end gap-2">
-          <textarea
-            className="input max-h-40 min-h-[2.6rem] min-w-0 basis-full resize-y sm:flex-1 sm:basis-0"
+      {/* Sticky composer: the reply field and the next step stay on screen while reading. */}
+      <div className="sticky bottom-0 z-20 rounded-b-lg bg-surface-1/95 p-3 shadow-overlay backdrop-blur" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+        {disabled && disabledHint && <div className="mb-2 text-caption text-warning-fg">{disabledHint}</div>}
+        {error && (
+          <Alert tone="danger" className="mb-2">
+            {error}
+          </Alert>
+        )}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <Textarea
+            className="max-h-48 min-h-20 sm:min-h-11 sm:flex-1"
             aria-label={T.chatPlaceholder}
             placeholder={T.chatPlaceholder}
             value={input}
@@ -178,18 +181,22 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
               }
             }}
           />
-          <button
-            className={`min-h-11 justify-center ${sendSecondary && !hasDraft ? 'btn-ghost' : 'btn-primary'}`}
-            onClick={() => void send()}
-            disabled={disabled || sending || !input.trim()}
-            title={!disabled && !input.trim() ? T.sendEmptyHint : undefined}
-          >
-            {T.send}
-          </button>
-          {typeof headerActions === 'function' ? headerActions(hasDraft) : headerActions}
+          <div className="flex flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+            <Button
+              variant={sendSecondary && !hasDraft ? 'secondary' : 'primary'}
+              icon="send"
+              busy={sending}
+              onClick={() => void send()}
+              disabled={disabled || !input.trim()}
+              title={!disabled && !input.trim() ? T.sendEmptyHint : undefined}
+            >
+              {T.send}
+            </Button>
+            {typeof headerActions === 'function' ? headerActions(hasDraft) : headerActions}
+          </div>
         </div>
-        {hasDraft && draftHint && <div className="mt-2 text-sm text-zinc-400">{draftHint}</div>}
+        {hasDraft && draftHint && <div className="mt-2 text-caption text-fg-muted">{draftHint}</div>}
       </div>
-    </div>
+    </Card>
   );
 }

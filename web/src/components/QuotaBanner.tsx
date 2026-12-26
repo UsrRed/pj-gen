@@ -5,6 +5,7 @@ import { fmtCount, fmtDateTime, fmtTime, tokensTitle } from '../lib/format.js';
 import { T } from '../i18n/fr.js';
 import { ConfirmButton } from './ConfirmButton.js';
 import { CutModal } from './CutModal.js';
+import { Alert, Badge, Button, Card, ProgressBar } from '../ui/index.js';
 
 const REFRESH_MS = 60_000;
 
@@ -26,34 +27,26 @@ function WindowGauge({ onScheduleCut }: { onScheduleCut: () => void }) {
   const consumed = w.tokensInWindow.total;
 
   const pct = w.estimatedCeiling ? Math.min(100, Math.round((consumed / w.estimatedCeiling) * 100)) : null;
-  const barColor = pct === null ? 'bg-indigo-500' : pct < 60 ? 'bg-emerald-500' : pct < 85 ? 'bg-amber-500' : 'bg-red-500';
+  const tone = pct === null ? 'accent' : pct < 60 ? 'success' : pct < 85 ? 'warning' : 'danger';
 
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-4 py-2 text-sm text-zinc-400">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <span className="min-w-0" title={`${T.windowHint}\n${tokensTitle(w.tokensInWindow)}`}>
+    <Card padding="sm" className="px-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <span className="min-w-0 text-fg-soft" title={`${T.windowHint}\n${tokensTitle(w.tokensInWindow)}`}>
           {consumed ? T.windowGauge(fmtCount(consumed)) : T.windowNoData}
-          {pct !== null && w.estimatedCeiling && <span className="text-zinc-400"> · {T.windowCeiling(fmtCount(w.estimatedCeiling), pct)}</span>}
+          {pct !== null && w.estimatedCeiling && <span className="text-fg-muted"> · {T.windowCeiling(fmtCount(w.estimatedCeiling), pct)}</span>}
         </span>
         <span className="flex flex-wrap items-center gap-3">
-          {w.resetsAt && <span className="text-zinc-400">{T.windowReset(fmtTime(w.resetsAt))}</span>}
+          {w.resetsAt && <span className="text-caption text-fg-muted">{T.windowReset(fmtTime(w.resetsAt))}</span>}
           {!quota?.scheduledCut && (
-            <button
-              className="btn-ghost min-h-11 sm:min-h-0 sm:py-1"
-              title={T.cutScheduleHint}
-              onClick={onScheduleCut}
-            >
+            <Button variant="ghost" size="sm" icon="clock" title={T.cutScheduleHint} onClick={onScheduleCut}>
               {T.cutSchedule}
-            </button>
+            </Button>
           )}
         </span>
       </div>
-      {pct !== null && (
-        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-zinc-800">
-          <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
-        </div>
-      )}
-    </div>
+      {pct !== null && <ProgressBar className="mt-2" value={pct} tone={tone} label={T.windowCeiling(fmtCount(w.estimatedCeiling ?? 0), pct)} />}
+    </Card>
   );
 }
 
@@ -62,32 +55,18 @@ function CutBanner() {
   const quota = useStore((s) => s.quota);
   const cut = quota?.scheduledCut;
   if (!cut) return null;
-  const tone = cut.binding
-    ? 'border-red-500/40 bg-red-500/10 text-red-200'
-    : 'border-indigo-500/40 bg-indigo-500/10 text-indigo-200';
   return (
-    <div className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-sm ${tone}`}>
-      <span>
-        {T.cutScheduled(fmtDateTime(cut.targetAt))}
-        <span className="opacity-70"> · {cut.reservePct >= 100 ? T.cutReserveFull : T.cutReserveInfo(cut.reservePct)}</span>
-        <span
-          className={`ml-2 rounded-full border px-2 py-0.5 text-xs ${
-            cut.binding ? 'border-red-400/50' : 'border-indigo-400/50'
-          }`}
-        >
-          {cut.binding ? T.cutBindingBadge : T.cutPendingBadge}
-        </span>
-      </span>
-      <span className="flex items-center gap-3">
-        {cut.ceilingUnknown && <span className="text-xs text-amber-300">{T.cutCeilingUnknownWarn}</span>}
-        <ConfirmButton
-          label={T.cutCancel}
-          confirmLabel={T.cutCancelConfirm}
-          className="btn-ghost shrink-0"
-          onConfirm={() => void api.deleteCut().catch(() => undefined)}
-        />
-      </span>
-    </div>
+    <Alert
+      tone={cut.binding ? 'danger' : 'accent'}
+      icon="clock"
+      role="status"
+      actions={<ConfirmButton label={T.cutCancel} confirmLabel={T.cutCancelConfirm} variant="secondary" size="sm" onConfirm={() => void api.deleteCut().catch(() => undefined)} />}
+    >
+      <span className="text-fg">{T.cutScheduled(fmtDateTime(cut.targetAt))}</span>
+      <span> · {cut.reservePct >= 100 ? T.cutReserveFull : T.cutReserveInfo(cut.reservePct)} </span>
+      <Badge tone={cut.binding ? 'danger' : 'accent'}>{cut.binding ? T.cutBindingBadge : T.cutPendingBadge}</Badge>
+      {cut.ceilingUnknown && <div className="mt-1 text-warning-fg">{T.cutCeilingUnknownWarn}</div>}
+    </Alert>
   );
 }
 
@@ -113,33 +92,22 @@ export function QuotaBanner({ gauge = true }: { gauge?: boolean } = {}) {
   return (
     <div className="space-y-2 empty:hidden">
       {quota?.globalPaused && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-200">
-          <span>{T.globalPausedBanner}</span>
-          <button
-            className="btn-ghost shrink-0 !border-amber-500/40 !text-amber-200"
-            onClick={() => void api.resumeAll().catch(() => undefined)}
-          >
-            {T.resumeAll}
-          </button>
-        </div>
+        <Alert tone="warning" icon="pause" actions={<Button size="sm" icon="play" onClick={() => void api.resumeAll().catch(() => undefined)}>{T.resumeAll}</Button>}>
+          {T.globalPausedBanner}
+        </Alert>
       )}
       <CutBanner />
       {limited && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-200">
-          <span>{T.quotaBanner(fmtTime(quota!.limitedUntil))}</span>
-          <button className="btn-ghost shrink-0 !border-amber-500/40 !text-amber-200" onClick={() => void api.quotaProbe().catch(() => undefined)}>
-            {T.quotaProbe}
-          </button>
-        </div>
+        <Alert tone="warning" icon="clock" actions={<Button size="sm" icon="retry" onClick={() => void api.quotaProbe().catch(() => undefined)}>{T.quotaProbe}</Button>}>
+          {T.quotaBanner(fmtTime(quota!.limitedUntil))}
+        </Alert>
       )}
       {quota?.authOk === false && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-sm text-red-200">
-          {T.authBanner} {quota.authDetail && <span className="text-red-300/70">({quota.authDetail})</span>}
-        </div>
+        <Alert tone="danger">
+          {T.authBanner} {quota.authDetail && <span className="text-fg-muted">({quota.authDetail})</span>}
+        </Alert>
       )}
-      {lastError && quota?.authOk !== false && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-sm text-red-200">{lastError.message}</div>
-      )}
+      {lastError && quota?.authOk !== false && <Alert tone="danger">{lastError.message}</Alert>}
       {gauge && <QuotaGauge />}
     </div>
   );

@@ -11,7 +11,7 @@ export interface CardProps extends HTMLAttributes<HTMLElement> {
   /** 1 = panel on the page, 2 = raised block inside a panel (never a card in a card). */
   level?: Surface;
   padding?: CardPadding;
-  as?: 'div' | 'section' | 'article' | 'li';
+  as?: 'div' | 'section' | 'article' | 'li' | 'nav';
   children?: ReactNode;
 }
 

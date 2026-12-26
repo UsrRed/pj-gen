@@ -24,8 +24,9 @@ export const panelId = (prefix: string, id: string) => `${prefix}-panel-${id}`;
 
 /**
  * WAI-ARIA tabs (automatic activation): ← → Home End move and select, only the active tab is in
- * the Tab order. On a narrow screen the list scrolls sideways and the active tab is always
- * scrolled fully into view (never cut at the edge); the page itself never scrolls.
+ * the Tab order. On a narrow screen the tabs wrap onto a second row (filling it) rather than
+ * scrolling sideways: a label is never cut at the edge. If one label alone is wider than the
+ * screen, the list scrolls and keeps the active tab in view.
  */
 export function Tabs<K extends string>({ tabs, value, onChange, label, idPrefix, className }: TabsProps<K>) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -59,7 +60,7 @@ export function Tabs<K extends string>({ tabs, value, onChange, label, idPrefix,
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={cx('flex gap-1 overflow-x-auto rounded-lg bg-surface-1 p-1 [scrollbar-width:none]', className)}
+      className={cx('flex flex-wrap gap-1 overflow-x-auto rounded-lg bg-surface-1 p-1 sm:flex-nowrap', className)}
     >
       {tabs.map((t) => {
         const selected = t.id === value;
@@ -74,7 +75,7 @@ export function Tabs<K extends string>({ tabs, value, onChange, label, idPrefix,
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(t.id)}
             className={cx(
-              'inline-flex min-h-11 flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 font-medium transition-colors sm:flex-none sm:px-4',
+              'inline-flex min-h-11 flex-auto shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 font-medium transition-colors sm:flex-none sm:px-4',
               selected ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
             )}
           >

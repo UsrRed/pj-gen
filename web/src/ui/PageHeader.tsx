@@ -28,9 +28,10 @@ export function PageHeader({ title, breadcrumb, badges, meta, primaryAction, sec
         {meta && <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-caption text-fg-muted">{meta}</div>}
       </div>
       {hasActions && (
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:shrink-0 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+        /* Phone: secondary actions share one row, the primary one takes the full width below. */
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
           {secondaryActions}
-          {primaryAction}
+          {primaryAction && <div className="w-full sm:w-auto [&>*]:w-full sm:[&>*]:w-auto">{primaryAction}</div>}
         </div>
       )}
     </header>

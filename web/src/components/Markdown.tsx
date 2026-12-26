@@ -75,11 +75,11 @@ export function Markdown({ children }: { children: string }) {
           <ReactMarkdown key={i}>{b.text}</ReactMarkdown>
         ) : (
           <div key={i} className="my-3 overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
+            <table className="w-full border-collapse text-left text-caption">
               <thead>
                 <tr>
                   {b.header.map((h, k) => (
-                    <th key={k} scope="col" style={{ textAlign: b.align[k] }} className="border-b border-zinc-700 bg-zinc-900 px-2 py-1.5 font-semibold text-zinc-200">
+                    <th key={k} scope="col" style={{ textAlign: b.align[k] }} className="bg-surface-2 px-2 py-1.5 font-semibold text-fg">
                       <Cell text={h} />
                     </th>
                   ))}
@@ -87,9 +87,9 @@ export function Markdown({ children }: { children: string }) {
               </thead>
               <tbody>
                 {b.rows.map((r, ri) => (
-                  <tr key={ri} className="border-b border-zinc-800 align-top">
+                  <tr key={ri} className="border-b border-line align-top">
                     {b.header.map((_, k) => (
-                      <td key={k} style={{ textAlign: b.align[k] }} className="px-2 py-1.5 text-zinc-300">
+                      <td key={k} style={{ textAlign: b.align[k] }} className="px-2 py-1.5 text-fg-soft">
                         <Cell text={r[k] ?? ''} />
                       </td>
                     ))}

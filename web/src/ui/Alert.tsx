@@ -36,7 +36,7 @@ export function Alert({ tone = 'info', title, icon, actions, role, className, ch
           {children && <div className={cx('break-words', title ? 'mt-0.5' : '')}>{children}</div>}
         </div>
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">{actions}</div>}
+      {actions && <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end [&>*]:flex-auto sm:[&>*]:flex-none">{actions}</div>}
     </div>
   );
 }
