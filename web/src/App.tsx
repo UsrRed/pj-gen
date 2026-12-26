@@ -97,14 +97,16 @@ function Shell({ children }: { children: React.ReactNode }) {
         </Link>
       );
     });
-  const globalPause = quota?.globalPaused ? (
-    <Button variant="secondary" size="sm" icon="play" onClick={resumeAll}>
-      {T.resumeAll}
-    </Button>
-  ) : (
-    // A global, high-impact action: a real (secondary) button with its icon, never styled like a nav link.
-    <ConfirmButton label={T.pauseAll} confirmLabel={T.pauseAllConfirm} variant="secondary" size="sm" icon="pause" onConfirm={pauseAll} />
-  );
+  // Header (mouse): compact; phone menu: full 44 px target.
+  const globalPause = (size: 'sm' | 'md') =>
+    quota?.globalPaused ? (
+      <Button variant="secondary" size={size} icon="play" onClick={resumeAll}>
+        {T.resumeAll}
+      </Button>
+    ) : (
+      // A global, high-impact action: a real (secondary) button with its icon, never styled like a nav link.
+      <ConfirmButton label={T.pauseAll} confirmLabel={T.pauseAllConfirm} variant="secondary" size={size} icon="pause" onConfirm={pauseAll} />
+    );
   return (
     <div className="min-h-screen overflow-x-clip">
       <header className="sticky top-0 z-40 bg-page/90 shadow-raised backdrop-blur">
@@ -116,7 +118,6 @@ function Shell({ children }: { children: React.ReactNode }) {
           {liveFeed && <LiveIndicator connected={connected} className="ml-auto lg:hidden" />}
           <Button
             variant="secondary"
-            size="sm"
             icon={menuOpen ? 'x' : 'menu'}
             className={cx('lg:hidden', !liveFeed && 'ml-auto')}
             aria-expanded={menuOpen}
@@ -135,16 +136,17 @@ function Shell({ children }: { children: React.ReactNode }) {
               </Badge>
             )}
             {quota?.globalPaused && <Badge tone="warning" icon="pause">{T.globalPausedPill}</Badge>}
-            {globalPause}
+            {globalPause('sm')}
             {liveFeed && <LiveIndicator connected={connected} />}
           </div>
         </div>
         {menuOpen && (
-          <nav id="menu-mobile" aria-label="Navigation principale" className="flex flex-col gap-1 px-4 pb-4 lg:hidden">
+          /* Its own surface (card fill + top rule), so the open menu never blends into the page. */
+          <nav id="menu-mobile" aria-label="Navigation principale" className="flex flex-col gap-1 border-t border-line bg-surface-1 px-4 pb-4 pt-2 shadow-overlay lg:hidden">
             {links(true)}
             <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-line pt-3">
               {quota?.globalPaused && <Badge tone="warning" icon="pause">{T.globalPausedPill}</Badge>}
-              {globalPause}
+              {globalPause('md')}
             </div>
           </nav>
         )}

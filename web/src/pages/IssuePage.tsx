@@ -7,7 +7,7 @@ import { useStore } from '../store/useStore.js';
 import { LogViewer } from '../components/LogViewer.js';
 import { RunMeta } from '../components/PipelinePanel.js';
 import { DECISION_TONES, MICRO_STATUS_TONES } from '../components/badges.js';
-import { buttonClass, Card, cx, EmptyState, Icon, PageHeader, Section, Spinner, StatusBadge, StatusIcon, type StepState } from '../ui/index.js';
+import { buttonClass, Card, crumbLinkClass, cx, EmptyState, Icon, PageHeader, Section, Spinner, StatusBadge, StatusIcon, type StepState } from '../ui/index.js';
 import { STEP_LABELS, T } from '../i18n/fr.js';
 import { fmtDuration } from '../lib/format.js';
 
@@ -98,7 +98,7 @@ export function IssuePage() {
       <PageHeader
         breadcrumb={
           <nav aria-label={T.breadcrumbLabel} className="flex flex-wrap items-center gap-1">
-            <Link to={`/projects/${id}`} className="inline-flex min-h-11 items-center underline-offset-4 hover:text-fg hover:underline sm:min-h-0">
+            <Link to={`/projects/${id}`} className={crumbLinkClass}>
               {detail.title}
             </Link>
             <Icon name="chevron-right" size={12} />

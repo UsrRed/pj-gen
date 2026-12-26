@@ -26,6 +26,7 @@ import {
   buttonClass,
   Card,
   ConfirmDialog,
+  crumbLinkClass,
   cx,
   Dialog,
   Field,
@@ -77,12 +78,16 @@ function SpecPreview({
       .catch(() => setContent(null));
   }, [projectId, version]);
   if (!content) return null;
+  // The document's own top heading (« # Spécification — Projet ») names the block: « Spécification générée — Projet ».
+  const heading = /^\s*#\s+([^\n]*)/.exec(content)?.[1]?.trim();
+  const name = heading?.split(/\s+[—–-]\s+/).slice(1).join(' — ').trim();
+  const title = name ? `${T.specPreview} — ${name}` : T.specPreview;
   return (
     <Section
       title={
         <button type="button" className="-ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-left" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          <Icon name={open ? 'chevron-down' : 'chevron-right'} className="text-fg-muted" />
-          {T.specPreview}
+          <Icon name={open ? 'chevron-down' : 'chevron-right'} className="shrink-0 text-fg-muted" />
+          {title}
         </button>
       }
       description={
@@ -100,14 +105,15 @@ function SpecPreview({
         </>
       }
       actions={
-        <Button variant="ghost" size="sm" icon="file" onClick={onOpenArtifacts}>
+        // A real (secondary) button, not text: a visible 44 px target on a phone.
+        <Button variant="secondary" size="sm" icon="file" onClick={onOpenArtifacts}>
           {T.specPreviewOpen}
         </Button>
       }
     >
       {open && (
         <div tabIndex={0} aria-label={T.specPreview} className="prose-chat max-h-[55vh] overflow-y-auto rounded-md bg-surface-2 px-4 py-3">
-          {/* The document's own top heading (« # Spécification — … ») would repeat the section title. */}
+          {/* The document's own top heading is shown as the section title above: not repeated here. */}
           <Markdown>{content.replace(/^\s*#\s[^\n]*\n+/, '')}</Markdown>
         </div>
       )}
@@ -169,8 +175,8 @@ function MoreActions({ disabled, busy, onAbandon }: { disabled: boolean; busy: b
   }, [open]);
   return (
     <div ref={ref} className="relative">
-      {/* A real button, same label and same secondary style on every screen size (the chevron only
-          from sm, to keep the title row roomy on a phone). */}
+      {/* A real button, same label, same secondary style and same menu chevron on every screen size
+          (on a phone the metadata line goes full width under it, see PageHeader). */}
       <button
         type="button"
         aria-expanded={open}
@@ -180,7 +186,7 @@ function MoreActions({ disabled, busy, onAbandon }: { disabled: boolean; busy: b
       >
         {busy ? <Spinner /> : <Icon name="more" />}
         <span className="whitespace-nowrap">{T.moreActions}</span>
-        <Icon name="chevron-down" className="max-sm:hidden" />
+        <Icon name="chevron-down" />
       </button>
       {open && (
         <div className="absolute right-0 z-30 mt-1 min-w-56 rounded-md bg-surface-2 p-1 shadow-overlay">
@@ -329,23 +335,21 @@ export function ProjectPage() {
   const appRunning = useStore((s) => s.app.running);
   // Short acknowledgement after « Relancer l'étape échouée », so the click never looks unheard.
   const [retryNotice, setRetryNotice] = useState<string | null>(null);
-  // Step that was relaunched: the notice goes as soon as the build has moved past it.
-  const retriedStep = useRef<string | null>(null);
+  // Stays its full 8 s even when the build moves on quickly (it was cleared on the next step and
+  // could vanish before being read); a new failure replaces it (see the Toast below).
   useEffect(() => {
     if (!retryNotice) return;
     const t = setTimeout(() => setRetryNotice(null), 8000);
     return () => clearTimeout(t);
   }, [retryNotice]);
-  const liveStepKey = detail?.id === id ? detail.currentStepKey : null;
-  useEffect(() => {
-    if (retryNotice && retriedStep.current && liveStepKey && liveStepKey !== retriedStep.current) setRetryNotice(null);
-  }, [liveStepKey, retryNotice]);
   useSse(id);
 
   // « Envoyer et générer la spécification »: the reply is sent, then the SPEC is generated as soon as
   // the assistant has answered it (never concurrently with the chat turn). Holds the number of
-  // cadrage messages at send time; null when nothing is pending.
-  const [specAfterReply, setSpecAfterReply] = useState<number | null>(null);
+  // cadrage messages at send time; null when nothing is pending. `always: false` = a plain « Envoyer »:
+  // the SPEC is generated only if the assistant's answer says the cadrage is complete (ready_for_spec),
+  // which saves the separate « Générer la spécification » click.
+  const [specAfterReply, setSpecAfterReply] = useState<{ count: number; always: boolean } | null>(null);
   // Hourglass « … en cours » notices (U+23F3) are progress, not an answer: they never end the wait.
   const cadrageMsgs =
     detail?.id === id ? detail.messages.filter((m) => m.sessionKind === 'cadrage' && !(m.role === 'system' && m.content.startsWith('\u23F3'))) : [];
@@ -354,8 +358,10 @@ export function ProjectPage() {
     if (specAfterReply === null || !detail || detail.id !== id) return;
     if (!['draft', 'spec_ready'].includes(detail.status)) return setSpecAfterReply(null);
     // Wait for the answer to the reply just sent (the reply itself is the first new message).
-    if (cadrageMsgs.length <= specAfterReply + 1 || !lastCadrage || lastCadrage.role === 'user') return;
+    if (cadrageMsgs.length <= specAfterReply.count + 1 || !lastCadrage || lastCadrage.role === 'user') return;
     if (lastCadrage.role !== 'assistant') return setSpecAfterReply(null); // the turn failed: its notice says why
+    // Plain reply: the assistant still has questions, the conversation goes on.
+    if (!specAfterReply.always && (detail.status !== 'draft' || lastCadrage.structured?.ready_for_spec !== true)) return setSpecAfterReply(null);
     setActionError(null);
     // Marked as generating in the same render that ends the wait, so the button never flickers back.
     patchDetail(id, { specGenerating: true });
@@ -365,7 +371,7 @@ export function ProjectPage() {
       setActionError(e.message);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [specAfterReply, cadrageMsgs.length, lastCadrage?.role, detail?.status]);
+  }, [specAfterReply, cadrageMsgs.length, lastCadrage?.role, lastCadrage?.structured?.ready_for_spec, detail?.status]);
 
   // A SPEC generated during this visit is announced inside the SPEC block itself, right under the
   // tabs (plus a screen-reader status): no banner above the tabs pushing the SPEC down, and the
@@ -437,7 +443,7 @@ export function ProjectPage() {
       .finally(() => setBusyAction(null));
   };
 
-  const specBusy = detail.specGenerating || busyAction === 'spec' || specAfterReply !== null;
+  const specBusy = detail.specGenerating || busyAction === 'spec' || specAfterReply?.always === true;
   const failedNow = detail.status === 'failed' || detail.status === 'deploy_failed';
   const inCadrage = ['draft', 'spec_ready'].includes(detail.status);
   const validateButton = (variant: 'primary' | 'secondary' = 'primary') => (
@@ -448,7 +454,6 @@ export function ProjectPage() {
   const retry = () =>
     act('retry', async () => {
       const step = failure?.stepLabel ?? null;
-      retriedStep.current = detail.currentStepKey ?? null;
       await api.retry(id);
       setTab('pipeline');
       setRetryNotice(T.retryStarted(step));
@@ -513,7 +518,7 @@ export function ProjectPage() {
       <PageHeader
         title={detail.title}
         breadcrumb={
-          <Link to="/" className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-md px-2 underline-offset-4 hover:text-fg hover:underline sm:min-h-0 pointer-coarse:min-h-11">
+          <Link to="/" className={crumbLinkClass}>
             <Icon name="chevron-left" size={14} />
             {T.breadcrumbHome}
           </Link>
@@ -572,16 +577,18 @@ export function ProjectPage() {
           {failedNow && <div className="mt-1 text-fg-muted">{T.failedNext}</div>}
           {failure.stepLabel && (
             <div className="mt-1">
-              <button
-                type="button"
+              {/* Same show/hide control as the chat history and the log details: ghost button + chevron. */}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="-ml-3"
+                icon={showRaw ? 'chevron-down' : 'chevron-right'}
                 aria-expanded={showRaw}
                 aria-controls="failure-details"
                 onClick={() => setShowRaw((o) => !o)}
-                className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-md px-1 underline underline-offset-4"
               >
-                <Icon name={showRaw ? 'chevron-down' : 'chevron-right'} />
                 {T.details}
-              </button>
+              </Button>
               {showRaw && (
                 <pre id="failure-details" className="mt-1 whitespace-pre-wrap break-words font-mono text-caption text-fg-soft">
                   {failure.raw}
@@ -660,6 +667,9 @@ export function ProjectPage() {
               disabled={!inCadrage || quotaLimited}
               disabledHint={quotaLimited ? T.chatQuotaHint : !inCadrage ? T.chatClosedHint : undefined}
               draftHint={inCadrage ? (canValidate ? T.unsentDraftHintSpec : T.unsentDraftHint) : undefined}
+              onSent={() => {
+                if (detail.status === 'draft' && !quotaLimited) setSpecAfterReply((cur) => cur ?? { count: cadrageMsgs.length, always: false });
+              }}
               headerActions={(hasDraft: boolean, sendDraft: () => Promise<boolean>) =>
                 inCadrage ? (
                   <>
@@ -670,10 +680,10 @@ export function ProjectPage() {
                       icon={canValidate ? 'refresh' : 'file'}
                       title={specBusy ? T.specGenerating : T.specHint}
                       busy={specBusy}
-                      busyLabel={specAfterReply !== null ? T.specAfterReplyBusy : T.specGenerating}
+                      busyLabel={specAfterReply?.always ? T.specAfterReplyBusy : T.specGenerating}
                       onClick={() =>
                         hasDraft && detail.status === 'draft'
-                          ? void sendDraft().then((ok) => ok && setSpecAfterReply(cadrageMsgs.length))
+                          ? void sendDraft().then((ok) => ok && setSpecAfterReply({ count: cadrageMsgs.length, always: true }))
                           : act('spec', async () => {
                               await api.generateSpec(id);
                               patchDetail(id, { specGenerating: true });

@@ -3,7 +3,7 @@ import type { LogLineDto } from '@pjgen/shared';
 import { api } from '../api/client.js';
 import { useStore } from '../store/useStore.js';
 import { T } from '../i18n/fr.js';
-import { CheckboxField, cx, EmptyState, Icon, type IconName } from '../ui/index.js';
+import { Button, cx, EmptyState, Icon, type IconName } from '../ui/index.js';
 
 /** Stable empty reference — an inline `?? []` makes the zustand snapshot unstable (render loop). */
 const EMPTY_LINES: LogLineDto[] = [];
@@ -112,13 +112,14 @@ export function LogViewer({
         })}
       </div>
       {(hiddenCount > 0 || showTech) && (
-        <CheckboxField
-          className="sm:max-w-md"
-          label={T.logsTechToggle}
-          hint={!showTech ? T.logsTechHidden(hiddenCount) : undefined}
-          checked={showTech}
-          onChange={(e) => setShowTech(e.target.checked)}
-        />
+        /* Same show/hide control as « Détails techniques » and the chat history: ghost button + chevron,
+           its explanation right after it on the same line. */
+        <div className="flex flex-wrap items-center gap-x-2">
+          <Button variant="ghost" size="sm" className="-ml-3" icon={showTech ? 'chevron-down' : 'chevron-right'} aria-expanded={showTech} onClick={() => setShowTech((o) => !o)}>
+            {showTech ? T.logsTechHide : T.logsTechToggle}
+          </Button>
+          {!showTech && <span className="text-caption text-fg-muted">{T.logsTechHidden(hiddenCount)}</span>}
+        </div>
       )}
     </div>
   );

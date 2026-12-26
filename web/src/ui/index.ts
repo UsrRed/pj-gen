@@ -3,7 +3,7 @@
 export { cx } from './cx.js';
 export { Icon, ICON_NAMES, type IconName, type IconProps } from './Icon.js';
 export { Spinner } from './Spinner.js';
-export { Button, IconButton, buttonClass, type ButtonProps, type ButtonSize, type ButtonVariant, type IconButtonProps } from './Button.js';
+export { Button, IconButton, buttonClass, crumbLinkClass, type ButtonProps, type ButtonSize, type ButtonVariant, type IconButtonProps } from './Button.js';
 export { attentionCardClass, Card, interactiveCardClass, type CardProps, type Surface } from './Card.js';
 export { Badge, StatusBadge, StatusIcon, TONE_SOLID, TONE_SURFACE, TONE_TEXT, type BadgeProps, type StatusBadgeProps, type StepState, type Tone } from './Badge.js';
 export { ProgressBar } from './ProgressBar.js';

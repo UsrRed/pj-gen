@@ -10,7 +10,8 @@ export function StickyActionBar({ children, status, fixed, className }: { childr
   return (
     <div
       className={cx(
-        'z-30 bg-page/95 shadow-overlay backdrop-blur',
+        // Opaque card fill + top rule: the bar never blends into the content it covers.
+        'z-30 border-t border-line-strong bg-surface-1 shadow-overlay',
         fixed ? 'fixed inset-x-0 bottom-0' : 'sticky bottom-0',
         className,
       )}

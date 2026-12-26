@@ -28,6 +28,14 @@ export function buttonClass({ variant = 'secondary', size = 'md', fullWidth }: {
   return cx(BASE, VARIANTS[variant], SIZES[size], variant === 'link-danger' && '!px-2', fullWidth && 'w-full');
 }
 
+/** Breadcrumb / back link. Phone or touch screen: a 44 px secondary-looking button (the only way back
+ *  must look tappable); wide screen with a mouse: plain caption text, underlined on hover. */
+export const crumbLinkClass = cx(
+  'inline-flex items-center gap-1 rounded-md underline-offset-4 transition-colors hover:text-fg sm:hover:underline',
+  'max-sm:-ml-1 max-sm:min-h-11 max-sm:bg-surface-2 max-sm:px-3 max-sm:text-body max-sm:text-fg-soft max-sm:hover:bg-surface-3',
+  'pointer-coarse:min-h-11',
+);
+
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;

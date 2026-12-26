@@ -40,22 +40,32 @@ export function PageHeader({ title, breadcrumb, badges, meta, primaryAction, sec
       </header>
     );
   }
+  // Wider screens: title (+ meta under it) | actions | menu, one column per element present.
+  const smCols =
+    menu && hasActions ? 'sm:grid-cols-[minmax(0,1fr)_auto_auto]' : menu || hasActions ? 'sm:grid-cols-[minmax(0,1fr)_auto]' : 'sm:grid-cols-1';
   return (
-    /* Phone: a two-column grid — the title block and the overflow menu share the first row, the
-       actions span the full width below. Wider screens: one row, menu last. */
-    <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-3 sm:flex sm:gap-3">
-      <div className={cx('min-w-0 sm:flex-1', !menu && 'col-span-2')}>
+    /* Phone: the title block and the overflow menu share the first row; the metadata line then
+       takes the FULL width under both (never squeezed into the column left of the menu), and the
+       actions span the full width below. Wider screens: one row, menu last, meta under the title. */
+    <header className={cx('grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 sm:gap-x-3', smCols)}>
+      <div className={cx('col-start-1 row-start-1 min-w-0', !menu && 'col-span-2 sm:col-span-1')}>
         {breadcrumb && <div className="mb-1 text-caption text-fg-muted">{breadcrumb}</div>}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="min-w-0 break-words text-display font-bold text-fg">{title}</h1>
           {badges}
         </div>
-        {meta && <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-caption text-fg-muted">{meta}</div>}
       </div>
-      {menu && <div className="sm:order-last sm:shrink-0">{menu}</div>}
+      {meta && (
+        <div className="col-span-2 col-start-1 row-start-2 mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-caption text-fg-muted sm:col-span-1">
+          {meta}
+        </div>
+      )}
+      {menu && (
+        <div className={cx('col-start-2 row-start-1 sm:row-span-2', hasActions && 'sm:col-start-3')}>{menu}</div>
+      )}
       {hasActions && (
         /* Phone: secondary actions share one row, the primary one takes the full width below. */
-        <div className="col-span-2 flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
+        <div className="col-span-2 col-start-1 row-start-3 mt-3 flex flex-wrap items-center gap-2 sm:col-span-1 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0 sm:justify-end">
           {secondaryActions}
           {primaryAction && <div className="w-full sm:w-auto [&>*]:w-full sm:[&>*]:w-auto">{primaryAction}</div>}
         </div>

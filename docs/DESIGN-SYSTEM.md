@@ -47,20 +47,20 @@ Espacements : l'échelle Tailwind (pas de 4 px) est conservée telle quelle.
 | Composant | API (props principales) |
 |---|---|
 | `Icon` | `name` (jeu SVG local dérivé de Lucide, licence ISC en tête du fichier), `size`, `label` (sinon `aria-hidden`) |
-| `Button` | `variant` primary/secondary/ghost/danger/link-danger, `size` md (44 px) / sm (36 px, 44 au doigt), `icon`, `iconRight`, `busy` + `busyLabel`, `fullWidth` ; `type="button"` par défaut. `buttonClass()` pour un lien stylé en bouton |
+| `Button` | `variant` primary/secondary/ghost/danger/link-danger, `size` md (44 px) / sm (36 px, 44 au doigt), `icon`, `iconRight`, `busy` + `busyLabel`, `fullWidth` ; `type="button"` par défaut. `buttonClass()` pour un lien stylé en bouton ; `crumbLinkClass` pour le fil d'Ariane / lien de retour : bouton secondaire de 44 px sur téléphone (ou écran tactile), simple texte souligné au survol sur grand écran |
 | `IconButton` | `icon`, `label` **obligatoire** (nom accessible + infobulle) |
-| `Card` | `level` 1/2, `padding` none/sm/md, `as` ; `interactiveCardClass` pour une carte cliquable ; `attentionCardClass` (liseré ambre à gauche) pour une carte isolée qui attend l'utilisateur, toujours avec le libellé d'action en texte — pas dans une liste déjà regroupée sous « À traiter » (le regroupement suffit) |
+| `Card` | `level` 1/2, `padding` none/sm/md, `as` ; `interactiveCardClass` pour une carte cliquable ; `attentionCardClass` (liseré ambre à gauche) pour une carte qui attend l'utilisateur (y compris celles de « À traiter »), toujours avec le libellé d'action en texte `warning-fg` |
 | `Badge`, `StatusBadge`, `StatusIcon` | `tone` ; `StatusBadge` : `label`, `srPrefix` (« Statut : »), `icon`, `pulse` ; `StatusIcon` : `state` done/active/failed/paused/pending + libellé lu par les lecteurs d'écran |
 | `ProgressBar` | `value`, `tone`, `label` (role=progressbar, `aria-valuetext` « NN % ») ; toujours nommée, y compris dans une carte-lien (masquer plutôt le pourcentage visible voisin avec `aria-hidden`) |
 | `Alert` | `tone`, `title`, `icon`, `actions` (la remédiation vit DANS l'alerte), `role` |
 | `Toast` | `message`, `tone`, `busy` ; région `aria-live` toujours montée |
 | `EmptyState` | `icon`, `title`, `description`, `action`, `compact` |
-| `PageHeader` | `title`, `breadcrumb`, `badges`, `meta`, `primaryAction`, `secondaryActions`, `menu` (menu « Autres actions » : à droite du titre sur mobile, après les actions sur écran large ; même libellé visible « Autres actions » et même style `secondary` sur toutes les tailles, chevron à partir de `sm` seulement) ; `compact` : les actions restent sur la ligne du titre même sur mobile (titre court, une action courte — tableau de bord) |
+| `PageHeader` | `title`, `breadcrumb`, `badges`, `meta`, `primaryAction`, `secondaryActions`, `menu` (menu « Autres actions » : à droite du titre sur mobile, après les actions sur écran large ; même libellé visible « Autres actions », même style `secondary` et même chevron sur toutes les tailles) ; sur téléphone, `meta` occupe toute la largeur sous la ligne titre + menu (jamais tassée dans la colonne à gauche du menu) ; `compact` : les actions restent sur la ligne du titre même sur mobile (titre court, une action courte — tableau de bord) |
 | `Section` | `title`, `description` (limitée à ~70 caractères par ligne, `max-w-prose`), `actions`, `card` (false = pas de fond, pour une liste de cartes) ; sur mobile, les actions passent sous le titre plutôt que de le tasser (titre ≥ 240 px) |
-| `StickyActionBar` | barre d'action collée en bas (`fixed`), `status` à gauche |
+| `StickyActionBar` | barre d'action collée en bas (`fixed`), `status` à gauche ; fond opaque `surface-1` + filet `line-strong` en haut, pour ne jamais se confondre avec le contenu qu'elle recouvre. Son bouton n'est `primary` que s'il y a quelque chose à enregistrer (sinon `secondary`) |
 | `Tabs` / `TabPanel` | `tabs` {id, label, indicator}, `value`, `onChange`, `label`, `idPrefix` ; flèches/Début/Fin ; à plat (soulignement accent sous l'onglet actif, pas de carte), toujours sur **une** ligne : sur mobile, libellés en `text-caption`, marges serrées et largeur partagée, pour que cinq onglets courts tiennent sur 360 px sans défiler ; s'ils débordent malgré tout, défilement horizontal, onglet actif gardé visible — et l'onglet `attention` (prochaine action de l'utilisateur) avec lui quand les deux tiennent —, fondu + chevron sur le bord qui déborde. `scrollLabels` {prev, next} : les chevrons deviennent de vrais boutons nommés (hors de l'ordre Tab, les flèches du clavier suffisent) ; sans, ils sont décoratifs et non cliquables |
 | `Dialog` / `ConfirmDialog` | portail, piège de focus, Échap, focus rendu à la fermeture ; le reste de la page devient `inert` tant qu'il est ouvert (seule la boîte existe pour un lecteur d'écran) ; `ConfirmDialog` : `confirmVariant`, `busy`, focus initial sur Annuler |
-| `Field`, `Input`, `Textarea`, `Select`, `CheckboxField` | `Field` : `label`, `hint`, `error`, `inline`, `hideLabel` + rendu enfant qui reçoit `id`/`aria-describedby`/`aria-invalid` ; `Select` : `select` natif (clavier, sélecteur mobile) sans la flèche du système, chevron `Icon` à droite ; `CheckboxField` : toute la ligne fait 44 px, à utiliser pour toute case à cocher (y compris hors formulaire, ex. « Afficher les détails techniques » du journal) |
+| `Field`, `Input`, `Textarea`, `Select`, `CheckboxField` | `Field` : `label`, `hint`, `error`, `inline`, `hideLabel` + rendu enfant qui reçoit `id`/`aria-describedby`/`aria-invalid` ; `Select` : `select` natif (clavier, sélecteur mobile) sans la flèche du système, chevron `Icon` à droite ; `CheckboxField` : toute la ligne fait 44 px, à utiliser pour toute case à cocher d'un réglage (pas pour afficher/masquer un contenu, voir règle 10) |
 
 Les correspondances métier (statut de projet → ton, etc.) restent côté application dans
 `web/src/components/badges.ts`.
@@ -82,9 +82,10 @@ Les correspondances métier (statut de projet → ton, etc.) restent côté appl
    automatique de la page, pas de zone de défilement interne sur mobile.
 7. **Une couleur, un rôle** : l'accent porte les boutons, les liens et l'état courant ; l'ambre
    (`warning`) porte les avertissements ; la couleur d'un projet est celle de son badge de statut,
-   et rien d'autre sur sa carte ne la concurrence. Le « à toi de jouer » d'une carte du tableau de
-   bord est une consigne, pas un accent : texte `fg` semi-gras + flèche `fg-muted`, sous la section
-   « À traiter » qui fait déjà le regroupement (pas de liseré coloré). Les identifiants (dossier)
+   et rien d'autre sur sa carte ne la concurrence, hormis le « à toi de jouer » : une carte du
+   tableau de bord qui attend l'utilisateur porte le liseré ambre (`attentionCardClass`) et sa
+   consigne en `warning-fg` semi-gras + flèche, pour ressortir d'un coup d'œil, surtout sur
+   téléphone (retirer le liseré a été jugé comme une régression). Les identifiants (dossier)
    restent en `font-mono` `fg-muted`. Un bandeau d'information permanent (mode démonstration)
    reste neutre (`surface-1` + icône `info-fg`), en une ligne courte sur mobile.
 8. **Confirmation au plus près de ce qu'elle confirme** : un message d'état qui concerne un bloc
@@ -92,6 +93,9 @@ Les correspondances métier (statut de projet → ton, etc.) restent côté appl
    qui le repousserait hors de l'écran.
 9. Libellés en français simple dans `web/src/i18n/fr.ts` ; pas de jargon (build, commit,
    poller…) sans explication.
+10. **Afficher / masquer = un seul contrôle** : `Button variant="ghost" size="sm"` avec chevron
+    (`chevron-right` replié, `chevron-down` déplié) et `aria-expanded` — détails techniques d'une
+    erreur, du journal, messages précédents du chat. Jamais une case à cocher ni un lien souligné.
 
 ## Étendre
 

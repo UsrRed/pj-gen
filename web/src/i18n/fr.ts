@@ -212,7 +212,7 @@ export const T = {
   demoBannerShort: 'Démonstration : tout est simulé, le contenu ne reflète pas ta demande.',
   sendEmptyHint: 'Écris d’abord ta réponse dans le champ',
   unsentDraftHint:
-    'Ta réponse n’est pas encore envoyée : « Envoyer » la transmet à l’assistant, « Envoyer et générer la spécification » la transmet puis rédige la spécification dès qu’il a répondu.',
+    'Ta réponse n’est pas encore envoyée : « Envoyer » la transmet à l’assistant (la spécification se rédige d’elle-même s’il n’a plus de question), « Envoyer et générer la spécification » la rédige dans tous les cas dès qu’il a répondu.',
   unsentDraftHintSpec: 'Ta réponse n’est pas encore envoyée : « Envoyer » la transmet à l’assistant, « Valider et lancer » ne la prend pas en compte.',
   createMissingBoth: 'Indique un titre et décris ton projet pour pouvoir le créer.',
   createMissingTitle: 'Indique un titre pour pouvoir créer le projet.',
@@ -225,6 +225,7 @@ export const T = {
   failedStepTag: 'Étape échouée',
   taskRef: (key: string) => `tâche ${key}`,
   logsTechToggle: 'Afficher les détails techniques',
+  logsTechHide: 'Masquer les détails techniques',
   logsTechHidden: (n: number) => `${n} ligne${n > 1 ? 's' : ''} technique${n > 1 ? 's' : ''} masquée${n > 1 ? 's' : ''} (commandes, identifiants de session)`,
   artifactsShortcuts: 'Documents clés',
   artifactsReport: 'Rapport de fin',
@@ -515,6 +516,9 @@ gh auth login
   sNotifyDeployReady: 'Projet prêt à déployer',
   sNotifyBuildFailed: 'Échec définitif d’une construction',
   sNotifyQuotaResumed: 'Reprise de la file après la remise à zéro du quota',
+  sNotifyDeployReadyHint: 'Un message quand une construction est terminée et attend ton accord pour être déployée.',
+  sNotifyBuildFailedHint: 'Un message quand une construction s’arrête sur une erreur qui demande ton intervention (relance ou correction).',
+  sNotifyQuotaResumedHint: 'Un message quand les constructions mises en attente par la limite d’utilisation repartent d’elles-mêmes.',
   sNotifyTest: 'Envoyer un test',
   sNotifyTestOk: 'Notification envoyée',
   // Aperçu

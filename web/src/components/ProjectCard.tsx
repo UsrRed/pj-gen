@@ -4,7 +4,7 @@ import { StatusBadge } from './StatusBadge.js';
 import { STEP_LABELS, T } from '../i18n/fr.js';
 import { fmtTokens, tokensTitle } from '../lib/format.js';
 import { describeError } from '../lib/errorText.js';
-import { Icon, interactiveCardClass, ProgressBar } from '../ui/index.js';
+import { attentionCardClass, cx, Icon, interactiveCardClass, ProgressBar } from '../ui/index.js';
 
 /** What the user is expected to do next, for statuses that wait on them. */
 const ACTION_HINTS: Partial<Record<ProjectSummary['status'], string>> = {
@@ -33,8 +33,8 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
   const failed = p.status === 'failed' || p.status === 'deploy_failed';
   const tone = failed ? 'danger' : allDone ? 'success' : 'accent';
   return (
-    // No coloured edge: the « À traiter » section already groups these cards, the status badge carries the colour.
-    <Link to={`/projects/${p.id}`} className={interactiveCardClass}>
+    // A card that waits on the user gets the amber edge (warning = « à toi d'agir »), always with its action in words.
+    <Link to={`/projects/${p.id}`} className={cx(interactiveCardClass, !compact && ACTION_HINTS[p.status] && attentionCardClass)}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           {/* Card title one level under the section titles (text-title bold): body size, semi-bold. */}
@@ -88,9 +88,9 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
               );
             })()}
           {ACTION_HINTS[p.status] && (
-            // Text colour, semi-bold, with an arrow: an instruction, not one more accent (DESIGN-SYSTEM rule 7).
-            <div className="mt-3 flex items-center gap-1.5 font-semibold text-fg">
-              <Icon name="arrow-right" className="text-fg-muted" />
+            // Amber, semi-bold, with an arrow: the same « à toi d'agir » colour as the card's edge (DESIGN-SYSTEM rule 7).
+            <div className="mt-3 flex items-center gap-1.5 font-semibold text-warning-fg">
+              <Icon name="arrow-right" />
               {ACTION_HINTS[p.status]}
             </div>
           )}

@@ -5,7 +5,7 @@ import { api } from '../api/client.js';
 import { useSse } from '../api/sse.js';
 import { useStore } from '../store/useStore.js';
 import { ALL_STEP_LABELS, MODEL_LABELS, MODEL_SHORT, T } from '../i18n/fr.js';
-import { Alert, Button, Card, CheckboxField, ConfirmDialog, cx, Field, Icon, Input, PageHeader, Section, Select, Spinner, StatusBadge, StickyActionBar, Toast } from '../ui/index.js';
+import { Alert, Button, Card, CheckboxField, ConfirmDialog, crumbLinkClass, cx, Field, Icon, Input, PageHeader, Section, Select, Spinner, StatusBadge, StickyActionBar, Toast } from '../ui/index.js';
 import { fmtTime } from '../lib/format.js';
 
 const MEMORY_LABELS: Record<string, string> = { mem0: 'Mem0', supermemory: 'Supermemory' };
@@ -107,7 +107,7 @@ export function SettingsPage() {
       <PageHeader
         breadcrumb={
           <nav aria-label={T.breadcrumbLabel} className="flex items-center gap-1">
-            <Link to="/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-fg hover:underline sm:min-h-0">
+            <Link to="/" className={crumbLinkClass}>
               {T.breadcrumbHome}
             </Link>
             <Icon name="chevron-right" size={12} />
@@ -147,14 +147,15 @@ export function SettingsPage() {
           </Field>
           {(
             [
-              ['deployReady', T.sNotifyDeployReady],
-              ['buildFailed', T.sNotifyBuildFailed],
-              ['quotaResumed', T.sNotifyQuotaResumed],
+              ['deployReady', T.sNotifyDeployReady, T.sNotifyDeployReadyHint],
+              ['buildFailed', T.sNotifyBuildFailed, T.sNotifyBuildFailedHint],
+              ['quotaResumed', T.sNotifyQuotaResumed, T.sNotifyQuotaResumedHint],
             ] as const
-          ).map(([key, label]) => (
+          ).map(([key, label, hint]) => (
             <CheckboxField
               key={key}
               label={label}
+              hint={hint}
               checked={form.notifyEvents[key]}
               onChange={(e) => setForm({ ...form, notifyEvents: { ...form.notifyEvents, [key]: e.target.checked } })}
             />
@@ -415,7 +416,8 @@ export function SettingsPage() {
           )
         }
       >
-        <Button variant="primary" icon="check" busy={saving} busyLabel={T.sSaving} onClick={() => void save()}>
+        {/* Primary only once there is something to save: with no change it must not be the loudest thing on the page. */}
+        <Button variant={dirty || error ? 'primary' : 'secondary'} icon="check" busy={saving} busyLabel={T.sSaving} onClick={() => void save()}>
           {T.save}
         </Button>
       </StickyActionBar>
