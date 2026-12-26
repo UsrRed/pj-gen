@@ -61,6 +61,9 @@ export class Store {
       CREATE TABLE IF NOT EXISTS run_state (
         run_id TEXT NOT NULL, field TEXT NOT NULL, value TEXT, PRIMARY KEY (run_id, field)
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS bundles (
+        sha TEXT PRIMARY KEY, content TEXT NOT NULL, created_at INTEGER NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS lease (
         id INTEGER PRIMARY KEY CHECK (id = 1), owner TEXT NOT NULL, pid INTEGER NOT NULL, expires_at INTEGER NOT NULL
       ) STRICT;
@@ -72,6 +75,18 @@ export class Store {
   }
 
   close(): void { this.db.close(); }
+
+  // bundle versions: every bundle a run may still need, by sha256
+  putBundle(sha: string, bundle: unknown, now: number): void {
+    this.db.prepare('INSERT INTO bundles (sha, content, created_at) VALUES (?, ?, ?) ON CONFLICT (sha) DO NOTHING').run(sha, j(bundle), now);
+  }
+  getBundle<T = any>(sha: string): T | null {
+    const r = this.db.prepare('SELECT content FROM bundles WHERE sha = ?').get(sha) as any;
+    return r ? p(r.content) : null;
+  }
+  listBundles(): { sha: string; created_at: number }[] {
+    return this.db.prepare('SELECT sha, created_at FROM bundles ORDER BY created_at').all() as any[];
+  }
 
   // lease: one engine process per database
   /** Take the lease if it is free, expired, or already ours. Returns the current holder when refused. */

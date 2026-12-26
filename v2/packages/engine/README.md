@@ -43,6 +43,8 @@ v2/run.sh npx tsc -p tsconfig.json         # vérification de types
 | borne atteinte = décision humaine | porte implicite `bound` (`continue` / `stop`), `extend_by`, `max_extensions`, `on_stop` | `bounds-gates` |
 | portes durables | ligne `gates` + délai ; `answer()` vérifie action, canal, schéma d'entrée, `accept_from`, `precheck` ; `tick()` applique `on_timeout` | `bounds-gates`, `durability` (autre processus) |
 | contamination (défense en profondeur) | voir ci-dessous | `policy-budget` |
+| un seul moteur par base | bail `lease` renouvelé tous les ttl/3 (horloge réelle) ; un 2e moteur refuse de démarrer ; bail expiré repris après crash ; `engine.close()` le libère | `durability` : 2 processus, le 2e refuse ; après `SIGKILL` + expiration, reprise |
+| versions de bundle | chaque bundle est gardé par sha (`bundles`) ; un run termine sur SA version, les nouveaux prennent la dernière (`bundle_pinned` au journal) | `versions` |
 | budgets | budget du run (`maxRunCostUsd`, `workflow.budget`) vérifié **avant** l'appel ; plafond d'étape ; `on_exceeded: wrap_up` | `policy-budget` |
 | retries, rate limit | `retry.on`, `feed_failure`, sessions `fork_after_2` ; `rate_limit` → run `paused` jusqu'à `resetAt`, sans consommer de tentative | `policy-budget` |
 
@@ -82,13 +84,9 @@ engine.events(id, afterSeq);               // journal (étapes, appels modèle, 
 
 ## Limites v0 (connues)
 
-- Un seul processus moteur par base : pas de bail, donc deux moteurs sur le même
-  run le feraient tourner deux fois.
 - `foreach` est séquentiel. `concurrency`, `isolation: worktree`, `conflicts` et
   `merge` sont lus mais pas appliqués : ce sera à la migration, avec les worktrees
   réels.
-- Un run reste lié au sha du bundle de départ : si le bundle change, le run est
-  refusé (pas de migration de run).
 - Seuls les schémas `inline` sont validés par le moteur ; ceux déclarés par fichier
   sont fournis via l'option `schemas` (le lien avec les zod de pj-gen viendra à la
   migration).

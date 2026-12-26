@@ -7,6 +7,7 @@
 // the first time, so a replay takes exactly the same path and resumes at the first
 // unfinished step. External effects go through an idempotency ledger (effects table).
 import { createHash, randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import AjvModule from 'ajv/dist/2020.js';
 import {
   validateBundle, safeDirect, safeTainted, permissionsOk, CORE_BUILTINS,
@@ -103,15 +104,18 @@ function fail(kind: FailureKind | 'verify_failed' | 'evaluator_rejected', messag
 
 export class Engine {
   readonly store: Store;
-  readonly bundle: Bundle;
+  /** the bundle new runs start on */
+  readonly latest: Bundle;
+  readonly latestSha: string;
+  /** bundle of the run being driven (each run stays on the version it started with) */
+  private readonly current = new AsyncLocalStorage<{ bundle: Bundle; sha: string }>();
+  private readonly configs = new Map<string, Record<string, unknown>>();
   private readonly o: EngineOptions;
   private readonly adapters = new Map<string, ModelAdapter>();
   private readonly handlers = new Map<string, HandlerSpec>();
   private readonly prompts: Record<string, PromptBuilder>;
   private readonly ajv = new Ajv2020({ allErrors: true, strict: false });
   private readonly driving = new Set<string>();
-  private readonly sha: string;
-  private readonly config: Record<string, unknown>;
   private readonly leaseOwner = randomUUID();
   private leaseTimer: NodeJS.Timeout | null = null;
   private leaseLost = false;
@@ -129,8 +133,8 @@ export class Engine {
       }, Math.max(50, Math.floor(ttl / 3)));
       this.leaseTimer.unref();
     }
-    this.bundle = o.bundle;
-    this.sha = o.bundleSha ?? createHash('sha256').update(JSON.stringify(o.bundle)).digest('hex');
+    this.latest = o.bundle;
+    this.latestSha = o.bundleSha ?? createHash('sha256').update(JSON.stringify(o.bundle)).digest('hex');
     if (o.validate !== false) {
       const r = validateBundle(o.bundle, { bundlePath: o.bundlePath ?? 'bundle.yaml', buildersFile: o.buildersFile ?? null });
       // schema files are resolved relative to bundlePath; without it only structural/semantic errors matter
@@ -141,11 +145,32 @@ export class Engine {
     if (o.services) for (const [k, v] of Object.entries(coreBuiltins(o.services))) this.handlers.set(k, v);
     for (const [k, v] of Object.entries(o.handlers ?? {})) this.handlers.set(k, typeof v === 'function' ? { run: v } : v);
     this.prompts = o.prompts ?? {};
-    this.config = {};
-    for (const [k, p] of Object.entries(o.bundle.config ?? {})) this.config[k] = p.default;
-    Object.assign(this.config, o.config ?? {});
     const missing = [...this.referencedHandlers()].filter((h) => !this.handlers.has(h));
     if (missing.length) throw new Error(`handlers not registered: ${missing.join(', ')}`);
+    this.store.putBundle(this.latestSha, o.bundle, Date.now());
+  }
+
+  get bundle(): Bundle { return this.current.getStore()?.bundle ?? this.latest; }
+
+  private get config(): Record<string, unknown> {
+    const sha = this.current.getStore()?.sha ?? this.latestSha;
+    let c = this.configs.get(sha);
+    if (!c) {
+      c = {};
+      for (const [k, p] of Object.entries(this.bundle.config ?? {})) c[k] = p.default;
+      Object.assign(c, this.o.config ?? {});
+      this.configs.set(sha, c);
+    }
+    return c;
+  }
+
+  /** Run fn with the bundle version of this run. */
+  private withRunBundle<T>(run: RunRow, fn: () => Promise<T>): Promise<T> {
+    if (run.bundle_sha === this.latestSha) return this.current.run({ bundle: this.latest, sha: this.latestSha }, fn);
+    const b = this.store.getBundle<Bundle>(run.bundle_sha);
+    if (!b) throw new Error(`bundle version ${run.bundle_sha.slice(0, 12)} of run ${run.id} is not stored`);
+    this.event(run.id, 'bundle_pinned', null, { run_sha: run.bundle_sha, latest_sha: this.latestSha });
+    return this.current.run({ bundle: b, sha: run.bundle_sha }, fn);
   }
 
   /** Release the lease (the database stays open: it belongs to the caller). */
@@ -187,7 +212,7 @@ export class Engine {
       const v = resolveRef(wf.concurrency.key, this.scope({ wfId, wf, params, paramTaint: taint, vars: new Map() }, {}, id)).value;
       ckey = `${wfId}:${JSON.stringify(v)}`;
     }
-    this.store.insertRun({ id, workflow: wfId, bundle_sha: this.sha, params, param_taint: taint, status: 'queued', wake_at: null, concurrency_key: ckey, created_at: now });
+    this.store.insertRun({ id, workflow: wfId, bundle_sha: this.latestSha, params, param_taint: taint, status: 'queued', wake_at: null, concurrency_key: ckey, created_at: now });
     for (const [k, v] of Object.entries(s.state ?? {})) this.store.putState(id, k, v);
     this.event(id, 'run_created', null, { workflow: wfId, untrusted: Object.keys(taint).filter((k) => taint[k]) });
     return id;
@@ -200,10 +225,8 @@ export class Engine {
     if (['succeeded', 'failed', 'stopped'].includes(run.status)) return run.status;
     if (this.driving.has(runId)) return run.status;
     if (this.leaseLost) throw new Error('engine lease lost: another engine took over this database');
-    if (run.bundle_sha !== this.sha) {
-      // v0: a run is bound to the bundle it started with
-      this.finish(runId, 'failed', `bundle changed since the run started (${run.bundle_sha.slice(0, 8)} → ${this.sha.slice(0, 8)})`);
-      return 'failed';
+    if (!this.current.getStore() || this.current.getStore()!.sha !== run.bundle_sha) {
+      return this.withRunBundle(run, () => this.drive(runId));
     }
     if (run.concurrency_key && this.store.activeWithKey(run.concurrency_key, runId) >= (this.bundle.workflows[run.workflow].concurrency?.limit ?? 1)) {
       this.store.updateRun(runId, { status: 'queued' }, this.now());
@@ -239,8 +262,13 @@ export class Engine {
 
   /** Record a human/external answer to an open gate, then drive the run. */
   async answer(gateId: string, a: GateAnswer): Promise<RunStatus> {
-    const g = this.store.getGate(gateId);
-    if (!g) throw new Error(`unknown gate ${gateId}`);
+    const g0 = this.store.getGate(gateId);
+    if (!g0) throw new Error(`unknown gate ${gateId}`);
+    return this.withRunBundle(this.store.getRun(g0.run_id)!, () => this.answerIn(gateId, a));
+  }
+
+  private async answerIn(gateId: string, a: GateAnswer): Promise<RunStatus> {
+    const g = this.store.getGate(gateId)!;
     if (g.status !== 'open') throw new Error(`gate ${gateId} already answered`);
     const spec = g.spec;
     if (!spec.actions.includes(a.action)) throw new Error(`action '${a.action}' not allowed (${spec.actions.join(', ')})`);
