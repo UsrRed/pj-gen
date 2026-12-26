@@ -183,6 +183,12 @@ défaut reste donc celui d'aujourd'hui. Dans `pj-gen.workflow.yaml`, une seule
 étape est candidate (`issue.security`, `@local_small` puis `@opus`). `docs` est
 marquée `bench` mais n'a que des candidats Claude (Haiku puis Sonnet).
 
+Implémentation Claude (étape 3, `v2/packages/adapter-claude`) : la garde par appel
+d'outil est un hook `PreToolUse` qui **refuse l'appel** (la session continue et voit le
+refus) au lieu de faire échouer l'étape ; `--json-schema` est utilisé, la revalidation
+ajv est faite par le moteur ; la session agentique reçoit l'espace de travail en `cwd`
+(`EngineOptions.workspaceDir`, sinon `services.workspace.root`).
+
 ## Ce que l'adaptateur ne fait pas
 
 - Il ne choisit pas le modèle (c'est le moteur : format + banc).

@@ -113,7 +113,20 @@ Code dans `v2/` (monorepo npm workspaces, Node 22, TypeScript exécuté directem
       jetable (`v2/run.sh npm test`). Doc : `v2/packages/engine/README.md`
 - [ ] Hors périmètre : brancher pj-gen dessus (migration), vrais adaptateurs, UI
 
+### Étape 3 — Adaptateur Claude (branche `v2/etape-3`, 2026-12-27)
+- [x] `v2/packages/adapter-claude` (`claude-cli`), repris de claude-core : appel
+      structuré (`--tools ''` + `--json-schema`, répertoire vide) et session agentique
+      (stream-json, reprise/fork de session, annulation par groupe de processus)
+- [x] Politique `guarded` = liste blanche + mode sans question + garde `PreToolUse` par
+      appel d'outil ; `bypass` seulement dans un conteneur ; MCP strict ; environnement
+      reconstruit, secrets seulement déclarés
+- [x] Échecs classés (`rate_limit` + `resetAt`, `auth_required`, `session_not_found`,
+      `overloaded`, `budget_exceeded`, `timeout`, `aborted`, `schema_invalid`), usage, coût
+- [x] Le moteur passe l'espace de travail (`cwd`) aux appels de modèle
+- [x] Tests avec un faux binaire `claude` (11 tests, aucun appel réel) ; essai réel
+      opt-in `demo/essai-reel.sh` réussi le 2026-12-27 (Haiku, ~0,002 USD)
+- [ ] Hors périmètre : profils isolés + registre d'usage, migration de pj-gen
+
 ### Étapes suivantes
-- [ ] 3 Adaptateur Claude (claude-core)
 - [ ] 4 Évaluateurs · [ ] migration pj-gen · [ ] 3 qwen + 5 banc · [ ] 6 UI
 - [ ] Monorepo, un paquet par module ; claude-core = base de l'adaptateur Claude
