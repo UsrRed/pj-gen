@@ -1,0 +1,341 @@
+# Format de workflow v0 (`pjgen.workflow/v0`)
+
+Contrat du module 1. Schéma machine : `schema/workflow.schema.json` (JSON Schema
+2020-12, structure). Contrôles sémantiques : `schema/validate.mjs`. Exemple de
+référence : `pj-gen.workflow.yaml`, le pipeline actuel de pj-gen.
+
+```sh
+docs/v2/schema/validate.sh                 # valide pj-gen.workflow.yaml
+docs/v2/schema/validate.sh autre.yaml      # valide un autre bundle
+```
+
+Le script tourne dans un conteneur jetable (`local/pj-gen:latest`, `--network none`,
+`--read-only`, dépôt monté en lecture seule). Les dépendances (`yaml` 2.8.1,
+`ajv` 8.17.1) sont installées dans un cache jetable, sans scripts d'installation.
+
+## Principes
+
+1. **Une donnée, pas du code.** YAML (ou JSON). Les ancres et alias YAML sont
+   permis pour réutiliser une étape. Pas de script inline, pas d'`eval`.
+2. **Le nécessaire pour exprimer pj-gen, pas plus.** Huit sortes d'étapes, une
+   seule forme de condition, transitions vers l'avant uniquement.
+3. **Tout ce qui boucle est borné.** Une boucle déclare `max_rounds`. Un saut en
+   arrière est interdit : on écrit une `loop`. Une attente déclare un `timeout`.
+4. **Tout effet externe est nommé et idempotent** (`effects: external` exige
+   `idempotency.key`).
+5. **Le texte venant de l'extérieur est marqué** (`trust: untrusted`) et
+   n'atteint directement que des étapes sans outil ou en lecture seule.
+6. **Ni secret ni adresse dans le fichier.** Modèles par alias, secrets par nom de
+   variable seulement, liaison faite par le déploiement.
+
+## Structure d'un bundle
+
+```yaml
+format: pjgen.workflow/v0        # version du FORMAT (const)
+id: pj_gen                       # identifiant du bundle
+version: 0.1.0                   # version du CONTENU (semver), figée par exécution avec le hash du fichier
+entry: project                   # workflow par défaut
+models:     { "@alias": { prefer: [...], fallback: [...] } }
+config:     { name: { type, default } }     # réglages non secrets injectés par l'hôte → $config.name
+handlers:   { pjgen.x.y: { does, source, effects } }   # code impératif restant, inventorié
+policies:   { name: Policy }
+schemas:    { name: { file, pointer } | { inline: <JSON Schema> } }
+evaluators: { name: { kind: builtin|model_judge|command, handler, model?, schema? } }
+artifacts:  { name: { path, format, schema?, trust? } }  # fichiers du dépôt de travail
+defaults:   { budget, retry, policy, on_rate_limit: park }
+workflows:  { id: { params, triggers, concurrency?, budget?, steps: [...], outputs? } }
+```
+
+Un bundle contient plusieurs workflows qui s'appellent (`kind: call`). pj-gen en
+compte six : `project`, `build_full`, `micro_request`, `build_micro`, `deploy`,
+`issue`.
+
+## Étapes
+
+Champs communs : `id` (snake_case, unique dans le workflow), `kind`, `description`,
+`when` (condition ; si elle est fausse, l'étape est `skipped` et le flux passe à la
+suivante), `inputs`, `outputs`, `next`, `on_failure`, `budget`, `retry`, `timeout`,
+`effects`, `idempotency`, `resume`, `evaluators`, `handler`, `notes`.
+
+| kind | Rôle | Champs propres | Exemple pj-gen |
+|---|---|---|---|
+| `generate` | appel structuré, sortie JSON validée par schéma, peu ou pas d'outils | `model`, `prompt`, `outputs.*.schema` (obligatoire), `policy`, `session` | architecture, task_breakdown, filtre de sécurité |
+| `agent` | session agentique outillée (multi-tours) | `model`, `prompt`, `policy` (obligatoire), `session`, `outputs` optionnels | scaffold, implement_task, déploiement |
+| `command` | action déterministe sans modèle | `handler` ou `exec` (argv, pas de shell), `poll` | push, porte CI, gel de la SPEC |
+| `gate` | attente durable d'un humain ou d'un événement | `gate` | validation de SPEC, porte de déploiement, réponse dans l'issue |
+| `evaluate` | verdict d'un évaluateur, comme une étape | `use` | final_verify |
+| `loop` | itérations bornées d'un corps | `max_rounds`, `body`, `until`, `on_exhausted` | feature_check, request_check, cadrage |
+| `foreach` | un corps par élément d'une liste | `foreach`, `body` | implement (tâches), request_check (requêtes) |
+| `call` | sous-workflow | `workflow`, `inputs` | build_full, micro_request |
+
+### Transitions
+
+- Par défaut, une étape passe à la suivante de sa liste. Une étape réussie qui est
+  la dernière d'un corps de `loop` déclenche le tour suivant (ou la sortie si
+  `until` est vrai).
+- `next` : une cible, ou une liste `[{ when, to }]` évaluée dans l'ordre (la
+  première vraie gagne ; une branche sans `when` sert de défaut).
+- `on_failure` : cible prise quand l'étape échoue *après* épuisement de `retry`.
+  Sans `on_failure`, l'échec remonte : le workflow échoue, et un `call` échoue chez
+  son appelant.
+- Cibles : l'id d'une étape **plus loin** dans la même liste ou dans une liste
+  englobante (vers l'avant seulement), ou bien `$next` (étape suivante, l'échec est
+  ignoré), `$continue` (tour suivant de la boucle), `$break` (sortie de boucle,
+  succès), `$end`, `$fail`, `$park` (sommeil jusqu'à reprise).
+- Interdire les sauts arrière garantit que **tout cycle est une `loop` bornée**,
+  donc visible, comptée et reprenable.
+
+### Données
+
+- **Entrées** (`inputs`, et `prompt.vars` pour les gabarits) : une référence
+  `$...`, `{ artifact: nom }`, ou `{ value: littéral }`, avec au besoin
+  `optional`, `max_chars`, `last: N` et `trust`.
+- **Sorties** (`outputs.nom`) : `schema` (sortie JSON validée), `artifact` (fichier
+  écrit), ou `type: json|text|file|commit|verdict`. Le moteur enregistre chaque
+  sortie avec l'exécution de l'étape (checkpoint).
+- **Références** (seules racines admises) :
+
+  | Racine | Sens | Portée |
+  |---|---|---|
+  | `$params.x` | paramètre du workflow | workflow |
+  | `$steps.<id>.output.<nom>` / `.status` | sortie ou statut d'une étape du même workflow | workflow |
+  | `$artifacts.x` | artefact (contenu ; `exists` teste sa présence) | bundle |
+  | `$config.x` | réglage hôte déclaré dans `config` | bundle |
+  | `$loop.round / max_rounds / first / last / retrying` | compteur de la boucle englobante (1-based ; `retrying` = round > 1) | corps de `loop` |
+  | `$item` | élément courant d'un `foreach`, ou d'un quantificateur dans `where` (le plus proche gagne) | `foreach`, `where` |
+  | `$run.x` | contexte fourni par l'hôte : `id, tasks, stack, messages, access_inventory, history, head_sha, project, open_micro_requests, tasks_summary, terminal_step` | partout |
+
+  Les sorties d'un gate sont `action`, `text`, `actor`, `at`, plus les champs de
+  son `input_schema` inline.
+
+### Conditions
+
+Forme structurée et sans effet de bord ; pas de langage d'expression en v0 (le
+choix et ses limites sont dans `ETUDE.md`).
+
+```yaml
+when:
+  all:
+    - { eq: [$params.source, issue] }                     # eq ne lt lte gt gte
+    - { in: [$steps.ci.output.ci.state, [success, failure]] }
+    - not: { exists: $artifacts.design_mockup }
+    - some: { in: $steps.audit.output.audit.features, where: { ne: [$item.status, ok] } }   # some every none
+    - matches: [$steps.context.output.request, ["\\brewrite\\b", "refonte"]]               # RE2, insensible à la casse
+```
+
+Opérandes : une référence `$...` ou un littéral ; `{ lit: ... }` sert à échapper
+une chaîne qui commence par `$`. Une référence absente vaut `null` (donc
+`exists` est faux, et `eq` est faux sauf contre `null`).
+
+### Boucles et `foreach`
+
+```yaml
+- id: request_rounds
+  kind: loop
+  max_rounds: 3                       # entier ou référence, obligatoire
+  until: { every: { in: $steps.request_audit.output.verdict.needs, where: { eq: [$item.status, ok] } } }
+  on_exhausted: $next                 # ou une liste [{ when, to }]
+  body: [ ... ]
+```
+
+`foreach` : `items` (référence de liste), `as` (libellé), `live` (la liste est
+relue avant chaque choix), `skip_when`, `order` (`sequential` ou `dag` :
+`depends_on`, `barrier` pour la barrière de phase, `key`), `concurrency` (entier,
+référence ou `{ min_of: [...] }`), `isolation: worktree`, `conflicts` (champ
+`writes`, `hot_paths`, `solo_when_empty`), `merge` (`mutex`, `verify`,
+`on_conflict: requeue_serial`, `on_regression: reset_and_requeue`),
+`on_item_failure`. C'est tout le mécanisme de `taskBatch.ts` + `worktree.ts`,
+déclaré.
+
+### Modèles et capacités
+
+```yaml
+model:
+  prefer: ["@local_small", "@opus"]     # essayés dans l'ordre
+  fallback: [...]                       # repli si le préféré est indisponible (overloaded, provider_not_found)
+  override: $config.step_models.issue_security   # réglage opérateur/projet, prioritaire
+  eligibility: bench                    # un candidat non-Claude n'est retenu que si le banc l'admet pour CETTE étape
+  requires: { tools: false, json_strict: true, vision: false, min_context_tokens: 32000, agentic: none, web: false, session_resume: false }
+```
+
+Le moteur retient le **premier candidat dont les capacités déclarées par
+l'adaptateur couvrent `requires`** et, si `eligibility: bench`, que le registre du
+banc admet pour l'id de l'étape. `agentic` ordonne `none < short < long` (voir
+`ADAPTERS.md` § Limites des modèles locaux). Si aucun candidat ne convient,
+l'étape échoue en `provider_not_found` **avant** tout appel.
+
+### Politique d'outils et de sandbox
+
+```yaml
+policies:
+  read_only_repo: { tools: read_only, fs: { root: workspace, write: false }, network: { mode: none }, sandbox: host_user }
+  workshop: { tools: workshop, bash: true, fs: { root: workspace, write: true }, network: { mode: default },
+              permissions: bypass, sandbox: container }
+```
+
+`tools` : `none | read_only | workshop | { allow: [...] }` (calqué sur les
+politiques `noTools`, `readOnly` et `workshop` de claude-core). `mcp` : serveurs
+autorisés, chacun avec un `when` (allowlist stricte, jamais la config de
+l'utilisateur). `secrets.env` : **noms** de variables seulement. `permissions:
+bypass` (pas de confirmation par appel) exige une frontière `sandbox`. Le moteur
+refuse une étape dont l'adaptateur ne sait pas appliquer la politique (par exemple
+`read_only` vérifié appel par appel, voir `ADAPTERS.md`).
+
+### Budgets, retries, échecs
+
+- `budget` : `max_turns`, `max_tokens`, `max_cost_usd`, `max_duration`, `scale`
+  (multiplicateur, le `capMultiplier` des gabarits), `on_exceeded: fail | wrap_up |
+  gate`. `wrap_up` reprend une fois la même session avec une consigne de
+  conclusion et des plafonds réduits (le comportement actuel de pj-gen après un
+  `timeout`). Un budget au niveau du workflow plafonne la somme de ses étapes.
+- `retry` : `max_attempts`, `on` (types d'échec), `backoff`, `session: fresh |
+  resume | fork_after_2`, `feed_failure` (la fin du message d'échec, expurgée, est
+  ajoutée au prompt suivant).
+- Types d'échec, normalisés par les adaptateurs (`ADAPTERS.md`) et complétés par le
+  moteur : `rate_limit, auth_required, session_not_found, overloaded,
+  budget_exceeded, policy_violation, timeout, aborted, schema_invalid,
+  output_limit, provider_not_found, app_error, verify_failed, evaluator_rejected`.
+- **Politique fixe du moteur, non surchargeable par étape en v0** :
+  `rate_limit` → l'exécution s'endort jusqu'à `resetAt` (`$park`) et ne consomme
+  pas de tentative ; `auth_required` → pause globale du fournisseur ;
+  `session_not_found` → relance en session fraîche une fois, sans consommer de
+  tentative ; `aborted` → arrêt (pause ou annulation de l'utilisateur).
+
+### Évaluateurs attachés
+
+```yaml
+evaluators:
+  - { use: new_commit }
+  - { use: verify_stack, with: { kinds: { value: [test, build] } } }
+  - { use: ux_judge, mode: record }      # note pour le banc, ne bloque pas
+```
+
+`mode: block` (défaut) : un refus fait échouer la tentative (`verify_failed` ou
+`evaluator_rejected`), et `retry` s'applique. `mode: record` : le score est
+seulement conservé, pour le banc. Même contrat de verdict pour tous :
+`{ pass, score?, items[], detail }`.
+
+### Gates
+
+```yaml
+gate:
+  type: approval | input | choice
+  actions: [validate, revise]
+  input_schema: deploy_notes
+  channels: [ui, github_issue, ntfy]
+  correlate: $params.issue.id          # la réponse vise CETTE exécution
+  accept_from: pjgen.github.issueRepliers
+  precheck: pjgen.access.requireComplete
+  auto_when: { eq: [$params.source, issue] }
+  auto_action: validate
+  timeout: 24h
+  on_timeout: { action: generate_spec }   # ou { to: <cible> }
+```
+
+Un gate est un **checkpoint durable** : l'exécution n'occupe aucun slot pendant
+l'attente, survit au redémarrage et reprend sur un événement corrélé. Dès qu'un
+`timeout` est donné, `on_timeout` est obligatoire. Ce qui arrive par un canal
+externe (commentaire d'issue) est `untrusted`.
+
+### Reprise et idempotence (contrat du moteur)
+
+- **Unité de checkpoint = l'étape.** Une étape `succeeded` n'est jamais
+  réexécutée ; sa sortie enregistrée est réutilisée. Après un crash ou un
+  sommeil, l'exécution reprend à la **première étape non terminée**, depuis son
+  début, sauf `resume.mode: session` : la session du modèle interrompue est
+  reprise (`--resume` + consigne de reprise), avec son numéro de tentative.
+- `resume.skip_if` : test « déjà fait » évalué avant de lancer l'étape (maquette
+  présente, scaffold déjà réussi dans une itération précédente).
+- `effects` : `none` (rejouable à volonté), `workspace` (modifie le dépôt de
+  travail ; rejouable parce que le dépôt est versionné et que le moteur repart du
+  dernier commit de l'étape précédente), `external` (push, commentaire,
+  déploiement : `idempotency.key` obligatoire ; le moteur enregistre la clé
+  **avant** l'appel et ne refait jamais un effet dont la clé est déjà marquée
+  réussie).
+- Une exécution fige `format`, `version` et le **sha256 du bundle**. Modifier le
+  fichier n'affecte que les exécutions suivantes.
+
+## Validation
+
+`validate.mjs` exécute le schéma, puis ces contrôles sémantiques (chacun vérifié
+par une mutation volontaire du fichier pj-gen, toutes rejetées) :
+
+| Contrôle | Mutation testée → message |
+|---|---|
+| références `$steps/$params/$config/$artifacts/$run` connues, sorties déclarées | `securty` → `unknown step` |
+| `$loop`, `$item` dans leur portée, champs connus | `$loop.rounds` → `unknown loop field` |
+| transitions vers l'avant uniquement, `$continue`/`$break` dans une boucle | `on_failure: triage` → `forward-only; use a loop` |
+| boucle sans `max_rounds` | → `must have required property 'max_rounds'` |
+| alias de modèle, politiques, schémas (fichier + export), évaluateurs, workflows appelés | `@haikou` → `unknown model alias` |
+| `effects: external` sans clé d'idempotence | → `requires an idempotency key` |
+| entrée non fiable vers une étape outillée en écriture ; valeur non fiable passée à un paramètre non déclaré `untrusted` | `request_audit` en `workshop` → `untrusted input(s) request…` |
+| `permissions: bypass` sans sandbox | → `requires a sandbox` |
+| handlers utilisés déclarés ; builders de prompt réellement exportés par `prompts/steps.ts` | — |
+
+Premier passage sur `pj-gen.workflow.yaml` : une vraie erreur trouvée (le texte
+d'une issue arrivait dans `project.initial_prompt`, qui n'était pas déclaré non
+fiable), corrigée. État actuel : `OK pj_gen@0.1.0: 6 workflows, 74 steps, 37
+handlers`.
+
+## Lacunes : ce que le format n'exprime pas encore bien
+
+Constatées en écrivant `pj-gen.workflow.yaml` (marquées `ÉCART` dans le fichier).
+
+1. **37 handlers TypeScript.** L'*application* des sorties (écrire SPEC.md,
+   committer, mettre à jour la base), les contrôles sémantiques et les accès à
+   GitHub restent du code. C'est voulu pour la transition, mais c'est la mesure de
+   ce qui reste figé. Cible : des étapes génériques `write_artifact` et `git_commit`
+   pour la moitié d'entre eux.
+2. **Les prompts sont des builders TS** (`pjgen.prompts.archPrompt`), et le choix de
+   variante est caché dedans (`archUpdatePrompt` si iteration > 1,
+   `specRevisionPrompt`…). Il faut des gabarits Markdown versionnés pour que le
+   prompt d'une étape soit éditable. Le prompt de `merge_resolve` est inline dans
+   `githubService.ts` (placeholder `resumePrompt` dans le YAML : faux à corriger).
+3. **La contamination ne se propage pas à travers un modèle.** Le texte d'une
+   issue n'atteint directement que des étapes sans outil (contrôlé), mais la tâche
+   que `qualify` en tire arrive ensuite dans `implement_task` (outillé, `bypass`)
+   comme donnée de confiance. C'est le modèle de pj-gen aujourd'hui ; le format le
+   rend visible sans le résoudre.
+4. **Pas de branches parallèles (fork/join).** pj-gen pousse et clôt une issue sans
+   attendre la porte de déploiement du projet. Dans le format, `micro_request`
+   appelle `deploy` en série.
+5. **Pas de `finally` au niveau du workflow.** `settleForProject` en cas d'échec, le
+   nettoyage des worktrees sur annulation et l'escalade d'une micro au niveau de
+   l'engine passent par des `on_failure` ponctuels ou par le moteur.
+6. **Bornes ajoutées là où pj-gen n'en a pas** : tours de cadrage (100), cycles
+   cadrage/SPEC (20), tours de déploiement (50), re-tri d'une issue après
+   précision (5), attente d'un push manuel (30 j). C'est un changement de
+   comportement à valider.
+7. **Délais conditionnels.** Le délai de 24 h (« valeurs par défaut appliquées »)
+   ne vaut chez pj-gen que pour une issue ET `ready_for_spec`. Le format a un seul
+   `timeout` par gate. Approximé.
+8. **Router un échec selon son détail.** Le refus de push « workflow scope » (rester
+   en `fixing`, réessayer à chaque tick) n'est pas distinguable d'une autre erreur :
+   `on_failure` ne voit que le type d'échec.
+9. **Interactions entre exécutions.** Une micro-requête ajoutée pendant une
+   construction s'insère dans la boucle `implement` en cours (`append_task` →
+   `appended`, `foreach.live`). Le format le permet par `live`, mais la
+   *coordination* entre deux exécutions (qui possède le projet) relève du moteur.
+10. **L'état du projet (`ProjectStatus`) est implicite.** Le format ne dit pas
+    quelle étape correspond à `building`, `awaiting_deploy_approval`… L'UI devra
+    dériver le statut de l'étape courante, ou il faudra un champ `status` par
+    étape.
+11. **Le contexte `$run` n'est pas typé** (liste fixe de champs fournis par
+    l'hôte), et les sorties des handlers sont `type: json` sans schéma.
+12. **La précédence des modèles est écrasée** en un seul `override` : la chaîne
+    pj-gen (projet → réglage → gabarit → défaut) est résolue par l'hôte et
+    `resolveProfile`.
+13. **Les reprises « au prochain tick »** (tour de cadrage rejoué au bout de 30 min,
+    génération de SPEC retentée toutes les 30 min) sont une politique du moteur,
+    pas des `retry` d'étape.
+14. **Ce qui reste volontairement hors format** : file globale et quota
+    (`maxConcurrentBuilds`, pool de sessions, réserve), pause et reprise globales,
+    reprise au démarrage (`MAX_AUTO_RESUMES`), commandes utilisateur
+    pause/annuler/relancer. C'est l'API du moteur.
+
+## Évolutions du format
+
+Tant que le moteur n'exécute pas réellement pj-gen, le format reste
+`pjgen.workflow/v0` et peut casser sans préavis. Ensuite il passe en
+`pjgen.workflow/v1`, figé : tout changement incompatible exigera un `v2` et un
+convertisseur.

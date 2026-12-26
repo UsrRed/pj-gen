@@ -1,0 +1,959 @@
+# Pipeline ACTUEL de pj-gen (main au 2026-12-26), exprimé dans le format v0.
+# Preuve d'expressivité : rien ici ne change le comportement de pj-gen. Les écarts
+# sont marqués « ÉCART » en commentaire et listés dans WORKFLOW-FORMAT.md § Lacunes.
+# Références de code : server/src/pipeline/{engine,steps,sizing,taskBatch}.ts,
+# cadrage/, deploy/, micro/, github/issuePoller.ts, prompts/{steps,schemas}.ts.
+# Validation : docs/v2/schema/validate.sh (JSON Schema + contrôles sémantiques).
+
+format: pjgen.workflow/v0
+id: pj_gen
+version: 0.1.0
+description: >
+  Générateur de projets autonome : cadrage → SPEC → construction (13 étapes) →
+  porte de déploiement → déploiement conversationnel ; micro-modifications et flux
+  piloté par les issues GitHub.
+entry: project
+
+# ── Modèles ────────────────────────────────────────────────────────────────────
+# Alias seulement. La liaison claude-cli → claude-core (profil, HOME isolé) se fait
+# dans la configuration de déploiement du moteur, jamais ici.
+models:
+  "@opus":   { prefer: [claude-cli/opus],   fallback: [claude-cli/sonnet] }
+  "@sonnet": { prefer: [claude-cli/sonnet] }
+  "@haiku":  { prefer: [claude-cli/haiku],  fallback: [claude-cli/sonnet] }
+  # Candidat local. Il n'est essayé que là où l'étape déclare eligibility: bench, et
+  # seulement une fois que le banc l'a admis pour CETTE étape. Tant que le registre
+  # est vide, le comportement est exactement celui d'aujourd'hui (repli Claude).
+  "@local_small":
+    prefer: [openai-compat-ollama/qwen3:14b]
+    description: classification courte, sortie JSON contrainte, sans outil
+
+# ── Réglages non secrets injectés par l'hôte (Settings + colonnes projet) ─────────
+config:
+  max_budget_usd_per_session: { type: number, default: 5 }
+  step_models:          { type: object, default: {}, description: "override opérateur ou projet, par étape (resolveModel 1-2)" }
+  design_benchmark:     { type: boolean, default: false, description: "project.design_benchmark ?? settings.designBenchmark" }
+  skip_test_hardening:  { type: boolean, default: false }
+  task_parallelism:     { type: integer, default: 1 }
+  integrations:         { type: object, default: { context7: false, exa: false, memory_provider: none } }
+  github_auto_mode:     { type: boolean, default: false }
+  github_private:       { type: boolean, default: false }
+  issue_poll_interval:  { type: string, default: 5m }
+
+# ── Code impératif restant (handlers) ─────────────────────────────────────────────
+# Inventaire honnête : ce que le format délègue encore à du TypeScript nommé.
+handlers:
+  pjgen.cadrage.applyReply:      { does: "stocke le message, upsert access_requirements, taille suggérée si non figée", source: cadrage/chatService.ts, effects: workspace }
+  pjgen.spec.apply:              { does: "écrit docs/SPEC.md + docs/ACCESS.md, commit, statut spec_ready", source: cadrage/specService.ts, effects: workspace }
+  pjgen.spec.freeze:             { does: "spec_sha256, size figée, spec_ready → queued", source: cadrage/specService.ts, effects: workspace }
+  pjgen.sizing.resolveProfile:   { does: "SIZE_PROFILES[size] + overrides : skip_steps, modèles, multiplicateur, parallélisme, bornes de tâches, rounds", source: pipeline/sizing.ts }
+  pjgen.access.requireComplete:  { does: "409 si un accès requis manque (porte de déploiement)", source: deploy/deployService.ts }
+  pjgen.project.markDeployed:    { does: "deploying|deploy_failed → deployed, ferme la session deploy", source: deploy/deployService.ts, effects: workspace }
+  pjgen.design.writeBenchmark:   { does: "docs/design/BENCHMARK.md + commit", source: pipeline/steps.ts, effects: workspace }
+  pjgen.design.writeReference:   { does: "docs/design/mockup.html + NOTES.md + commit", source: pipeline/steps.ts, effects: workspace }
+  pjgen.arch.apply:              { does: "ARCHITECTURE.md (stack + risques), INTERFACES.md, projects.stack, commit", source: pipeline/steps.ts, effects: workspace }
+  pjgen.tasks.apply:             { does: "tâches en base (remplacement ou ajout renuméroté), docs/tasks.json, commit", source: pipeline/steps.ts, effects: workspace }
+  pjgen.tasks.settleDone:        { does: "tâche done + sha, tasks.json, commit chore: track tXX done", source: pipeline/steps.ts, effects: workspace }
+  pjgen.audit.write:             { does: "docs/FEATURE_AUDIT.md + commit", source: pipeline/steps.ts, effects: workspace }
+  pjgen.micro.writeCheck:        { does: "docs/request-checks/<tk>.md", source: pipeline/steps.ts, effects: workspace }
+  pjgen.micro.settleCheck:       { does: "verdict final : missing → seule cette requête passe failed", source: pipeline/steps.ts, effects: workspace }
+  pjgen.micro.settleForProject:  { does: "solde les micro-requêtes (done/failed) en fin de cycle", source: db/repos/micro.ts, effects: workspace }
+  pjgen.micro.tryEscalate:       { does: "échec de micro hors périmètre → requêtes escalated + reopen (itération complète)", source: pipeline/engine.ts, effects: workspace }
+  pjgen.micro.appendTask:        { does: "ajoute T<n+1>, ligne Micro-révisions dans SPEC.md, commit ; 'appended' si une construction tourne", source: micro/microService.ts, effects: workspace }
+  pjgen.micro.markNeedsClarification: { does: "micro-requête needs_clarification avec la question", source: micro/microService.ts }
+  pjgen.verify.finalCommit:      { does: "commit chore: final verification passed", source: pipeline/steps.ts, effects: workspace }
+  pjgen.github.listOpenIssues:   { does: "gh issue list --state open, upsert, éligibilité auto (auto_mode+privé ou auteur de confiance)", source: github/issuePoller.ts }
+  pjgen.github.buildIssueRequest: { does: "10 derniers commentaires (2000 car.), 8 pièces jointes ≤15 Mo, texte PDF ; tout marqué non fiable", source: github/issuePoller.ts }
+  pjgen.github.comment:          { does: "commentaire sur l'issue (marqueur IA)", source: github/githubService.ts, effects: external }
+  pjgen.github.issueRepliers:    { does: "qui peut répondre : tout le monde (privé) ; auteur, propriétaire, utilisateurs de confiance (public)", source: github/issuePoller.ts }
+  pjgen.github.push:             { does: "git push ; non-fast-forward → fetch + merge ; renvoie pushed|conflict|workflow_scope", source: github/githubService.ts, effects: external }
+  pjgen.github.saveConflictBranch: { does: "pousse auto/<branche>-conflict-<ts> avant toute résolution", source: github/githubService.ts, effects: external }
+  pjgen.github.fastForwardAndPush: { does: "fast-forward de la branche après résolution vérifiée, push", source: github/githubService.ts, effects: external }
+  pjgen.github.remoteHasCommit:  { does: "le commit est-il sur le remote (mode manuel)", source: github/issuePoller.ts }
+  pjgen.github.ciState:          { does: "gh run list --commit : none|pending|success|failure ; has_workflows", source: github/githubService.ts }
+  pjgen.github.close:            { does: "commentaire de clôture (verdict request_check, réserve éventuelle) + gh issue close", source: github/issuePoller.ts, effects: external }
+  pjgen.checks.mockupMinLength:  { does: "mockup_html ≥ 500 caractères", source: pipeline/steps.ts }
+  pjgen.checks.stackHasTest:     { does: "stack.test_cmd non vide", source: pipeline/steps.ts }
+  pjgen.checks.taskDag:          { does: "checkTaskDag(+Append) : doublons, dépendances inconnues, cycles, phase ; nombre de tâches dans les bornes du profil", source: pipeline/steps.ts }
+  pjgen.checks.docsPresent:      { does: "README ≥ 200 car., DEPLOY ≥ 100 car.", source: pipeline/steps.ts }
+  pjgen.checks.newCommit:        { does: "au moins un nouveau commit", source: pipeline/steps.ts }
+  pjgen.checks.noHistoryRewrite: { does: "annule toute réécriture d'historique publié", source: pipeline/steps.ts }
+  pjgen.checks.verifyStack:      { does: "install (si manifeste changé) / build / test, 10 min chacun", source: pipeline/verify.ts }
+  pjgen.checks.auditCommits:     { does: "audit d'attribution des commits", source: pipeline/steps.ts }
+
+# ── Politiques d'outils et de sandbox ─────────────────────────────────────────────
+policies:
+  no_tools:
+    tools: none
+    sandbox: host_user
+    description: "--tools \"\" ; génération JSON pure"
+  cadrage:
+    tools: none
+    sandbox: host_user
+    mcp:
+      - server: mem0
+        when: { eq: [$config.integrations.memory_provider, mem0] }
+      - server: supermemory
+        when: { eq: [$config.integrations.memory_provider, supermemory] }
+  context7_only:
+    tools: none
+    sandbox: host_user
+    mcp:
+      - server: context7
+        when: { eq: [$config.integrations.context7, true] }
+  web_research:
+    tools: { allow: [WebSearch, WebFetch] }
+    network: { mode: default }
+    sandbox: host_user
+    mcp:
+      - server: exa
+        when: { eq: [$config.integrations.exa, true] }
+  read_only_repo:
+    tools: read_only
+    fs: { root: workspace, write: false }
+    network: { mode: none }
+    sandbox: host_user
+    description: "Read/Grep/Glob : lit des données non fiables (demande d'issue)"
+  workshop:
+    tools: workshop
+    bash: true
+    fs: { root: workspace, write: true }
+    network: { mode: default }
+    permissions: bypass
+    sandbox: container
+    description: "outils par défaut + --dangerously-skip-permissions ; le conteneur pj-gen est la frontière"
+  workshop_worktree:
+    tools: workshop
+    bash: true
+    fs: { root: worktree, write: true }
+    network: { mode: default }
+    permissions: bypass
+    sandbox: container
+
+defaults:
+  on_rate_limit: park
+  budget:
+    max_cost_usd: $config.max_budget_usd_per_session
+    max_turns: 30
+    max_duration: 20m
+
+# ── Schémas de sortie (les zod/JSON de prompts/schemas.ts, référencés tels quels) ─
+schemas:
+  cadrage_reply:  { file: ../../server/src/prompts/schemas.ts, pointer: CADRAGE_JSON_SCHEMA }
+  spec_output:    { file: ../../server/src/prompts/schemas.ts, pointer: SPEC_JSON_SCHEMA }
+  benchmark:      { file: ../../server/src/prompts/schemas.ts, pointer: BENCHMARK_JSON_SCHEMA }
+  design_output:  { file: ../../server/src/prompts/schemas.ts, pointer: DESIGN_JSON_SCHEMA }
+  arch_output:    { file: ../../server/src/prompts/schemas.ts, pointer: ARCH_JSON_SCHEMA }
+  breakdown:      { file: ../../server/src/prompts/schemas.ts, pointer: BREAKDOWN_JSON_SCHEMA }
+  feature_audit:  { file: ../../server/src/prompts/schemas.ts, pointer: FEATURE_AUDIT_JSON_SCHEMA }
+  request_check:  { file: ../../server/src/prompts/schemas.ts, pointer: REQUEST_CHECK_JSON_SCHEMA }
+  micro_task:     { file: ../../server/src/prompts/schemas.ts, pointer: MICRO_JSON_SCHEMA }
+  issue_security: { file: ../../server/src/prompts/schemas.ts, pointer: ISSUE_SECURITY_JSON_SCHEMA }
+  deploy_notes:
+    inline: { type: object, properties: { notes: { type: string } }, additionalProperties: false }
+  chat_message:
+    inline: { type: object, required: [text], properties: { text: { type: string } }, additionalProperties: false }
+
+# ── Évaluateurs (module 4) ────────────────────────────────────────────────────────
+evaluators:
+  new_commit:         { kind: builtin, handler: pjgen.checks.newCommit }
+  no_history_rewrite: { kind: builtin, handler: pjgen.checks.noHistoryRewrite }
+  verify_stack:       { kind: command, handler: pjgen.checks.verifyStack, description: "with.kinds = [install, build, test]" }
+  commit_attribution: { kind: builtin, handler: pjgen.checks.auditCommits }
+  mockup_min_length:  { kind: builtin, handler: pjgen.checks.mockupMinLength }
+  stack_has_test:     { kind: builtin, handler: pjgen.checks.stackHasTest }
+  task_dag:           { kind: builtin, handler: pjgen.checks.taskDag }
+  docs_present:       { kind: builtin, handler: pjgen.checks.docsPresent }
+
+# ── Artefacts (fichiers du dépôt généré) ──────────────────────────────────────────
+artifacts:
+  spec:            { path: docs/SPEC.md, format: markdown }
+  access_doc:      { path: docs/ACCESS.md, format: markdown }
+  design_benchmark: { path: docs/design/BENCHMARK.md, format: markdown }
+  design_mockup:   { path: docs/design/mockup.html, format: html }
+  design_notes:    { path: docs/design/NOTES.md, format: markdown }
+  architecture:    { path: docs/ARCHITECTURE.md, format: markdown }
+  interfaces:      { path: docs/INTERFACES.md, format: markdown }
+  tasks_file:      { path: docs/tasks.json, format: json }
+  feature_audit_doc: { path: docs/FEATURE_AUDIT.md, format: markdown }
+  readme:          { path: README.md, format: markdown }
+  deploy_doc:      { path: docs/DEPLOY.md, format: markdown }
+  repo:            { path: ., format: git }
+
+workflows:
+
+  # ════════════════════════════════════════════════════════════════════════════════
+  project:
+    description: "Projet complet : cadrage → SPEC → construction → déploiement. Aussi la réouverture (itération N+1)."
+    triggers:
+      - { on: manual, description: "POST /api/projects ou POST /projects/:id/reopen" }
+      - { on: call, workflow: issue }
+    params:
+      initial_prompt: { type: string, required: true, trust: untrusted, description: "demande initiale ou de réouverture ; non fiable quand elle vient d'une issue (n'atteint que des étapes sans outil)" }
+      source:         { type: string, enum: [ui, issue], default: ui }
+      issue:          { type: object, trust: untrusted, description: "présente si source = issue" }
+      iteration:      { type: integer, default: 1 }
+    steps:
+      - id: specify
+        kind: loop
+        description: "cadrage ↔ SPEC ↔ validation, tant que la SPEC n'est pas validée"
+        max_rounds: 20      # ÉCART : pj-gen n'a pas de borne (chaque clic relance)
+        until: { eq: [$steps.validate_spec.output.action, validate] }
+        on_exhausted: $fail
+        body:
+          - id: cadrage
+            kind: loop
+            max_rounds: 100   # ÉCART : nombre de tours de chat non borné dans pj-gen
+            until: { eq: [$steps.cadrage_input.output.action, generate_spec] }
+            on_exhausted: $fail
+            body:
+              - id: cadrage_turn
+                kind: generate
+                model: { prefer: ["@opus"], override: $config.step_models.cadrage, requires: { json_strict: true, session_resume: true, agentic: none } }
+                session: { key: cadrage, mode: continue, on_lost: fresh_once }
+                policy: cadrage
+                prompt:
+                  builder: pjgen.prompts.CADRAGE_SYSTEM
+                  vars:
+                    message: { ref: $steps.cadrage_input.output.text, optional: true }
+                    initial: $params.initial_prompt
+                    current_spec: { artifact: spec, optional: true }   # itération > 1, nouvelle session
+                    issue_note: { ref: $params.issue, optional: true, trust: untrusted }
+                outputs:
+                  reply: { schema: cadrage_reply }
+                handler: pjgen.cadrage.applyReply
+                effects: workspace
+                budget: { max_turns: 8, max_duration: 6m }
+                retry: { max_attempts: 1 }
+                on_failure: $next     # pj-gen affiche un message système et attend l'utilisateur
+              - id: cadrage_input
+                kind: gate
+                gate:
+                  type: input
+                  actions: [message, generate_spec]
+                  input_schema: chat_message
+                  channels: [ui, github_issue]
+                  correlate: $params.issue.id
+                  accept_from: pjgen.github.issueRepliers
+                  # Issue : SPEC générée sans clic quand le modèle est prêt et n'a plus de question.
+                  auto_when:
+                    all:
+                      - { eq: [$params.source, issue] }
+                      - { eq: [$steps.cadrage_turn.output.reply.ready_for_spec, true] }
+                      - none: { in: $steps.cadrage_turn.output.reply.open_questions, where: true }
+                  auto_action: generate_spec
+                  timeout: 24h          # ÉCART : pj-gen n'applique ce délai qu'aux issues ET si ready_for_spec
+                  on_timeout: { action: generate_spec }
+          - id: generate_spec
+            kind: generate
+            model: { prefer: ["@opus"], override: $config.step_models.spec, requires: { json_strict: true, agentic: none } }
+            session: { mode: fresh }
+            policy: no_tools
+            prompt:
+              builder: pjgen.prompts.specPrompt   # specRevisionPrompt si iteration > 1
+              vars:
+                initial: $params.initial_prompt
+                transcript: { ref: $run.messages.cadrage, last: 80, max_chars: 60000 }
+                current_spec: { artifact: spec, optional: true }
+                iteration: $params.iteration
+            outputs:
+              spec: { schema: spec_output, artifact: spec }
+            handler: pjgen.spec.apply
+            effects: workspace
+            budget: { max_turns: 8, max_duration: 8m }
+            retry: { max_attempts: 1 }
+            on_failure: $continue   # sortie illisible → retour au cadrage (« cliquez à nouveau »)
+          - id: validate_spec
+            kind: gate
+            gate:
+              type: choice
+              actions: [validate, revise]
+              channels: [ui]
+              auto_when: { eq: [$params.source, issue] }   # issuePoller.launchBuild valide seul
+              auto_action: validate
+            next:
+              - { when: { eq: [$steps.validate_spec.output.action, revise] }, to: $continue }
+              - { to: $next }
+      - id: freeze_spec
+        kind: command
+        handler: pjgen.spec.freeze
+        effects: workspace
+      - id: resolve_profile
+        kind: command
+        handler: pjgen.sizing.resolveProfile
+        outputs:
+          profile: { type: json }
+      - id: build
+        kind: call
+        workflow: build_full
+        inputs:
+          profile: $steps.resolve_profile.output.profile
+          iteration: $params.iteration
+      - id: settle
+        kind: command
+        handler: pjgen.micro.settleForProject
+        effects: workspace
+      - id: deploy
+        kind: call
+        workflow: deploy
+        inputs:
+          source: $params.source
+
+  # ════════════════════════════════════════════════════════════════════════════════
+  build_full:
+    description: "PIPELINE_ORDER : 13 étapes autonomes, état building"
+    triggers: [{ on: call, workflow: project }]
+    params:
+      profile:   { type: object, required: true }
+      iteration: { type: integer, default: 1 }
+    steps:
+      - id: design_benchmark
+        kind: generate
+        when:
+          all:
+            - { eq: [$config.design_benchmark, true] }
+            - not: { exists: $artifacts.design_mockup }
+        model: { prefer: ["@sonnet"], override: $params.profile.models.design_benchmark, requires: { web: true, json_strict: true, agentic: short } }
+        policy: web_research
+        prompt: { builder: pjgen.prompts.designBenchmarkPrompt, vars: { spec: { artifact: spec } } }
+        outputs:
+          benchmark: { schema: benchmark, artifact: design_benchmark }
+        handler: pjgen.design.writeBenchmark
+        effects: workspace
+        budget: { max_turns: 8, max_duration: 5m, scale: $params.profile.cap_multiplier }
+        retry: { max_attempts: 1 }
+        on_failure: $next      # n'est jamais bloquante
+
+      - id: design
+        kind: generate
+        when: { not: { in: [design, $params.profile.skip_steps] } }
+        resume: { skip_if: { exists: $artifacts.design_mockup } }
+        model: { prefer: ["@opus"], override: $params.profile.models.design, requires: { json_strict: true, agentic: none } }
+        policy: no_tools
+        prompt:
+          builder: pjgen.prompts.designPrompt
+          vars:
+            spec: { artifact: spec }
+            benchmark: { artifact: design_benchmark, optional: true, max_chars: 4000 }
+        outputs:
+          design: { schema: design_output }
+        handler: pjgen.design.writeReference
+        effects: workspace
+        evaluators: [{ use: mockup_min_length }]
+        budget: { max_turns: 8, max_duration: 12m, scale: $params.profile.cap_multiplier }
+        retry: { max_attempts: 2, on: [schema_invalid, evaluator_rejected, overloaded, app_error, timeout] }
+
+      - id: architecture
+        kind: generate
+        model: { prefer: ["@opus"], override: $params.profile.models.architecture, requires: { json_strict: true, min_context_tokens: 100000, agentic: none } }
+        policy: context7_only
+        prompt:
+          builder: pjgen.prompts.archPrompt          # archUpdatePrompt si iteration > 1
+          vars:
+            spec: { artifact: spec }
+            existing_architecture: { artifact: architecture, optional: true }
+            existing_interfaces: { artifact: interfaces, optional: true }
+            access: $run.access_inventory
+            mockup: { artifact: design_mockup, optional: true, max_chars: 12000 }
+            scope_guidance: $params.profile.scope_guidance
+        outputs:
+          arch: { schema: arch_output }
+        handler: pjgen.arch.apply
+        effects: workspace
+        evaluators: [{ use: stack_has_test }]
+        budget: { max_turns: 8, max_duration: 8m, scale: $params.profile.cap_multiplier }
+        retry: { max_attempts: 2, on: [schema_invalid, evaluator_rejected, overloaded, app_error, timeout] }
+
+      - id: task_breakdown
+        kind: generate
+        model: { prefer: ["@sonnet"], override: $params.profile.models.task_breakdown, requires: { json_strict: true, agentic: none } }
+        policy: context7_only
+        prompt:
+          builder: pjgen.prompts.breakdownPrompt    # breakdownRevisionPrompt si iteration > 1
+          vars:
+            spec: { artifact: spec }
+            architecture: { artifact: architecture }
+            min_tasks: $params.profile.min_tasks
+            max_tasks: $params.profile.max_tasks
+        outputs:
+          breakdown: { schema: breakdown }
+        handler: pjgen.tasks.apply
+        effects: workspace
+        evaluators: [{ use: task_dag, with: { bounds: $params.profile } }]
+        budget: { max_turns: 8, max_duration: 8m, scale: $params.profile.cap_multiplier }
+        retry: { max_attempts: 2, on: [schema_invalid, evaluator_rejected, overloaded, app_error, timeout] }
+
+      - id: scaffold
+        kind: agent
+        resume: { mode: session, skip_if: { eq: [$run.history.scaffold.succeeded, true] } }
+        model: { prefer: ["@sonnet"], override: $params.profile.models.scaffold, requires: { tools: true, agentic: long } }
+        policy: workshop
+        prompt: { builder: pjgen.prompts.scaffoldPrompt, vars: { stack: $run.stack } }
+        effects: workspace
+        evaluators:
+          - { use: no_history_rewrite }
+          - { use: new_commit }
+          - { use: verify_stack, with: { kinds: { value: [install, build, test] } } }
+        budget: { max_turns: 60, max_duration: 20m, scale: $params.profile.cap_multiplier, on_exceeded: wrap_up }
+        retry: &tool_retry2 { max_attempts: 2, session: fork_after_2, feed_failure: true }
+
+      - &implement
+        id: implement
+        kind: foreach
+        description: "une session outillée par tâche ; parallèle en worktrees si autorisé"
+        foreach:
+          items: $run.tasks          # pjgen.tasks.list, relue à chaque choix
+          as: task
+          live: true
+          skip_when: { eq: [$item.status, done] }
+          order: { mode: dag, key: task_key, depends_on: [depends_on, after], barrier: phase }
+          concurrency: { min_of: [$params.profile.task_parallelism, $config.task_parallelism] }
+          isolation: worktree
+          conflicts:
+            writes: writes
+            solo_when_empty: true
+            hot_paths: [package.json, package-lock.json, pnpm-lock.yaml, yarn.lock, requirements.txt,
+                        docs/tasks.json, docs/INTERFACES.md, docs/ARCHITECTURE.md, docs/SPEC.md,
+                        tsconfig.json, vite.config.ts, vitest.config.ts, jest.config.js]
+          merge:
+            mutex: "merge:project"
+            verify: [{ use: verify_stack, with: { kinds: { value: [test] } } }]
+            on_conflict: requeue_serial
+            on_regression: reset_and_requeue
+          on_item_failure: fail_step
+        body:
+          - id: implement_task
+            kind: agent
+            resume: { mode: session }
+            model: { prefer: ["@sonnet"], override: $params.profile.models.implement_task, requires: { tools: true, agentic: long, min_context_tokens: 100000 } }
+            policy: workshop_worktree
+            prompt:
+              builder: pjgen.prompts.implementTaskPrompt
+              vars:
+                task: $item
+                stack: $run.stack
+                interfaces: { artifact: interfaces, max_chars: 8000 }
+            effects: workspace
+            handler: pjgen.tasks.settleDone
+            evaluators:
+              - { use: no_history_rewrite }
+              - { use: new_commit }
+              - { use: verify_stack, with: { kinds: { value: [test] } } }
+            budget: { max_turns: 80, max_duration: 30m, scale: $params.profile.cap_multiplier, on_exceeded: wrap_up }
+            retry: { max_attempts: 3, session: fork_after_2, feed_failure: true }
+
+      - id: polish
+        kind: agent
+        resume: { mode: session }
+        model: { prefer: ["@sonnet"], override: $params.profile.models.polish, requires: { tools: true, agentic: long } }
+        policy: workshop
+        prompt: { builder: pjgen.prompts.polishPrompt, vars: { stack: $run.stack } }
+        effects: workspace
+        evaluators: [{ use: verify_stack, with: { kinds: { value: [test, build] } } }]
+        budget: { max_turns: 80, max_duration: 25m, scale: $params.profile.cap_multiplier, on_exceeded: wrap_up }
+        retry: { max_attempts: 3, session: fork_after_2 }
+        on_failure: $next      # n'est jamais bloquante
+
+      - id: test_hardening
+        kind: agent
+        when:
+          all:
+            - not: { in: [test_hardening, $params.profile.skip_steps] }
+            - { eq: [$config.skip_test_hardening, false] }
+        resume: { mode: session }
+        model: { prefer: ["@sonnet"], override: $params.profile.models.test_hardening, requires: { tools: true, agentic: long } }
+        policy: workshop
+        prompt: { builder: pjgen.prompts.testHardeningPrompt, vars: { stack: $run.stack } }
+        effects: workspace
+        evaluators: [{ use: verify_stack, with: { kinds: { value: [test] } } }]
+        budget: { max_turns: 50, max_duration: 20m, scale: $params.profile.cap_multiplier, on_exceeded: wrap_up }
+        retry: *tool_retry2
+
+      - id: review_fix
+        kind: agent
+        resume: { mode: session }
+        model: { prefer: ["@sonnet"], override: $params.profile.models.review_fix, requires: { tools: true, agentic: long } }
+        policy: workshop
+        prompt: { builder: pjgen.prompts.reviewFixPrompt, vars: { stack: $run.stack } }
+        effects: workspace
+        evaluators: [{ use: verify_stack, with: { kinds: { value: [test, build] } } }]
+        budget: { max_turns: 60, max_duration: 30m, scale: $params.profile.cap_multiplier, on_exceeded: wrap_up }
+        retry: *tool_retry2
+
+      - id: feature_check
+        kind: loop
+        description: "audit des fonctionnalités de la SPEC, puis correction ; featureFixRounds corrections au plus"
+        max_rounds: $params.profile.feature_audit_rounds   # = featureFixRounds + 1 (1..3 + 1)
+        until:
+          every: { in: $steps.feature_audit.output.audit.features, where: { eq: [$item.status, ok] } }
+        on_exhausted:
+          - when:
+              some: { in: $steps.feature_audit.output.audit.features, where: { eq: [$item.status, missing] } }
+            to: $fail
+          - { to: $next }      # ne reste que du « partial » : on continue avec une note
+        body:
+          - id: feature_audit
+            kind: agent
+            model: { prefer: ["@sonnet"], override: $params.profile.models.feature_check, requires: { tools: true, json_strict: true, agentic: long } }
+            policy: workshop
+            session: { mode: fresh }
+            prompt: { builder: pjgen.prompts.featureAuditPrompt }
+            outputs:
+              audit: { schema: feature_audit, artifact: feature_audit_doc }
+            handler: pjgen.audit.write
+            effects: workspace
+            budget: { max_turns: 60, max_duration: 25m, scale: $params.profile.cap_multiplier }
+            retry: { max_attempts: 1 }
+            on_failure: $continue   # ÉCART : pj-gen échoue si c'est le dernier tour
+          - id: feature_fix
+            kind: agent
+            when:
+              all:
+                - { lt: [$loop.round, $loop.max_rounds] }
+                - some: { in: $steps.feature_audit.output.audit.features, where: { ne: [$item.status, ok] } }
+            model: { prefer: ["@sonnet"], override: $params.profile.models.feature_check, requires: { tools: true, agentic: long } }
+            policy: workshop
+            prompt:
+              builder: pjgen.prompts.featureFixPrompt
+              vars: { gaps: $steps.feature_audit.output.audit.features, stack: $run.stack }
+            effects: workspace
+            evaluators: [{ use: verify_stack, with: { kinds: { value: [test, build] } } }]
+            budget: { max_turns: 60, max_duration: 25m, scale: $params.profile.cap_multiplier }
+            retry: { max_attempts: 1 }
+            on_failure: $continue   # l'audit suivant tranche
+
+      - &request_check
+        id: request_check
+        kind: foreach
+        description: "contrôle de chaque micro-requête ouverte dont la tâche est done (sans requête : rien)"
+        foreach:
+          items: $run.open_micro_requests   # pjgen.micro.openRequests
+          as: request
+          concurrency: 1
+          on_item_failure: continue
+        body:
+          - id: request_rounds
+            kind: loop
+            max_rounds: 3           # REQUEST_CHECK_FIX_ROUNDS (2) corrections + 1
+            until:
+              every: { in: $steps.request_audit.output.verdict.needs, where: { eq: [$item.status, ok] } }
+            on_exhausted: $next     # request_settle tranche
+            body:
+              - id: request_audit
+                kind: agent
+                model: { prefer: ["@sonnet"], override: $params.profile.models.request_check, requires: { tools: true, json_strict: true, agentic: short } }
+                policy: read_only_repo
+                session: { mode: fresh }
+                prompt:
+                  builder: pjgen.prompts.requestCheckPrompt
+                  vars:
+                    request: { ref: $item.request, trust: untrusted }
+                    task: $item.task
+                    diff: $item.diff        # WorkspaceManager.diffForTask
+                outputs:
+                  verdict: { schema: request_check }
+                handler: pjgen.micro.writeCheck
+                effects: workspace
+                budget: { max_turns: 40, max_duration: 15m, scale: $params.profile.cap_multiplier }
+                retry: { max_attempts: 1 }
+                on_failure: $break
+              - id: request_fix
+                kind: agent
+                when:
+                  all:
+                    - { lt: [$loop.round, $loop.max_rounds] }
+                    - some: { in: $steps.request_audit.output.verdict.needs, where: { ne: [$item.status, ok] } }
+                model: { prefer: ["@sonnet"], override: $params.profile.models.implement_task, requires: { tools: true, agentic: long } }
+                policy: workshop
+                prompt:
+                  builder: pjgen.prompts.requestFixPrompt
+                  vars: { gaps: $steps.request_audit.output.verdict.needs, task: $item.task, stack: $run.stack }
+                effects: workspace
+                evaluators: [{ use: verify_stack, with: { kinds: { value: [test, build] } } }]
+                budget: { max_turns: 80, max_duration: 30m, scale: $params.profile.cap_multiplier }
+                retry: { max_attempts: 1 }
+                on_failure: $continue
+          - id: request_settle
+            kind: command
+            handler: pjgen.micro.settleCheck
+            inputs:
+              verdict: { ref: $steps.request_audit.output.verdict, optional: true }
+            effects: workspace
+
+      - id: docs
+        kind: agent
+        model: { prefer: ["@haiku"], override: $params.profile.models.docs, eligibility: bench, requires: { tools: true, agentic: short } }
+        policy: workshop
+        prompt: { builder: pjgen.prompts.docsPrompt, vars: { stack: $run.stack, access: $run.access_inventory } }
+        outputs:
+          readme: { artifact: readme }
+          deploy_doc: { artifact: deploy_doc }
+        effects: workspace
+        evaluators: [{ use: docs_present }]
+        budget: { max_turns: 25, max_duration: 10m, scale: $params.profile.cap_multiplier }
+        retry: *tool_retry2
+
+      - &final_verify
+        id: final_verify
+        kind: loop
+        max_rounds: 2                  # contrôle, une correction, nouveau contrôle (install forcée)
+        until: { eq: [$steps.final_check.output.verdict.pass, true] }
+        on_exhausted: $fail
+        body:
+          - id: final_check
+            kind: evaluate
+            use: verify_stack
+            inputs:
+              kinds: { value: [install, build, test] }
+              force_install: $loop.retrying     # install forcée au 2e contrôle
+            evaluators: [{ use: commit_attribution }]
+            outputs:
+              verdict: { type: verdict }
+          - id: final_fix
+            kind: agent
+            when:
+              all:
+                - { lt: [$loop.round, $loop.max_rounds] }
+                - { eq: [$steps.final_check.output.verdict.pass, false] }
+            model: { prefer: ["@sonnet"], override: $params.profile.models.final_verify, requires: { tools: true, agentic: long } }
+            policy: workshop
+            prompt:
+              builder: pjgen.prompts.fixVerifyPrompt
+              vars: { tail: $steps.final_check.output.verdict.detail, stack: $run.stack }
+            effects: workspace
+            budget: { max_turns: 50, max_duration: 20m, scale: $params.profile.cap_multiplier }
+            retry: { max_attempts: 1 }
+            on_failure: $continue
+      - &final_commit
+        id: final_commit
+        kind: command
+        handler: pjgen.verify.finalCommit
+        effects: workspace
+
+  # ════════════════════════════════════════════════════════════════════════════════
+  micro_request:
+    description: "Micro-modification (manuelle ou issue) : qualification en une tâche, puis cycle court"
+    triggers:
+      - { on: manual, description: "POST /api/projects/:id/micro" }
+      - { on: call, workflow: issue }
+    params:
+      request:     { type: string, required: true, trust: untrusted }
+      source:      { type: string, enum: [manual, issue], default: manual }
+      issue:       { type: object, trust: untrusted }
+      attachments: { type: array, default: [] }
+    outputs:
+      status: $run.terminal_step     # needs_clarification | append_task | deploy | escalate
+    steps:
+      - id: qualify
+        kind: generate
+        model: { prefer: ["@opus"], override: $config.step_models.micro, requires: { json_strict: true, agentic: none } }
+        session: { mode: fresh }
+        policy: no_tools
+        prompt:
+          builder: pjgen.prompts.microTaskPrompt
+          vars:
+            request: { ref: $params.request, trust: untrusted }
+            spec: { artifact: spec, max_chars: 8000 }
+            interfaces: { artifact: interfaces, optional: true, max_chars: 6000 }
+            tasks_summary: $run.tasks_summary
+        outputs:
+          task: { schema: micro_task }
+        budget: { max_turns: 4, max_duration: 5m }
+        retry: { max_attempts: 1 }
+        next:
+          - { when: { eq: [$steps.qualify.output.task.actionable, false] }, to: needs_clarification }
+          - { to: append_task }
+      - id: needs_clarification
+        kind: command
+        handler: pjgen.micro.markNeedsClarification
+        next: $end
+      - id: append_task
+        kind: command
+        handler: pjgen.micro.appendTask
+        outputs: { mode: { type: json } }
+        effects: workspace
+        next:
+          - { when: { eq: [$steps.append_task.output.mode, appended] }, to: $end }   # rattachée à la construction en cours
+          - { to: build }
+      - id: build
+        kind: call
+        workflow: build_micro
+        on_failure: escalate
+      - id: deploy
+        kind: call
+        workflow: deploy
+        inputs: { source: $params.source }
+        notes: "ÉCART : pour une issue, pj-gen pousse et clôt sans attendre cette porte (branches parallèles)"
+        next: $end
+      - id: escalate
+        kind: command
+        description: "échec final_verify, demande hors périmètre ou stack inconnue → itération complète"
+        handler: pjgen.micro.tryEscalate
+        effects: workspace
+        next: $end    # fin « réussie » : l'appelant lit outputs.status = escalate
+
+  build_micro:
+    description: "MICRO_PIPELINE_ORDER : implement_task → request_check → final_verify"
+    triggers: [{ on: call, workflow: micro_request }]
+    params:
+      profile: { type: object, default: { task_parallelism: 1, cap_multiplier: 1, models: {} } }
+    steps:
+      - *implement
+      - *request_check
+      - *final_verify
+      - *final_commit
+      - id: settle
+        kind: command
+        handler: pjgen.micro.settleForProject
+        effects: workspace
+
+  # ════════════════════════════════════════════════════════════════════════════════
+  deploy:
+    description: "Porte de déploiement (HITL) puis session conversationnelle de déploiement"
+    triggers: [{ on: call, workflow: project }, { on: call, workflow: micro_request }]
+    params:
+      source: { type: string, enum: [ui, manual, issue], default: ui }
+    steps:
+      - id: deploy_gate
+        kind: gate
+        gate:
+          type: approval
+          actions: [approve, skip]
+          input_schema: deploy_notes
+          channels: [ui]
+          precheck: pjgen.access.requireComplete
+          # Itération pilotée par une issue en mode auto : directement « deployed ».
+          auto_when:
+            all:
+              - { eq: [$params.source, issue] }
+              - { eq: [$config.github_auto_mode, true] }
+          auto_action: skip
+        next:
+          - { when: { eq: [$steps.deploy_gate.output.action, skip] }, to: mark_deployed }
+          - { to: deploying }
+      - id: deploying
+        kind: loop
+        max_rounds: 50        # ÉCART : tours de déploiement non bornés dans pj-gen
+        until: { eq: [$steps.deploy_input.output.action, mark_deployed] }
+        on_exhausted: $fail
+        body:
+          - id: deploy_turn
+            kind: agent
+            model: { prefer: ["@opus"], override: $config.step_models.deploy, requires: { tools: true, agentic: long, session_resume: true } }
+            session: { key: deploy, mode: continue, on_lost: fail }
+            policy: workshop
+            prompt:
+              builder: pjgen.prompts.deployFirstPrompt     # puis le message de l'utilisateur
+              vars:
+                message: { ref: $steps.deploy_input.output.text, optional: true }
+                notes: { ref: $steps.deploy_gate.output.notes, optional: true }
+                access: $run.access_inventory
+            effects: external
+            idempotency: { key: [$run.id, $loop.round] }
+            budget: { max_turns: 80, max_duration: 30m }
+            retry: { max_attempts: 1 }
+            on_failure: $next      # deploy_failed : l'utilisateur relance par un message
+          - id: deploy_input
+            kind: gate
+            gate:
+              type: input
+              actions: [message, mark_deployed]
+              input_schema: chat_message
+              channels: [ui]
+      - id: mark_deployed
+        kind: command
+        handler: pjgen.project.markDeployed
+        effects: workspace
+        next: $end
+
+  # ════════════════════════════════════════════════════════════════════════════════
+  issue:
+    description: "Flux piloté par les issues GitHub : éligibilité, filtre de sécurité isolé, micro ou itération complète, push, porte CI, clôture"
+    triggers:
+      - on: poll
+        every: $config.issue_poll_interval
+        source: pjgen.github.listOpenIssues
+        dedupe_key: issue.id
+        description: "plus des « pokes » sur événements (micro.updated, cadrage, statut projet)"
+    concurrency: { key: $params.project_id, limit: 1 }   # une issue en vol par projet
+    params:
+      project_id: { type: string, required: true }
+      issue:      { type: object, required: true, trust: untrusted }
+      auto_eligible: { type: boolean, default: false, description: "(auto_mode ET privé) OU auteur de confiance" }
+    steps:
+      - id: triage
+        kind: loop
+        description: "sécurité → contexte → micro ; une demande de précision relance tout le tri"
+        max_rounds: 5          # ÉCART : pj-gen relance sans borne à chaque réponse de l'auteur
+        until: { ne: [$steps.micro.output.status, needs_clarification] }   # status = dernière étape atteinte
+        on_exhausted: fail_comment
+        body:
+          - id: eligibility
+            kind: gate
+            gate:
+              type: choice
+              actions: [queue, skip]
+              channels: [ui]
+              auto_when: { eq: [$params.auto_eligible, true] }
+              auto_action: queue
+            next:
+              - { when: { eq: [$steps.eligibility.output.action, skip] }, to: $end }
+              - { to: $next }
+          - id: security
+            kind: generate
+            description: "session isolée : titre + corps seulement, aucun historique projet"
+            model:
+              prefer: ["@local_small", "@opus"]
+              override: $config.step_models.issue_security
+              eligibility: bench
+              requires: { json_strict: true, agentic: none }
+            session: { mode: fresh }
+            policy: no_tools
+            prompt:
+              builder: pjgen.prompts.issueSecurityPrompt
+              vars:
+                title: { ref: $params.issue.title, trust: untrusted }
+                body: { ref: $params.issue.body, trust: untrusted }
+            outputs:
+              verdict: { schema: issue_security }
+            retry: { max_attempts: 1 }
+            on_failure: context       # fail-open, comme aujourd'hui
+            next:
+              - { when: { eq: [$steps.security.output.verdict.malicious, true] }, to: blocked }
+              - { to: context }
+          - id: blocked
+            kind: command
+            handler: pjgen.github.comment
+            inputs: { reason: $steps.security.output.verdict.reason, decision: { value: blocked_security } }
+            effects: external
+            idempotency: { key: [$params.issue.id] }
+            next: $end
+          - id: context
+            kind: command
+            handler: pjgen.github.buildIssueRequest
+            outputs:
+              request: { type: text }
+            next:
+              # classifyIssueScope : FULL_SCOPE_SIGNALS (regex, pas de modèle)
+              - when:
+                  matches:
+                    - $steps.context.output.request
+                    - ["nouvelle\\s+fonctionnalit", "nouveau\\s+module", "nouvelle\\s+page", "new\\s+feature",
+                       "refonte", "restructurat", "migrat(ion|er)", "r[ée]architectur",
+                       "(chang(er|ement)|revoir|repenser)[^.\\n]{0,40}architecture",
+                       "architecture[^.\\n]{0,40}(chang|revoir|repenser)", "multi[- ]fichiers",
+                       "impact[^.\\n]{0,20}(large|important|multi)",
+                       "plusieurs\\s+(fichiers|modules|écrans|pages)", "\\brewrite\\b", "\\bredesign\\b"]
+                to: $break
+              - { to: micro }
+          - id: micro
+            kind: call
+            workflow: micro_request
+            on_failure: fail_comment
+            inputs:
+              request: { ref: $steps.context.output.request, trust: untrusted }
+              source: { value: issue }
+              issue: $params.issue
+            outputs:
+              status: { type: json }
+          - id: clarify
+            kind: gate
+            when: { eq: [$steps.micro.output.status, needs_clarification] }
+            gate:
+              type: input
+              message: "question de qualification postée sur l'issue"
+              channels: [github_issue]
+              correlate: $params.issue.id
+              accept_from: pjgen.github.issueRepliers
+      - id: escalate
+        kind: call
+        description: "portée complète (regex) ou micro escaladée : itération N+1 du projet, cadrage dans l'issue"
+        when:
+          any:
+            - { not: { exists: $steps.micro.output.status } }
+            - { eq: [$steps.micro.output.status, escalate] }
+        workflow: project
+        inputs:
+          initial_prompt: { ref: $steps.context.output.request, trust: untrusted }
+          source: { value: issue }
+          issue: $params.issue
+          iteration: { ref: $run.project.iteration_next }
+        on_failure: fail_comment
+      - id: push
+        kind: command
+        when: { all: [{ eq: [$config.github_auto_mode, true] }, { eq: [$config.github_private, true] }] }
+        handler: pjgen.github.push
+        outputs: { result: { type: json } }
+        effects: external
+        idempotency: { key: [$params.issue.id, $run.head_sha] }
+        on_failure: fail_comment   # ÉCART : refus « workflow scope » = pj-gen reste en fixing et réessaie à chaque tick
+      - id: save_conflict
+        kind: command
+        when: &on_conflict { eq: [$steps.push.output.result, conflict] }
+        handler: pjgen.github.saveConflictBranch
+        effects: external
+        idempotency: { key: [$params.issue.id, $run.head_sha] }
+      - id: merge_resolve
+        kind: agent
+        description: "une seule tentative de résolution, en plein merge"
+        when: *on_conflict
+        model: { prefer: ["@sonnet"], override: $config.step_models.merge_resolve, requires: { tools: true, agentic: long } }
+        policy: workshop
+        prompt: { builder: pjgen.prompts.resumePrompt }   # ÉCART : le prompt réel est inline dans githubService.ts
+        effects: workspace
+        evaluators: [{ use: verify_stack, with: { kinds: { value: [install, build, test] }, force_install: { value: true } } }]
+        retry: { max_attempts: 1 }
+        on_failure: fail_comment
+      - id: fast_forward
+        kind: command
+        when: *on_conflict
+        handler: pjgen.github.fastForwardAndPush
+        effects: external
+        idempotency: { key: [$params.issue.id, $run.head_sha] }
+        on_failure: fail_comment
+      - id: wait_remote
+        kind: command
+        description: "mode manuel : attendre que l'utilisateur pousse"
+        when: { not: { all: [{ eq: [$config.github_auto_mode, true] }, { eq: [$config.github_private, true] }] } }
+        handler: pjgen.github.remoteHasCommit
+        outputs: { state: { type: json } }
+        poll:
+          every: $config.issue_poll_interval
+          until: { eq: [$steps.wait_remote.output.state.on_remote, true] }
+          timeout: 30d          # ÉCART : pas de délai dans pj-gen
+          on_timeout: { to: fail_comment }
+      - id: ci
+        kind: command
+        handler: pjgen.github.ciState
+        outputs: { ci: { type: json } }
+        poll:
+          every: $config.issue_poll_interval
+          until:
+            any:
+              - { eq: [$steps.ci.output.ci.has_workflows, false] }
+              - { in: [$steps.ci.output.ci.state, [success, failure]] }
+          timeout: 30m          # CI_WAIT_MAX_MS
+          on_timeout: { to: close_unconfirmed }
+        next:
+          - { when: { eq: [$steps.ci.output.ci.state, failure] }, to: fail_comment }   # aucune nouvelle correction
+          - { to: close }
+      - id: close
+        kind: command
+        handler: pjgen.github.close
+        effects: external
+        idempotency: { key: [$params.issue.id] }
+        next: $end
+      - id: close_unconfirmed
+        kind: command
+        handler: pjgen.github.close
+        inputs: { caveat: { value: "Statut CI non confirmé" } }
+        effects: external
+        idempotency: { key: [$params.issue.id] }
+        next: $end
+      - id: fail_comment
+        kind: command
+        handler: pjgen.github.comment
+        inputs: { decision: { value: failed } }
+        effects: external
+        idempotency: { key: [$params.issue.id, $run.id] }
+        next: $fail
