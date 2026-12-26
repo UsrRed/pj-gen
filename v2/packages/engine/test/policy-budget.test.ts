@@ -96,17 +96,27 @@ test('a handler may only write the $run fields it declares', async () => {
   assert.match(h.engine.getRun(id)!.error!, /undeclared \$run field\(s\): head_sha/);
 });
 
-test('pj-gen issue flow without a container sandbox: every tool session is refused, the issue gets a failure comment', async () => {
-  const h = pjgenEngine({ config: AUTO_CONFIG, engine: { containerSandbox: false } });
-  const id = h.engine.startRun({ workflow: 'issue', params: { project_id: 'p1', issue: ISSUE, auto_eligible: true }, state: { ...ISSUE_STATE, project: { iteration_next: 2 } } });
+test('verdict clearance never gives secrets back, and only a tool-less analysis may clear', async () => {
+  const policies = { ...POLICIES, with_secret: { ...POLICIES.workshop, secrets: { env: ['GH_TOKEN'] } } };
+  const steps = (analysisPolicy: string) => [
+    gen('security', { policy: analysisPolicy, prompt: { template: '{t}', vars: { t: '$params.text' } },
+      clears_taint: { when: { eq: ['$steps.security.output.out.decision', 'safe'] }, verdict: '$steps.security.output.out.decision' } }),
+    agent('work', { policy: 'with_secret' }),
+  ];
+  const b = mini({ main: { params: { text: { type: 'string', trust: 'untrusted' } }, steps: steps('none') } }, { policies });
+  assert.throws(() => miniEngine(b), /secrets are never given/); // static
+  const h = miniEngine(b, { engine: { validate: false }, reply: () => ({ structured: { decision: 'safe' } }) });
+  const id = h.engine.startRun({ params: { text: 'x' } });
   assert.equal(await h.engine.drive(id), 'failed');
-  const violations = h.engine.events(id).filter((e) => e.type === 'policy_violation').map((e) => e.step_key!.split('/').pop());
-  assert.ok(violations.includes('implement_task') && violations.includes('scaffold'), violations.join(','));
-  const called = new Set(h.claude.calls.map((c) => c.stepId));
-  for (const s of ['implement_task', 'scaffold', 'polish', 'docs']) assert.ok(!called.has(s), s);
-  // micro failed → escalated to a full iteration (tainted cadrage without MCP) → failed → comment
-  assert.ok(called.has('cadrage_turn') && h.claude.calls.find((c) => c.stepId === 'cadrage_turn')!.policy.tools === 'none');
-  assert.deepEqual(h.svc.ledger().map((l) => `${l.op}:${l.decision}`), ['comment:failed']);
+  assert.match(h.engine.getRun(id)!.error!, /secrets are never given to a step of a run derived from untrusted text/);
+  assert.equal(h.engine.getRun(id)!.tainted, 0); // cleared… but the origin stays
+
+  const t = miniEngine(mini({ main: { params: { text: { type: 'string', trust: 'untrusted' } }, steps: steps('read_only') } }, { policies }),
+    { engine: { validate: false }, reply: () => ({ structured: { decision: 'safe' } }) });
+  const id2 = t.engine.startRun({ params: { text: 'x' } });
+  assert.equal(await t.engine.drive(id2), 'failed');
+  assert.match(t.engine.getRun(id2)!.error!, /security analysis \(clears_taint\) must run without any tool/);
+  assert.equal(t.adapter.calls.length, 0);
 });
 
 test('budgets: run budget refuses the next call; a step over its own cap fails without retry', async () => {

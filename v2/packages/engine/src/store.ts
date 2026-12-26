@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 export type RunStatus = 'queued' | 'running' | 'waiting' | 'sleeping' | 'paused' | 'succeeded' | 'failed' | 'stopped';
 export interface RunRow {
   id: string; workflow: string; bundle_sha: string; params: Record<string, unknown>; param_taint: Record<string, boolean>;
-  status: RunStatus; tainted: number; wake_at: number | null; concurrency_key: string | null;
+  status: RunStatus; tainted: number; untrusted_origin: number; wake_at: number | null; concurrency_key: string | null;
   error: string | null; output: unknown; created_at: number; updated_at: number;
 }
 export type StepStatus = 'running' | 'succeeded' | 'failed' | 'skipped' | 'parked';
@@ -37,7 +37,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS runs (
         id TEXT PRIMARY KEY, workflow TEXT NOT NULL, bundle_sha TEXT NOT NULL,
         params TEXT NOT NULL, param_taint TEXT NOT NULL, status TEXT NOT NULL,
-        tainted INTEGER NOT NULL DEFAULT 0, wake_at INTEGER, concurrency_key TEXT,
+        tainted INTEGER NOT NULL DEFAULT 0, untrusted_origin INTEGER NOT NULL DEFAULT 0, wake_at INTEGER, concurrency_key TEXT,
         error TEXT, output TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
       ) STRICT;
       CREATE TABLE IF NOT EXISTS steps (
@@ -112,7 +112,7 @@ export class Store {
   }
 
   // runs
-  insertRun(r: Omit<RunRow, 'error' | 'output' | 'updated_at' | 'tainted'>): void {
+  insertRun(r: Omit<RunRow, 'error' | 'output' | 'updated_at' | 'tainted' | 'untrusted_origin'>): void {
     this.db.prepare(`INSERT INTO runs (id, workflow, bundle_sha, params, param_taint, status, wake_at, concurrency_key, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(r.id, r.workflow, r.bundle_sha, j(r.params), j(r.param_taint), r.status,
       r.wake_at, r.concurrency_key, r.created_at, r.created_at);
@@ -131,7 +131,7 @@ export class Store {
       : this.db.prepare('SELECT * FROM runs ORDER BY created_at').all()) as any[];
     return rows.map((r) => ({ ...r, params: p(r.params), param_taint: p(r.param_taint), output: p(r.output) }));
   }
-  updateRun(id: string, f: Partial<Pick<RunRow, 'status' | 'tainted' | 'wake_at' | 'error' | 'output'>>, now: number): void {
+  updateRun(id: string, f: Partial<Pick<RunRow, 'status' | 'tainted' | 'untrusted_origin' | 'wake_at' | 'error' | 'output'>>, now: number): void {
     const sets: string[] = []; const vals: any[] = [];
     for (const [k, v] of Object.entries(f)) { sets.push(`${k} = ?`); vals.push(k === 'output' ? j(v) : v ?? null); }
     sets.push('updated_at = ?'); vals.push(now);

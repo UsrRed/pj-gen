@@ -110,25 +110,6 @@ policies:
     permissions: guarded
     sandbox: host_user
     description: "garde claude-core workshop (acceptEdits, Bash) dans l'environnement de l'app"
-  # Exécution contaminée (donnée dérivée d'un texte non fiable : issue GitHub) :
-  # conteneur jetable par session, sans réseau, sans secret, sans MCP (validateur + moteur).
-  # Conséquence assumée : pas de `npm install` par le modèle ; l'installation passe par
-  # l'évaluateur verify_stack, hors session.
-  isolated:
-    tools: workshop
-    bash: true
-    permissions: bypass   # permis : conteneur jetable sans réseau ni secret
-    fs: { root: workspace, write: true }
-    network: { mode: none }
-    sandbox: container
-    description: "contaminé : conteneur jetable, aucun réseau, aucun secret"
-  isolated_worktree:
-    tools: workshop
-    bash: true
-    permissions: bypass   # permis : conteneur jetable sans réseau ni secret
-    fs: { root: worktree, write: true }
-    network: { mode: none }
-    sandbox: container
   workshop_worktree:
     tools: workshop
     bash: true
@@ -156,6 +137,21 @@ schemas:
   request_check:  { file: ../../server/src/prompts/schemas.ts, pointer: REQUEST_CHECK_JSON_SCHEMA }
   micro_task:     { file: ../../server/src/prompts/schemas.ts, pointer: MICRO_JSON_SCHEMA }
   issue_security: { file: ../../server/src/prompts/schemas.ts, pointer: ISSUE_SECURITY_JSON_SCHEMA }
+  # Verdict de l'analyse de sécurité (décision 4 révisée le 2026-12-27).
+  # ÉCART : pj-gen n'a que { malicious, reason } (ISSUE_SECURITY_JSON_SCHEMA).
+  issue_verdict:
+    inline:
+      type: object
+      required: [decision, reasons]
+      additionalProperties: false
+      properties:
+        decision: { enum: [safe, suspicious, malicious, uncertain] }
+        reasons: { type: array, items: { type: string } }
+        signals:
+          type: array
+          items: { enum: [prompt_injection, exfiltration, secrets_request, suspicious_network, privilege_escalation, ci_change, attribution_change, history_rewrite, other] }
+  security_decision:
+    inline: { type: object, properties: { notes: { type: string } }, additionalProperties: false }
   deploy_notes:
     inline: { type: object, properties: { notes: { type: string } }, additionalProperties: false }
   chat_message:
@@ -282,6 +278,52 @@ workflows:
             next:
               - { when: { eq: [$steps.validate_spec.output.action, revise] }, to: $continue }
               - { to: $next }
+      # Itération pilotée par une issue : le cadrage a pu recevoir des réponses par GitHub.
+      # Même point de décision que dans le flux issue, avant de construire. Run propre
+      # (projet lancé depuis l'UI) : `if_clean`, l'analyse est sautée sans appel.
+      - id: spec_security
+        kind: generate
+        model: { prefer: ["@opus"], override: $config.step_models.issue_security, requires: { json_strict: true, agentic: none } }
+        session: { mode: fresh }
+        policy: no_tools
+        prompt:
+          builder: pjgen.prompts.issueSecurityPrompt   # ÉCART : pj-gen n'analyse pas le cadrage
+          vars:
+            title: { ref: $params.issue.title, trust: untrusted }
+            body: { ref: $run.messages.cadrage, last: 80, max_chars: 60000, trust: untrusted }
+            spec: { artifact: spec }
+        outputs:
+          verdict: { schema: issue_verdict }
+        clears_taint:
+          when: { eq: [$steps.spec_security.output.verdict.decision, safe] }
+          verdict: $steps.spec_security.output.verdict.decision
+          reasons: $steps.spec_security.output.verdict.reasons
+          if_clean: freeze_spec    # projet lancé depuis l'UI : rien à analyser, aucun appel
+        retry: { max_attempts: 2, on: [schema_invalid, overloaded, app_error, timeout] }
+        on_failure: spec_review
+        next:
+          - { when: { eq: [$steps.spec_security.output.verdict.decision, safe] }, to: freeze_spec }
+          - { when: { in: [$steps.spec_security.output.verdict.decision, [suspicious, malicious]] }, to: spec_blocked }
+          - { to: spec_review }
+      - id: spec_blocked
+        kind: command
+        handler: core.github.comment
+        inputs:
+          reasons: $steps.spec_security.output.verdict.reasons
+          decision: { value: blocked_security }
+        effects: external
+        idempotency: { key: [$params.issue.id, $run.id] }
+      - id: spec_review
+        kind: gate
+        gate:
+          type: choice
+          actions: [lift, abandon]
+          input_schema: security_decision
+          channels: [ui]
+          clears_taint: true
+        next:
+          - { when: { eq: [$steps.spec_review.output.action, abandon] }, to: $fail }
+          - { to: $next }
       - id: freeze_spec
         kind: command
         handler: pjgen.spec.freeze
@@ -403,7 +445,6 @@ workflows:
         resume: { mode: session, skip_if: { eq: [$run.history.scaffold.succeeded, true] } }
         model: { prefer: ["@sonnet"], override: $params.profile.models.scaffold, requires: { tools: true, agentic: long } }
         policy: workshop
-        tainted_policy: isolated
         prompt: { builder: pjgen.prompts.scaffoldPrompt, vars: { stack: $run.stack } }
         effects: workspace
         evaluators:
@@ -443,7 +484,6 @@ workflows:
             resume: { mode: session }
             model: { prefer: ["@sonnet"], override: $params.profile.models.implement_task, requires: { tools: true, agentic: long, min_context_tokens: 100000 } }
             policy: workshop_worktree
-            tainted_policy: isolated_worktree
             prompt:
               builder: pjgen.prompts.implementTaskPrompt
               vars:
@@ -465,7 +505,6 @@ workflows:
         resume: { mode: session }
         model: { prefer: ["@sonnet"], override: $params.profile.models.polish, requires: { tools: true, agentic: long } }
         policy: workshop
-        tainted_policy: isolated
         prompt: { builder: pjgen.prompts.polishPrompt, vars: { stack: $run.stack } }
         effects: workspace
         evaluators: [{ use: verify_stack, with: { kinds: { value: [test, build] } } }]
@@ -482,7 +521,6 @@ workflows:
         resume: { mode: session }
         model: { prefer: ["@sonnet"], override: $params.profile.models.test_hardening, requires: { tools: true, agentic: long } }
         policy: workshop
-        tainted_policy: isolated
         prompt: { builder: pjgen.prompts.testHardeningPrompt, vars: { stack: $run.stack } }
         effects: workspace
         evaluators: [{ use: verify_stack, with: { kinds: { value: [test] } } }]
@@ -494,7 +532,6 @@ workflows:
         resume: { mode: session }
         model: { prefer: ["@sonnet"], override: $params.profile.models.review_fix, requires: { tools: true, agentic: long } }
         policy: workshop
-        tainted_policy: isolated
         prompt: { builder: pjgen.prompts.reviewFixPrompt, vars: { stack: $run.stack } }
         effects: workspace
         evaluators: [{ use: verify_stack, with: { kinds: { value: [test, build] } } }]
@@ -517,7 +554,6 @@ workflows:
             kind: agent
             model: { prefer: ["@sonnet"], override: $params.profile.models.feature_check, requires: { tools: true, json_strict: true, agentic: long } }
             policy: workshop
-            tainted_policy: isolated
             session: { mode: fresh }
             prompt: { builder: pjgen.prompts.featureAuditPrompt }
             outputs:
@@ -536,7 +572,6 @@ workflows:
                 - some: { in: $steps.feature_audit.output.audit.features, where: { ne: [$item.status, ok] } }
             model: { prefer: ["@sonnet"], override: $params.profile.models.feature_check, requires: { tools: true, agentic: long } }
             policy: workshop
-            tainted_policy: isolated
             prompt:
               builder: pjgen.prompts.featureFixPrompt
               vars: { gaps: $steps.feature_audit.output.audit.features, stack: $run.stack }
@@ -571,7 +606,7 @@ workflows:
                 prompt:
                   builder: pjgen.prompts.requestCheckPrompt
                   vars:
-                    request: { ref: $item.request, trust: untrusted }
+                    request: $item.request   # propriétaire, ou issue déjà passée par l'analyse de sécurité
                     task: $item.task
                     diff: $item.diff        # WorkspaceManager.diffForTask
                 outputs:
@@ -589,7 +624,6 @@ workflows:
                     - some: { in: $steps.request_audit.output.verdict.needs, where: { ne: [$item.status, ok] } }
                 model: { prefer: ["@sonnet"], override: $params.profile.models.implement_task, requires: { tools: true, agentic: long } }
                 policy: workshop
-                tainted_policy: isolated
                 prompt:
                   builder: pjgen.prompts.requestFixPrompt
                   vars: { gaps: $steps.request_audit.output.verdict.needs, task: $item.task, stack: $run.stack }
@@ -609,7 +643,6 @@ workflows:
         kind: agent
         model: { prefer: ["@haiku"], override: $params.profile.models.docs, eligibility: bench, requires: { tools: true, agentic: short } }
         policy: workshop
-        tainted_policy: isolated
         prompt: { builder: pjgen.prompts.docsPrompt, vars: { stack: $run.stack, access: $run.access_inventory } }
         outputs:
           readme: { artifact: readme }
@@ -645,7 +678,6 @@ workflows:
                 - { eq: [$steps.final_check.output.verdict.pass, false] }
             model: { prefer: ["@sonnet"], override: $params.profile.models.final_verify, requires: { tools: true, agentic: long } }
             policy: workshop
-            tainted_policy: isolated
             prompt:
               builder: pjgen.prompts.fixVerifyPrompt
               vars: { tail: $steps.final_check.output.verdict.detail, stack: $run.stack }
@@ -682,7 +714,7 @@ workflows:
         prompt:
           builder: pjgen.prompts.microTaskPrompt
           vars:
-            request: { ref: $params.request, trust: untrusted }
+            request: $params.request   # trust: caller — non fiable seulement si l'appelant le marque
             spec: { artifact: spec, max_chars: 8000 }
             interfaces: { artifact: interfaces, optional: true, max_chars: 6000 }
             tasks_summary: $run.tasks_summary
@@ -811,7 +843,7 @@ workflows:
     steps:
       - id: triage
         kind: loop
-        description: "sécurité → contexte → micro ; une demande de précision relance tout le tri"
+        description: "contexte → analyse de sécurité (point de décision) → micro ; une demande de précision relance tout le tri"
         max_rounds: 5          # borne AJOUTÉE : pj-gen relance sans borne à chaque réponse de l'auteur
         until: { ne: [$steps.micro.output.status, needs_clarification] }   # status = dernière étape atteinte
         bound: { extend_by: 5, channels: [ui], on_stop: fail_comment }
@@ -827,35 +859,6 @@ workflows:
             next:
               - { when: { eq: [$steps.eligibility.output.action, skip] }, to: $end }
               - { to: $next }
-          - id: security
-            kind: generate
-            description: "session isolée : titre + corps seulement, aucun historique projet"
-            model:
-              prefer: ["@local_small", "@opus"]
-              override: $config.step_models.issue_security
-              eligibility: bench
-              requires: { json_strict: true, agentic: none }
-            session: { mode: fresh }
-            policy: no_tools
-            prompt:
-              builder: pjgen.prompts.issueSecurityPrompt
-              vars:
-                title: { ref: $params.issue.title, trust: untrusted }
-                body: { ref: $params.issue.body, trust: untrusted }
-            outputs:
-              verdict: { schema: issue_security }
-            retry: { max_attempts: 1 }
-            on_failure: context       # fail-open, comme aujourd'hui
-            next:
-              - { when: { eq: [$steps.security.output.verdict.malicious, true] }, to: blocked }
-              - { to: context }
-          - id: blocked
-            kind: command
-            handler: core.github.comment
-            inputs: { reason: $steps.security.output.verdict.reason, decision: { value: blocked_security } }
-            effects: external
-            idempotency: { key: [$params.issue.id] }
-            next: $end
           - id: context
             kind: command
             handler: core.github.issue_context
@@ -868,17 +871,72 @@ workflows:
               pdf_text_chars: { value: 4000 }
             outputs:
               request: { type: text }
+          - id: security
+            kind: generate
+            description: >
+              Point de décision (décision 4 révisée le 2026-12-27) : le texte d'issue est
+              supposé grosso modo fiable (dépôts du user) ; cette analyse SANS OUTIL du texte
+              brut (titre, corps, commentaires, pièces jointes) dit si c'est une tentative de
+              hack. Sûr → la contamination est levée, la suite tourne normalement.
+            model:
+              prefer: ["@local_small", "@opus"]
+              override: $config.step_models.issue_security
+              eligibility: bench
+              requires: { json_strict: true, agentic: none }
+            session: { mode: fresh }
+            policy: no_tools
+            prompt:
+              builder: pjgen.prompts.issueSecurityPrompt   # ÉCART : catégories de signaux à ajouter au prompt de pj-gen
+              vars:
+                title: { ref: $params.issue.title, trust: untrusted }
+                body: { ref: $params.issue.body, trust: untrusted }
+                context: { ref: $steps.context.output.request, trust: untrusted }
+            outputs:
+              verdict: { schema: issue_verdict }
+            clears_taint:
+              when: { eq: [$steps.security.output.verdict.decision, safe] }
+              verdict: $steps.security.output.verdict.decision
+              reasons: $steps.security.output.verdict.reasons
+            retry: { max_attempts: 2, on: [schema_invalid, overloaded, app_error, timeout] }
+            on_failure: security_review   # ÉCART : pj-gen est fail-open ; ici, pas de verdict = décision humaine
             next:
               # classifyIssueScope : FULL_SCOPE_SIGNALS (regex, pas de modèle)
               - when:
-                  matches:
-                    - $steps.context.output.request
-                    - ["nouvelle\\s+fonctionnalit", "nouveau\\s+module", "nouvelle\\s+page", "new\\s+feature",
-                       "refonte", "restructurat", "migrat(ion|er)", "r[ée]architectur",
-                       "(chang(er|ement)|revoir|repenser)[^.\\n]{0,40}architecture",
-                       "architecture[^.\\n]{0,40}(chang|revoir|repenser)", "multi[- ]fichiers",
-                       "impact[^.\\n]{0,20}(large|important|multi)",
-                       "plusieurs\\s+(fichiers|modules|écrans|pages)", "\\brewrite\\b", "\\bredesign\\b"]
+                  all:
+                    - { eq: [$steps.security.output.verdict.decision, safe] }
+                    - matches: &full_scope
+                        - $steps.context.output.request
+                        - ["nouvelle\\s+fonctionnalit", "nouveau\\s+module", "nouvelle\\s+page", "new\\s+feature",
+                           "refonte", "restructurat", "migrat(ion|er)", "r[ée]architectur",
+                           "(chang(er|ement)|revoir|repenser)[^.\\n]{0,40}architecture",
+                           "architecture[^.\\n]{0,40}(chang|revoir|repenser)", "multi[- ]fichiers",
+                           "impact[^.\\n]{0,20}(large|important|multi)",
+                           "plusieurs\\s+(fichiers|modules|écrans|pages)", "\\brewrite\\b", "\\bredesign\\b"]
+                to: $break
+              - { when: { eq: [$steps.security.output.verdict.decision, safe] }, to: micro }
+              - { when: { in: [$steps.security.output.verdict.decision, [suspicious, malicious]] }, to: blocked }
+              - { to: security_review }     # incertain
+          - id: blocked
+            kind: command
+            description: "commentaire unique sur l'issue : demande bloquée, en attente du propriétaire"
+            handler: core.github.comment
+            inputs:
+              reasons: $steps.security.output.verdict.reasons
+              decision: { value: blocked_security }
+            effects: external
+            idempotency: { key: [$params.issue.id] }
+          - id: security_review
+            kind: gate
+            description: "le propriétaire lève le blocage (la demande est légitime) ou abandonne"
+            gate:
+              type: choice
+              actions: [lift, abandon]
+              input_schema: security_decision
+              channels: [ui]
+              clears_taint: true
+            next:
+              - { when: { eq: [$steps.security_review.output.action, abandon] }, to: $end }
+              - when: { matches: *full_scope }
                 to: $break
               - { to: micro }
           - id: micro
@@ -886,7 +944,7 @@ workflows:
             workflow: micro_request
             on_failure: fail_comment
             inputs:
-              request: { ref: $steps.context.output.request, trust: untrusted }
+              request: $steps.context.output.request    # analysé et levé par `security` (ou par le propriétaire)
               source: { value: issue }
               issue: $params.issue
             outputs:
@@ -909,7 +967,7 @@ workflows:
             - { eq: [$steps.micro.output.status, escalate] }
         workflow: project
         inputs:
-          initial_prompt: { ref: $steps.context.output.request, trust: untrusted }
+          initial_prompt: $steps.context.output.request    # analysé par `security`
           source: { value: issue }
           issue: $params.issue
           iteration: { ref: $run.project.iteration_next }
@@ -934,7 +992,6 @@ workflows:
         when: *on_conflict
         model: { prefer: ["@sonnet"], override: $config.step_models.merge_resolve, requires: { tools: true, agentic: long } }
         policy: workshop
-        tainted_policy: isolated
         prompt: { builder: pjgen.prompts.resumePrompt }   # ÉCART : le prompt réel est inline dans githubService.ts
         effects: workspace
         evaluators: [{ use: verify_stack, with: { kinds: { value: [install, build, test] }, force_install: { value: true } } }]

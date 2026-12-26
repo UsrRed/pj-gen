@@ -78,6 +78,8 @@ export interface Step {
   };
   body?: Step[]; next?: Next; on_failure?: Next;
   commit?: { message: string; vars?: Record<string, Binding>; allow_empty?: boolean };
+  /** security verdict that lifts the run taint (tool-less generate step only) */
+  clears_taint?: { when: Cond; verdict?: Ref; reasons?: Ref; if_clean?: Target };
   notes?: string;
 }
 export interface Param { type: string; enum?: unknown[]; default?: unknown; required?: boolean; trust?: 'trusted' | 'untrusted' | 'caller'; description?: string }

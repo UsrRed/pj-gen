@@ -25,8 +25,8 @@ test('pj-gen.workflow.yaml is valid', () => {
 
 const MUTATIONS: [string, string, string, RegExp][] = [
   ['backward transition', '        on_failure: fail_comment   # ÉCART', '        on_failure: triage   # ÉCART', /forward-only/],
-  ['unknown step ref', '$steps.security.output.verdict.malicious', '$steps.securty.output.verdict.malicious', /unknown step 'securty'/],
-  ['untrusted → workshop', '                policy: read_only_repo', '                policy: workshop', /untrusted input reaches/],
+  ['unknown step ref', '$steps.security.output.verdict.reasons', '$steps.securty.output.verdict.reasons', /unknown step 'securty'/],
+  ['untrusted → workshop', '            policy: no_tools\n            prompt:\n              builder: pjgen.prompts.issueSecurityPrompt   # ÉCART : catégories', '            policy: workshop\n            prompt:\n              builder: pjgen.prompts.issueSecurityPrompt   # ÉCART : catégories', /untrusted input reaches/],
   ['external effect without key', `        handler: core.github.close
         effects: external
         idempotency: { key: [$params.issue.id] }
@@ -41,20 +41,20 @@ const MUTATIONS: [string, string, string, RegExp][] = [
   ['[d1] bound.on_stop backwards', 'bound: { extend_by: 5, channels: [ui], on_stop: fail_comment }', 'bound: { extend_by: 5, channels: [ui], on_stop: eligibility }', /not a later step/],
   ['[d1] bound + on_exhausted', 'bound: { extend_by: 25, channels: [ui] }', 'bound: { extend_by: 25, channels: [ui] }\n        on_exhausted: $fail', /exclusive/],
   ['[d1] extend_by 0', 'bound: { extend_by: 50, channels: [ui, github_issue] }', 'bound: { extend_by: 0, channels: [ui, github_issue] }', /must be >= 1/],
-  ['[d4] derived data → non-isolated tool step', '            tainted_policy: isolated_worktree\n', '', /derived from untrusted text reaches a tool-ful step/],
-  ['[d4] tainted_policy with network', `    fs: { root: worktree, write: true }
-    network: { mode: none }
-    sandbox: container`, `    fs: { root: worktree, write: true }
-    network: { mode: default }
-    sandbox: container`, /tainted_policy must be/],
+  ['[d4] security verdict removed: derived data → tool steps', `            clears_taint:
+              when: { eq: [$steps.security.output.verdict.decision, safe] }
+              verdict: $steps.security.output.verdict.decision
+              reasons: $steps.security.output.verdict.reasons
+`, '', /derived from untrusted text reaches a tool-ful step/],
+  ['[d4] security analysis with tools', '            policy: no_tools\n            prompt:\n              builder: pjgen.prompts.issueSecurityPrompt   # ÉCART : catégories', '            policy: read_only_repo\n            prompt:\n              builder: pjgen.prompts.issueSecurityPrompt   # ÉCART : catégories', /a security analysis must be a tool-less generate step/],
   ['[d4] tainted cadrage keeps memory MCP', '                tainted_policy: no_tools\n', '', /untrusted input reaches/],
   ['[d4] clears_taint on an automatic gate', '          clears_taint: true', '          clears_taint: true\n          auto_when: { eq: [$params.source, issue] }\n          auto_action: approve', /clears_taint requires a human answer/],
-  ['[d4] secret in isolated policy', `    network: { mode: none }
-    sandbox: container
-    description: "contaminé`, `    network: { mode: none }
-    sandbox: container
+  ['[d4] secrets for a step of an issue-derived run', `    permissions: guarded
+    sandbox: host_user
+    description: "garde`, `    permissions: guarded
+    sandbox: host_user
     secrets: { env: [GH_TOKEN] }
-    description: "contaminé`, /tainted_policy must be/],
+    description: "garde`, /secrets are never given/],
   ['[d5] bypass outside a container', `    permissions: guarded
     sandbox: host_user
     description: "garde`, `    permissions: bypass

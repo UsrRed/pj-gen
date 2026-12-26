@@ -88,9 +88,13 @@ Livrables dans `docs/v2/`.
       listées dans `WORKFLOW-FORMAT.md` § Lacunes.
 - [x] Décisions du user (2026-12-26) intégrées : borne atteinte = décision humaine
       (`bound`) ; conditions structurées (pas de CEL) ; builtins `core.*` + `write`/
-      `commit` (37 → 19 handlers) ; contamination propagée (dérivé → étape outillée
-      seulement isolée : conteneur, sans réseau, sans secret) ; `guarded` par défaut,
+      `commit` (37 → 19 handlers) ; contamination propagée ; `guarded` par défaut,
       `bypass` seulement en conteneur. 16 mutations rejetées.
+- [x] Décision 4 révisée par le user (2026-12-27) : plus d'isolation réseau
+      systématique. Une analyse de sécurité sans outil (`issue.security`,
+      `project.spec_security`) lève la contamination quand le verdict est « sûr ».
+      « Suspect » ou « malveillant » → blocage, commentaire unique, porte humaine ;
+      « incertain » → porte humaine. Jamais de secret pour un run issu d'une issue.
 
 ### Étape 2 — Moteur (branche `v2/etape-2`, 2026-12-27)
 Code dans `v2/` (monorepo npm workspaces, Node 22, TypeScript exécuté directement).

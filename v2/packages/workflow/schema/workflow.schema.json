@@ -1622,6 +1622,18 @@
         "tainted_policy": {
           "$ref": "#/$defs/policyRef",
           "description": "policy used instead of `policy` when the run is tainted (data derived from untrusted text). Must be tool-less, read-only, or isolated (sandbox: container, network none, no secrets, no MCP)."
+        },
+        "clears_taint": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["when"],
+          "description": "security analysis by a model: a TOOL-LESS generate step reads the raw untrusted text; when `when` holds on its verdict, the run taint is cleared (traced with verdict and reasons). Distinct from a human clearance (gate.clears_taint). Never gives secrets back.",
+          "properties": {
+            "when": { "$ref": "#/$defs/cond" },
+            "verdict": { "$ref": "#/$defs/ref" },
+            "reasons": { "$ref": "#/$defs/ref" },
+            "if_clean": { "$ref": "#/$defs/target", "description": "run not tainted: nothing to analyse, go to this step without calling the model" }
+          }
         }
       },
       "allOf": [

@@ -22,6 +22,10 @@ export function safeDirect(p: Policy | null | undefined): boolean {
 export function safeTainted(p: Policy | null | undefined): boolean {
   return safeDirect(p) || isolated(p);
 }
+/** a policy that hands secrets to the session (forbidden for runs derived from untrusted text) */
+export function hasSecrets(p: Policy | null | undefined): boolean {
+  return !!p?.secrets?.env?.length;
+}
 /** bypass (no per-call confirmation) only inside a disposable container */
 export function permissionsOk(p: Policy | null | undefined): boolean {
   return !p || p.permissions !== 'bypass' || p.sandbox === 'container';

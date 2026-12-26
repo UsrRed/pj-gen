@@ -6,7 +6,7 @@ dépendance d'exécution que `@pjgen/workflow` (le validateur, avec `yaml` et `a
 
 ```sh
 v2/run.sh --net npm ci --ignore-scripts   # une fois : dépendances (conteneur jetable, réseau)
-v2/run.sh npm test                         # 45 tests, conteneur jetable sans réseau
+v2/run.sh npm test                         # 50 tests, conteneur jetable sans réseau
 v2/run.sh npx tsc -p tsconfig.json         # vérification de types
 ```
 
@@ -54,6 +54,10 @@ valeurs réelles :
   `caller` marqué par l'appelant, réponse d'une porte sur un canal externe) contamine
   le run ;
 - un run contaminé bascule sur `tainted_policy` ;
+- une analyse de sécurité sans outil (`clears_taint` sur l'étape) au verdict « sûr »
+  lève la contamination ; le journal note le verdict et ses raisons. Un run propre
+  saute l'analyse (`if_clean`). La marque d'origine `untrusted_origin` n'est jamais
+  effacée : un run issu d'une issue n'obtient jamais de secret ;
 - l'étape est refusée en `policy_violation`, **avant** l'appel au modèle, si la
   politique effective n'est pas sûre ;
 - `bypass` hors conteneur est refusé, de même qu'une politique `container` quand le

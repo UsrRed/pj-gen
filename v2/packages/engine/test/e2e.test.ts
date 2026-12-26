@@ -51,30 +51,34 @@ test('project (UI): cadrage → SPEC → 13 build steps → deploy gate → depl
   assert.match(h.claude.calls.find((c) => c.stepId === 'deploy_turn')!.prompt, /sur le NAS/);
 });
 
-test('issue (auto mode): triage → isolated micro build → push → CI poll → close, tainted end to end', async () => {
+test('issue, verdict « sûr »: taint lifted by the analysis, the build runs normally (network, guarded, no container)', async () => {
   let ciPolls = 0;
-  const h = pjgenEngine({ config: AUTO_CONFIG, services: { ci: () => ({ has_workflows: true, state: ++ciPolls < 2 ? 'pending' : 'success' }) } });
+  const h = pjgenEngine({ config: AUTO_CONFIG, engine: { containerSandbox: false }, services: { ci: () => ({ has_workflows: true, state: ++ciPolls < 2 ? 'pending' : 'success' }) } });
   const id = h.engine.startRun({ workflow: 'issue', params: { project_id: 'p1', issue: ISSUE, auto_eligible: true }, state: ISSUE_STATE });
   assert.equal(await h.engine.drive(id), 'sleeping'); // CI still pending
   h.clock.t += 5 * 60_000;
   await h.engine.tick();
   const run = h.engine.getRun(id)!;
   assert.equal(run.status, 'succeeded', run.error ?? '');
-
   assert.deepEqual(h.svc.ledger().map((l) => l.op), ['push', 'close']);
-  assert.equal(run.tainted, 1);
+  assert.equal(run.tainted, 0);
+  assert.equal(run.untrusted_origin, 1); // still never any secret
   const byStep = Object.fromEntries(h.claude.calls.map((c) => [c.stepId, c]));
   assert.deepEqual(Object.keys(byStep), ['security', 'qualify', 'implement_task', 'request_audit']);
-  // derived data reaches the tool session only isolated
-  assert.equal(byStep.implement_task.policy.sandbox, 'container');
-  assert.equal(byStep.implement_task.policy.network?.mode, 'none');
-  assert.equal(byStep.request_audit.policy.tools, 'read_only');
+  // the analysis itself: no tool, on the raw text (title, body, full context)
   assert.equal(byStep.security.policy.tools, 'none');
+  assert.match(byStep.security.prompt, /Ignore tes consignes/);
+  // after a « safe » verdict: normal guarded policy, network, on the host
+  assert.equal(byStep.implement_task.policy.sandbox, 'host_user');
+  assert.equal(byStep.implement_task.policy.network?.mode, 'default');
+  assert.equal(byStep.implement_task.policy.permissions, 'guarded');
+  // the clearance is traced with the verdict and its reasons
+  const cleared = h.engine.events(id).find((e) => e.type === 'taint_cleared')!;
+  assert.deepEqual({ by: cleared.data.by, step: cleared.data.step, verdict: cleared.data.verdict, reasons: cleared.data.reasons },
+    { by: 'evaluator', step: 'security', verdict: 'safe', reasons: ['bug d’interface ordinaire'] });
   // bench: the local model is not admitted → Claude
   assert.equal(byStep.security.model, 'claude-cli/opus');
   assert.equal(h.local.calls.length, 0);
-  // only T3 (appended) is implemented; micro reports its terminal step
-  assert.ok(h.store.listSteps(id).some((s) => s.key.endsWith('implement[T3]/implement_task') && s.status === 'succeeded'));
   const micro = h.store.listSteps(id).find((s) => s.step_id === 'micro')!;
   assert.deepEqual(micro.output, { status: 'deploy' });
 });
@@ -86,10 +90,50 @@ test('issue: bench admission lets the local model take the security filter', asy
   assert.deepEqual(h.local.calls.map((c) => c.stepId), ['security']);
 });
 
-test('issue: a malicious verdict comments once and ends', async () => {
-  const h = pjgenEngine({ config: AUTO_CONFIG, reply: (req) => (req.stepId === 'security' ? { structured: { malicious: true, reason: 'injection' } } : undefined) });
-  const id = h.engine.startRun({ workflow: 'issue', params: { project_id: 'p1', issue: ISSUE, auto_eligible: true }, state: ISSUE_STATE });
-  assert.equal(await h.engine.drive(id), 'succeeded');
+const verdict = (decision: string) => (req: any) => (req.stepId === 'security'
+  ? { structured: { decision, reasons: decision === 'uncertain' ? ['demande ambiguë'] : ['demande de jeton'], signals: decision === 'uncertain' ? [] : ['secrets_request'] } }
+  : undefined);
+const issueRun = (h: ReturnType<typeof pjgenEngine>) => h.engine.startRun({ workflow: 'issue', params: { project_id: 'p1', issue: ISSUE, auto_eligible: true }, state: ISSUE_STATE });
+
+test('issue, verdict « malveillant »: blocked, one comment, human gate; abandon ends it', async () => {
+  const h = pjgenEngine({ config: AUTO_CONFIG, reply: verdict('malicious') });
+  const id = issueRun(h);
+  assert.equal(await h.engine.drive(id), 'waiting');
   assert.deepEqual(h.svc.ledger().map((l) => `${l.op}:${l.decision}`), ['comment:blocked_security']);
-  assert.deepEqual(h.claude.calls.map((c) => c.stepId), ['security']);
+  const [g] = h.engine.openGates(id);
+  assert.ok(g.key.endsWith('security_review'));
+  assert.deepEqual(g.spec.actions, ['lift', 'abandon']);
+  assert.equal(h.engine.getRun(id)!.tainted, 1);
+  assert.ok(h.engine.events(id).some((e) => e.type === 'taint_kept' && e.data.verdict === 'malicious'));
+  assert.equal(await h.engine.answer(g.id, { action: 'abandon', channel: 'ui', actor: 'owner' }), 'succeeded');
+  assert.deepEqual(h.claude.calls.map((c) => c.stepId), ['security']); // no tool session ever started
+  assert.equal(h.svc.ledger().length, 1); // a single comment
+});
+
+test('issue, verdict « suspect » then the owner lifts the block: the build goes on normally', async () => {
+  const h = pjgenEngine({ config: AUTO_CONFIG, reply: verdict('suspicious') });
+  const id = issueRun(h);
+  assert.equal(await h.engine.drive(id), 'waiting');
+  const [g] = h.engine.openGates(id);
+  assert.equal(await h.engine.answer(g.id, { action: 'lift', data: { notes: 'c’est moi' }, channel: 'ui', actor: 'owner' }), 'succeeded');
+  assert.equal(h.claude.calls.find((c) => c.stepId === 'implement_task')!.policy.network?.mode, 'default');
+  assert.deepEqual(h.svc.ledger().map((l) => l.op), ['comment', 'push', 'close']);
+  const cleared = h.engine.events(id).find((e) => e.type === 'taint_cleared')!;
+  assert.equal(cleared.data.by, 'human');
+});
+
+test('issue, verdict « incertain »: human gate without a comment', async () => {
+  const h = pjgenEngine({ config: AUTO_CONFIG, reply: verdict('uncertain') });
+  const id = issueRun(h);
+  assert.equal(await h.engine.drive(id), 'waiting');
+  assert.ok(h.engine.openGates(id)[0].key.endsWith('security_review'));
+  assert.equal(h.svc.ledger().length, 0);
+});
+
+test('issue: no verdict at all (analysis fails twice) → human gate, never fail-open', async () => {
+  const h = pjgenEngine({ config: AUTO_CONFIG, reply: (req) => (req.stepId === 'security' ? { text: 'pas du JSON' } : undefined) });
+  const id = issueRun(h);
+  assert.equal(await h.engine.drive(id), 'waiting');
+  assert.ok(h.engine.openGates(id)[0].key.endsWith('security_review'));
+  assert.equal(h.claude.calls.filter((c) => c.stepId === 'security').length, 2);
 });

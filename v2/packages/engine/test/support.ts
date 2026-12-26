@@ -26,7 +26,7 @@ export function pjgenReply(req: RunRequest, svc: FakeServices): FakeReply {
     case 'feature_audit': return { structured: { features: [{ name: 'notes', status: 'ok' }] } };
     case 'request_audit': return { structured: { needs: [{ need: 'bouton', status: 'ok' }] } };
     case 'qualify': return { structured: { actionable: true, title: 'Corriger le bouton' } };
-    case 'security': return { structured: { malicious: false, reason: '' } };
+    case 'security': case 'spec_security': return { structured: { decision: 'safe', reasons: ['bug d’interface ordinaire'], signals: [] } };
     case 'scaffold': case 'implement_task':
       svc.git.commit(`feat: ${req.stepId}`, { allowEmpty: false });
       return { text: 'done' };

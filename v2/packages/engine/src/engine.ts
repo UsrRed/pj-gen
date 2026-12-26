@@ -10,7 +10,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import AjvModule from 'ajv/dist/2020.js';
 import {
-  validateBundle, safeDirect, safeTainted, permissionsOk, CORE_BUILTINS,
+  validateBundle, safeDirect, safeTainted, permissionsOk, toolLess, hasSecrets, CORE_BUILTINS,
   type Bundle, type Step, type Workflow, type Policy, type Next, type ModelSel, type Budget, type Retry,
 } from '@pjgen/workflow';
 import type { ModelAdapter, RunRequest, Failure, FailureKind, Capabilities, AdapterEvent } from './adapter.ts';
@@ -213,6 +213,8 @@ export class Engine {
       ckey = `${wfId}:${JSON.stringify(v)}`;
     }
     this.store.insertRun({ id, workflow: wfId, bundle_sha: this.latestSha, params, param_taint: taint, status: 'queued', wake_at: null, concurrency_key: ckey, created_at: now });
+    // origin: this run carries untrusted text (an issue) → never any secret, cleared or not
+    if (Object.values(taint).some(Boolean)) this.store.updateRun(id, { untrusted_origin: 1 }, now);
     for (const [k, v] of Object.entries(s.state ?? {})) this.store.putState(id, k, v);
     this.event(id, 'run_created', null, { workflow: wfId, untrusted: Object.keys(taint).filter((k) => taint[k]) });
     return id;
@@ -353,6 +355,13 @@ export class Engine {
         return '$next';
       }
     }
+    if (st.clears_taint?.if_clean && !this.store.getRun(runId)!.tainted) {
+      // a security analysis on a clean run: nothing to analyse, no model call
+      this.putStep(runId, key, st, { status: 'skipped', target: st.clears_taint.if_clean });
+      frame.vars.set(st.id, { status: 'skipped', output: undefined });
+      this.event(runId, 'security_skipped', key, { reason: 'run not tainted' });
+      return st.clears_taint.if_clean;
+    }
     frame.terminal = st.id;
     switch (st.kind) {
       case 'loop': return this.execLoop(st, frame, ctx, key, runId);
@@ -472,7 +481,8 @@ export class Engine {
     } catch (e) {
       return this.failStep(st, frame, ctx, key, runId, fail('policy_violation', (e as Error).message), 0);
     }
-    if (tainted.length) this.setTaint(runId, true, key, `call inputs ${tainted.join(', ')}`);
+    // untrusted values bound to untrusted/caller params travel as param taint (like the validator)
+    if (tainted.length) this.store.updateRun(runId, { untrusted_origin: 1 }, this.now());
     const callee: Frame = { wfId: st.workflow!, wf, params: bound.params, paramTaint: bound.taint, vars: new Map() };
     const r = await this.execList(wf.steps, callee, {}, `${key}>${st.workflow}`, runId);
     if (r === '$fail') return this.failStep(st, frame, ctx, key, runId, fail('app_error', `${st.workflow}: ${callee.error ?? 'failed'}`, false), 0);
@@ -527,7 +537,7 @@ export class Engine {
     const output = { action: a.action, text: a.text, actor: a.actor, channel: a.channel, at: a.at, ...(a.data ?? {}) };
     const external = !['ui', 'auto', 'timeout'].includes(a.channel);
     if (external) this.setTaint(runId, true, key, `answer from ${a.channel}`);
-    if (gs.clears_taint && a.channel === 'ui') this.setTaint(runId, false, key, `human approval by ${a.actor}`);
+    if (gs.clears_taint && a.channel === 'ui') this.setTaint(runId, false, key, `human approval by ${a.actor}`, { by: 'human', step: st.id, actor: a.actor, action: a.action });
     frame.vars.set(st.id, { status: 'succeeded', output, taintedOut: external });
     const target = this.next(st.next, this.scope(frame, ctx, runId));
     this.putStep(runId, key, st, { status: 'succeeded', output, target, tainted: external });
@@ -650,6 +660,8 @@ export class Engine {
       if (!permissionsOk(policy)) return { ok: false, failure: fail('policy_violation', 'permissions: bypass outside sandbox: container'), cost };
       if (direct.length && !safeDirect(policy)) return { ok: false, failure: fail('policy_violation', `untrusted input(s) ${direct.join(', ')} reach a step that is not tool-less or read-only`), cost };
       if (tainted && !safeTainted(policy)) return { ok: false, failure: fail('policy_violation', 'tainted run reaches a tool-ful step that is not isolated (container, no network, no secret, no MCP)'), cost };
+      if ((tainted || this.store.getRun(runId)!.untrusted_origin) && hasSecrets(policy)) return { ok: false, failure: fail('policy_violation', 'secrets are never given to a step of a run derived from untrusted text'), cost };
+      if (st.clears_taint && !toolLess(policy)) return { ok: false, failure: fail('policy_violation', 'a security analysis (clears_taint) must run without any tool'), cost };
       if (policy.sandbox === 'container' && !this.o.containerSandbox) return { ok: false, failure: fail('policy_violation', 'policy requires a container sandbox and none is configured'), cost };
     }
 
@@ -710,6 +722,17 @@ export class Engine {
       const pass = h.result.pass === true;
       this.event(runId, 'evaluator', key, { use: e.use, pass, mode: e.mode ?? 'block', ...(pass ? {} : { detail: h.result.detail }) });
       if (!pass && (e.mode ?? 'block') === 'block') return { ok: false, failure: fail('evaluator_rejected' as FailureKind, `${e.use}: ${h.result.detail ?? 'rejected'}`), cost };
+    }
+    // security analysis: a « safe » verdict lifts the run taint (never the origin: still no secrets)
+    if (st.clears_taint) {
+      const c = st.clears_taint;
+      const trace = {
+        by: 'evaluator', step: st.id,
+        verdict: c.verdict ? resolveRef(c.verdict, evScope).value : undefined,
+        reasons: c.reasons ? resolveRef(c.reasons, evScope).value : undefined,
+      };
+      if (evalCond(c.when, evScope)) this.setTaint(runId, false, key, `security verdict ${String(trace.verdict)}`, trace, true);
+      else this.event(runId, 'taint_kept', key, trace);
     }
     return { ok: true, output, cost };
   }
@@ -986,11 +1009,12 @@ export class Engine {
     return ref;
   }
 
-  private setTaint(runId: string, on: boolean, key: string, why: string) {
+  private setTaint(runId: string, on: boolean, key: string, why: string, trace?: Record<string, unknown>, always = false) {
     const run = this.store.getRun(runId)!;
-    if (!!run.tainted === on) return;
+    if (on && !run.untrusted_origin) this.store.updateRun(runId, { untrusted_origin: 1 }, this.now());
+    if (!!run.tainted === on && !always) return;
     this.store.updateRun(runId, { tainted: on ? 1 : 0 }, this.now());
-    this.event(runId, on ? 'taint_set' : 'taint_cleared', key, { why });
+    this.event(runId, on ? 'taint_set' : 'taint_cleared', key, { why, ...(trace ?? {}) });
   }
 
   private baseRow(runId: string, key: string, st: Step) {

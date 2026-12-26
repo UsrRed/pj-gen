@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import AjvModule from 'ajv/dist/2020.js';
 import { SCHEMA } from './schema.ts';
-import { toolLess, readOnly, isolated, safeDirect, externalGate } from './policy.ts';
+import { toolLess, readOnly, isolated, safeDirect, externalGate, hasSecrets } from './policy.ts';
 
 export const SPECIAL = new Set(['$end', '$fail', '$park', '$next', '$continue', '$break']);
 export const RUN_FIELDS = new Set(['id', 'tasks', 'stack', 'messages', 'access_inventory', 'history', 'head_sha',
@@ -196,8 +196,10 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
     for (const k of ['when', 'inputs', 'budget', 'idempotency', 'resume']) if (s[k] != null) walkRefs(s[k], `${where}.${k}`, ctx);
     if (s.model && typeof s.model === 'object' && s.model.override) walkRefs(s.model.override, `${where}.model`, ctx);
     if (s.prompt?.vars) walkRefs(s.prompt.vars, `${where}.prompt.vars`, ctx);
+    if (s.clears_taint) walkRefs({ when: s.clears_taint.when, verdict: s.clears_taint.verdict, reasons: s.clears_taint.reasons }, `${where}.clears_taint`, ctx);
     checkNext(`${where}.next`, s.next, ctx, forward);
     checkNext(`${where}.on_failure`, s.on_failure, ctx, forward);
+    if (s.clears_taint?.if_clean) checkTarget(`${where}.clears_taint.if_clean`, s.clears_taint.if_clean, ctx, forward);
 
     if (s.kind === 'loop') {
       const lctx = { ...ctx, inLoop: true };
@@ -228,7 +230,10 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
   //  - RUN TAINT: once a step has consumed untrusted text, everything after it in
   //    control flow (callees included) is derived from it → a tool-ful step must run
   //    under an isolated policy (sandbox: container, network none, no secrets, no MCP),
-  //    usually via `tainted_policy`. A HUMAN answer on a `clears_taint` gate resets it.
+  //    usually via `tainted_policy`. Two ways to reset it: a HUMAN answer on a
+  //    `clears_taint` gate, or a security verdict (step `clears_taint`, decision 4
+  //    revised 2026-12-27) from a TOOL-LESS generate step that read the raw text.
+  //  - ORIGIN: a run that may carry untrusted text never gets secrets, cleared or not.
 
   function isDirect(binding, ctx) {
     if (binding == null) return false;
@@ -254,17 +259,70 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
     return [s.inputs, s.prompt?.vars, ...(s.evaluators ?? []).map((e) => e.with)].filter(Boolean);
   }
   const taintMemo = new Map<string, boolean>();
-  function analyzeWorkflow(wid, entryT, paramTaint) {
-    const key = `${wid}|${entryT}|${JSON.stringify(paramTaint)}`;
+  function analyzeWorkflow(wid, entryT, paramTaint, origin = false) {
+    const key = `${wid}|${entryT}|${origin}|${JSON.stringify(paramTaint)}`;
     if (taintMemo.has(key)) return taintMemo.get(key);
     taintMemo.set(key, true); // recursion guard (conservative)
     const wf = b.workflows[wid];
     const steps = new Map(); collect(wf.steps, '', steps, true);
-    const out = taintList(wf.steps, entryT, { wid, steps, paramTaint });
+    const ctx = { wid, steps, paramTaint, origin: origin || entryT || values(paramTaint).some(Boolean), wfExit: false, nested: null };
+    const r = taintList(wf.steps, entryT, ctx);
+    const out = !!(r.exit || ctx.wfExit);
     taintMemo.set(key, out);
     return out;
   }
-  function taintList(list, T, ctx) { for (const s of list) T = taintStep(s, T, ctx); return T; }
+  // Forward data flow over one step list, following transitions (next, on_failure,
+  // on_timeout, bound.on_stop, on_exhausted, skipped `when`): the taint entering a step
+  // is the OR of every path that reaches it. Returns the taint leaving the list
+  // normally (fall-through, $continue, $break) and the jumps to enclosing steps.
+  function taintList(list, T, ctx) {
+    const inT = new Array(list.length).fill(undefined);
+    if (list.length) inT[0] = T;
+    let exit;
+    const outer = new Map();
+    const or = (a, x) => (a === undefined ? x : a || x);
+    const send = (target, v, i) => {
+      if (target === undefined || target === '$fail') return;
+      if (target === '$next') { if (i + 1 < list.length) inT[i + 1] = or(inT[i + 1], v); else exit = or(exit, v); return; }
+      if (target === '$end') { ctx.wfExit = ctx.wfExit || v; return; }
+      if (target.startsWith('$')) { exit = or(exit, v); return; }
+      const j = list.findIndex((x) => x.id === target);
+      if (j > i) inT[j] = or(inT[j], v);
+      else outer.set(target, or(outer.get(target), v));
+    };
+    const targetsOf = (n) => {
+      if (n === undefined) return ['$next'];
+      if (typeof n === 'string') return [n];
+      const t = n.map((x) => x.to);
+      if (!n.length || n[n.length - 1].when !== undefined) t.push('$next');
+      return t;
+    };
+    for (let i = 0; i < list.length; i++) {
+      const st = list[i];
+      if (inT[i] === undefined) continue; // unreachable from this list's entry
+      const t = inT[i];
+      if (st.when !== undefined) send('$next', t, i);
+      ctx.nested = null;
+      const out = taintStep(st, t, ctx);
+      const nested = ctx.nested;
+      ctx.nested = null;
+      for (const x of targetsOf(st.next)) send(x, out, i);
+      if (st.on_failure !== undefined) for (const x of targetsOf(st.on_failure)) if (x !== '$next' || typeof st.on_failure === 'string') send(x, out, i);
+      if (st.on_exhausted !== undefined) for (const x of targetsOf(st.on_exhausted)) send(x, out, i);
+      for (const x of [st.bound?.on_stop, st.poll?.bound?.on_stop, st.poll?.on_timeout?.to, st.gate?.on_timeout?.to]) if (x) send(x, out, i);
+      if (nested) for (const [target, v] of nested) send(target, v, i);
+      // the engine skips the analysis only when the run is clean: that path carries no taint
+      if (st.clears_taint?.if_clean) send(st.clears_taint.if_clean, false, i);
+    }
+    return { exit: !!exit, outer };
+  }
+  function taintBody(body, T, ctx) {
+    const a = taintList(body, T, ctx);
+    const b2 = taintList(body, T || a.exit, ctx); // second round: entry = what a round can leave behind
+    const outer = new Map(a.outer);
+    for (const [k, v] of b2.outer) outer.set(k, (outer.get(k) ?? false) || v);
+    return { exit: a.exit || b2.exit, outer };
+  }
   function taintStep(s, T, ctx) {
     const where = `workflows.${ctx.wid}.${s.id}`;
     const direct = stepBindings(s).some((x) => isDirect(x, ctx));
@@ -277,8 +335,17 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
       if (direct && !safeDirect(eff))
         err(where, `untrusted input reaches a step whose effective policy is not tool-less or read-only${s.tainted_policy ? '' : ' (add tainted_policy)'}`);
       else if (T && !safeDirect(eff) && !isolated(eff))
-        err(where, 'data derived from untrusted text reaches a tool-ful step that is not isolated (sandbox: container, network none, no secrets, no MCP) — add tainted_policy');
-    }
+        err(where, 'data derived from untrusted text reaches a tool-ful step that is not isolated (sandbox: container, network none, no secrets, no MCP) — add a security analysis (clears_taint) or tainted_policy');
+      if ((ctx.origin || direct || T) && (hasSecrets(base) || hasSecrets(tp)))
+        err(where, 'secrets are never given to a step of a run that may carry untrusted text (issue), even after clearance');
+      if (s.clears_taint) {
+        if (s.kind !== 'generate' || !toolLess(base) || (tp && !toolLess(tp)))
+          err(`${where}.clears_taint`, 'a security analysis must be a tool-less generate step (tools none, no MCP) reading the raw text');
+        if (direct || T) ctx.origin = true;
+        return false;
+      }
+    } else if (s.clears_taint) err(`${where}.clears_taint`, 'a security analysis must be a tool-less generate step (tools none, no MCP) reading the raw text');
+    if (direct || T) ctx.origin = true;
     if (s.kind === 'gate' && s.gate.clears_taint) {
       if (s.gate.auto_when || (s.gate.channels ?? []).some((c) => c !== 'ui'))
         err(`${where}.gate`, 'clears_taint requires a human answer: channels [ui] only and no auto_when');
@@ -288,9 +355,16 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
       const callee = b.workflows[s.workflow].params ?? {};
       const pt = {};
       for (const [k, p] of entries(callee)) pt[k] = p.trust === 'untrusted' || (p.trust === 'caller' && isDirect(s.inputs?.[k], ctx));
-      T = analyzeWorkflow(s.workflow, T || direct, pt) || T;
+      // the callee's exit taint is the run's taint (a clearance inside it counts)
+      // an untrusted value bound to an untrusted/caller param travels as param taint
+      // (checkCallTrust refuses it for a trusted param), not as run taint at entry
+      return analyzeWorkflow(s.workflow, T, pt, ctx.origin || T || direct);
     }
-    if (s.kind === 'loop' || s.kind === 'foreach') { T = taintList(s.body, T || direct, ctx); T = taintList(s.body, T, ctx); }
+    if (s.kind === 'loop' || s.kind === 'foreach') {
+      const r = taintBody(s.body, T || direct, ctx);
+      ctx.nested = r.outer;
+      return r.exit;
+    }
     return T || direct;
   }
 
