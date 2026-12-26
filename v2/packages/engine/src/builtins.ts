@@ -7,6 +7,8 @@ export interface Verdict { pass: boolean; detail?: string }
 
 export interface CoreServices {
   workspace: {
+    /** directory of the project workspace: the cwd of agentic sessions */
+    root?: string;
     read(path: string): string | undefined;
     write(path: string, content: string): void;
   };

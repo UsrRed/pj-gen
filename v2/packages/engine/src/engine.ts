@@ -37,6 +37,8 @@ export interface EngineOptions {
   handlers?: Record<string, HandlerSpec | HandlerFn>;
   prompts?: Record<string, PromptBuilder>;
   services?: CoreServices;
+  /** cwd of agentic sessions (default: services.workspace.root) */
+  workspaceDir?: string;
   config?: Record<string, unknown>;
   /** JSON schemas for `schemas.<name>` declared by file pointer (inline ones are built in) */
   schemas?: Record<string, object>;
@@ -807,6 +809,7 @@ export class Engine {
     const req: RunRequest = {
       mode: st.kind === 'agent' ? 'agentic' : 'structured', model: sel.model, stepId: st.id, runId,
       system: prompt.system, prompt: prompt.prompt, outputSchema: this.outputSchema(st), policy,
+      cwd: this.o.workspaceDir ?? this.o.services?.workspace.root,
       session: sessionResume ? { resumeId: sessionResume } : undefined,
       budget: { maxTurns: num(budget.max_turns) !== undefined ? Math.round(num(budget.max_turns)! * scale) : undefined, maxCostUsd: maxCost, timeoutMs },
     };

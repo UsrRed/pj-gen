@@ -120,6 +120,16 @@ test('secrets: only those the policy declares, from the provider, never from the
   assert.match(missing.out.failure!.message, /secret NPM_TOKEN declared by the policy is not provided/);
 });
 
+test('cwd: tool-less calls run in an empty scratch dir, a session with tools without workspace is refused', async () => {
+  const { run } = harness();
+  const s = await run('structured', { cwd: undefined, mode: 'structured', outputSchema: { type: 'object' } });
+  assert.equal(s.out.ok, true);
+  assert.match(s.call.cwd, /pjgen-claude-empty-/);
+  assert.equal(existsSync(s.call.cwd), false);
+  const a = await run('agentic', { cwd: undefined, policy: POL.read_only });
+  assert.match(a.out.failure!.message, /needs a workspace/);
+});
+
 test('MCP: strictly the servers of the step, from the adapter configuration, config file removed after', async () => {
   const { run } = harness({ mcpServers: { context7: { command: 'npx', args: ['-y', '@upstash/context7-mcp'] } } });
   const r = await run('structured', { policy: { tools: 'none', mcp: [{ server: 'context7' }] }, outputSchema: { type: 'object' } });

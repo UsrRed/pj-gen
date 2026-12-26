@@ -2,7 +2,9 @@
 // Runner taken from claude-core runner.ts (detached process group, prompt on stdin,
 // self-imposed turn and time caps), mapped to normalized AdapterEvents and Failures.
 import { spawn, execFile } from 'node:child_process';
-import { unlinkSync } from 'node:fs';
+import { unlinkSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { ModelAdapter, RunRequest, RunOutcome, AdapterEvent, Capabilities, Usage, Failure } from '@pjgen/engine';
@@ -80,6 +82,25 @@ export class ClaudeCliAdapter implements ModelAdapter {
     const failed = (failure: Failure, extra: Partial<RunOutcome> = {}): RunOutcome => ({
       ok: false, text: '', sessionId: null, usage: zero, costUsd: 0, turns: 0, durationMs: this.now() - started, attempts: 1, failure, ...extra,
     });
+    // a tool-less call runs in a fresh empty directory (nothing to read, no project CLAUDE.md);
+    // a session with tools needs the workspace the engine gives, never our own cwd
+    let scratch: string | null = null;
+    if (!req.cwd) {
+      if (req.policy.tools !== 'none') return failed({ kind: 'policy_violation', message: 'a session with tools needs a workspace (cwd)', retryable: false });
+      scratch = mkdtempSync(join(tmpdir(), 'pjgen-claude-empty-'));
+      req = { ...req, cwd: scratch };
+    }
+    const cleanup = () => { if (scratch) { try { rmSync(scratch, { recursive: true, force: true }); } catch { /* best effort */ } } };
+    try {
+      return await this.spawnRun(req, model, sink, signal, failed, started);
+    } finally {
+      cleanup();
+    }
+  }
+
+  private async spawnRun(req: RunRequest, model: string, sink: (e: AdapterEvent) => void, signal: AbortSignal,
+    failed: (f: Failure, extra?: Partial<RunOutcome>) => RunOutcome, started: number): Promise<RunOutcome> {
+    const zero: Usage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
     let built;
     try {
       built = buildArgs(req, model, randomUUID(), this.o);

@@ -22,6 +22,7 @@ export class FakeServices implements CoreServices {
     this.dir = dir;
     this.o = opts;
     mkdirSync(join(dir, 'ws'), { recursive: true });
+    this.workspace.root = join(dir, 'ws');
   }
 
   private lines(file: string): any[] {
@@ -40,7 +41,8 @@ export class FakeServices implements CoreServices {
     return result;
   }
 
-  workspace = {
+  workspace: CoreServices['workspace'] = {
+    root: undefined,
     read: (path: string) => {
       const p = join(this.dir, 'ws', path);
       return existsSync(p) ? readFileSync(p, 'utf8') : undefined;
