@@ -47,17 +47,23 @@ body {
 .prose-chat ol {
   @apply list-decimal;
 }
+/* Headings stand out from the body text (size and weight), so a SPEC can be skimmed. */
 .prose-chat h1,
 .prose-chat h2,
 .prose-chat h3 {
-  @apply mt-3 mb-1.5 font-semibold text-fg;
+  @apply mb-1.5 text-fg;
 }
 .prose-chat h1 {
-  @apply text-title;
+  @apply mt-4 text-display font-bold;
 }
-.prose-chat h2,
+.prose-chat h2 {
+  @apply mt-4 text-title font-bold;
+}
 .prose-chat h3 {
-  @apply text-body;
+  @apply mt-3 text-body font-semibold;
+}
+.prose-chat > :first-child {
+  @apply mt-0;
 }
 .prose-chat code {
   @apply rounded-sm bg-surface-3 px-1 py-0.5 font-mono text-caption;

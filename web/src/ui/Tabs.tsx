@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { cx } from './cx.js';
 
 export interface TabItem<K extends string> {
@@ -24,12 +24,27 @@ export const panelId = (prefix: string, id: string) => `${prefix}-panel-${id}`;
 
 /**
  * WAI-ARIA tabs (automatic activation): ← → Home End move and select, only the active tab is in
- * the Tab order. On a narrow screen the tabs wrap onto a second row (filling it) rather than
- * scrolling sideways: a label is never cut at the edge. If one label alone is wider than the
- * screen, the list scrolls and keeps the active tab in view.
+ * the Tab order. Flat (underline on the active tab, no card around the bar). Always ONE row: on a
+ * narrow screen the bar scrolls sideways, keeps the active tab in view, and a fade on the edge
+ * shows that more tabs follow.
  */
 export function Tabs<K extends string>({ tabs, value, onChange, label, idPrefix, className }: TabsProps<K>) {
   const listRef = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ left: false, right: false });
+
+  const measure = useCallback(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const left = list.scrollLeft > 1;
+    const right = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
+    setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
+  }, []);
+
+  useEffect(() => {
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [measure, tabs.length]);
 
   useEffect(() => {
     const list = listRef.current;
@@ -39,7 +54,8 @@ export function Tabs<K extends string>({ tabs, value, onChange, label, idPrefix,
     const right = left + el.offsetWidth;
     if (left < list.scrollLeft) list.scrollLeft = left - 8;
     else if (right > list.scrollLeft + list.clientWidth) list.scrollLeft = right - list.clientWidth + 8;
-  }, [value]);
+    measure();
+  }, [value, measure]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = tabs.findIndex((t) => t.id === value);
@@ -55,35 +71,41 @@ export function Tabs<K extends string>({ tabs, value, onChange, label, idPrefix,
   };
 
   return (
-    <div
-      ref={listRef}
-      role="tablist"
-      aria-label={label}
-      onKeyDown={onKeyDown}
-      className={cx('flex flex-wrap gap-1 overflow-x-auto rounded-lg bg-surface-1 p-1 sm:flex-nowrap', className)}
-    >
-      {tabs.map((t) => {
-        const selected = t.id === value;
-        return (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            id={tabId(idPrefix, t.id)}
-            aria-selected={selected}
-            aria-controls={panelId(idPrefix, t.id)}
-            tabIndex={selected ? 0 : -1}
-            onClick={() => onChange(t.id)}
-            className={cx(
-              'inline-flex min-h-11 flex-auto shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 font-medium transition-colors sm:flex-none sm:px-4',
-              selected ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
-            )}
-          >
-            {t.label}
-            {t.indicator}
-          </button>
-        );
-      })}
+    <div className={cx('relative border-b border-line', className)}>
+      <div
+        ref={listRef}
+        role="tablist"
+        aria-label={label}
+        onKeyDown={onKeyDown}
+        onScroll={measure}
+        className="-mb-px flex flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {tabs.map((t) => {
+          const selected = t.id === value;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              id={tabId(idPrefix, t.id)}
+              aria-selected={selected}
+              aria-controls={panelId(idPrefix, t.id)}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => onChange(t.id)}
+              className={cx(
+                'inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-3 font-medium transition-colors sm:px-4',
+                selected ? 'border-accent-solid text-fg' : 'border-transparent text-fg-muted hover:border-line-strong hover:text-fg',
+              )}
+            >
+              {t.label}
+              {t.indicator}
+            </button>
+          );
+        })}
+      </div>
+      {/* Edge fades: decorative hint that the row scrolls (the tabs stay reachable by keyboard). */}
+      {more.left && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-linear-to-r from-page" />}
+      {more.right && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-linear-to-l from-page" />}
     </div>
   );
 }

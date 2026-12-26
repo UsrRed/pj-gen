@@ -55,6 +55,7 @@ export function DashboardPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title={T.dashboard}
+        compact
         meta={
           <a href="#activite" className="inline-flex min-h-11 items-center gap-2 text-fg-soft underline-offset-4 hover:underline md:hidden">
             <Icon name={active.length ? 'loader' : 'clock'} className={active.length ? 'animate-spin text-accent-fg' : ''} />

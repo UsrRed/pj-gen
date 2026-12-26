@@ -44,7 +44,8 @@ function LiveIndicator({ connected, className }: { connected: boolean; className
 }
 
 const NAV: { to: string; label: string; icon: IconName; match: (path: string, search: string) => boolean; title?: string }[] = [
-  { to: '/', label: T.dashboard, icon: 'home', match: (p) => p === '/' || p.startsWith('/projects/') },
+  // Only the dashboard itself: a project page has its own title and breadcrumb, no tab is « current » there.
+  { to: '/', label: T.dashboard, icon: 'home', match: (p) => p === '/' },
   { to: '/github', label: T.github, icon: 'github', match: (p) => p === '/github' },
   { to: '/console?debloquer=1', label: T.unblock, icon: 'wrench', title: T.consoleAssist, match: (p, s) => p === '/console' && s.includes('debloquer') },
   { to: '/console', label: T.console, icon: 'terminal', match: (p, s) => p === '/console' && !s.includes('debloquer') },
@@ -101,7 +102,8 @@ function Shell({ children }: { children: React.ReactNode }) {
       {T.resumeAll}
     </Button>
   ) : (
-    <ConfirmButton label={T.pauseAll} confirmLabel={T.pauseAllConfirm} variant="ghost" size="sm" onConfirm={pauseAll} />
+    // A global, high-impact action: a real (secondary) button with its icon, never styled like a nav link.
+    <ConfirmButton label={T.pauseAll} confirmLabel={T.pauseAllConfirm} variant="secondary" size="sm" icon="pause" onConfirm={pauseAll} />
   );
   return (
     <div className="min-h-screen overflow-x-clip">
@@ -126,7 +128,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <nav aria-label="Navigation principale" className="ml-auto hidden items-center gap-1 lg:flex">
             {links(false)}
           </nav>
-          <div className="hidden items-center gap-3 lg:flex">
+          <div className="hidden items-center gap-3 border-l border-line pl-3 lg:flex">
             {quota?.scheduledCut && (
               <Badge tone="accent" icon="clock" title={T.cutScheduled(new Date(quota.scheduledCut.targetAt).toLocaleString('fr-FR'))}>
                 {T.cutShort(fmtTime(quota.scheduledCut.targetAt))}
@@ -140,7 +142,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         {menuOpen && (
           <nav id="menu-mobile" aria-label="Navigation principale" className="flex flex-col gap-1 px-4 pb-4 lg:hidden">
             {links(true)}
-            <div className="mt-2 flex flex-wrap items-center gap-3 pt-2">
+            <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-line pt-3">
               {quota?.globalPaused && <Badge tone="warning" icon="pause">{T.globalPausedPill}</Badge>}
               {globalPause}
             </div>
@@ -148,9 +150,10 @@ function Shell({ children }: { children: React.ReactNode }) {
         )}
       </header>
       {demo && (
-        <div role="note" className="bg-warning-bg">
-          <p className="mx-auto flex max-w-6xl items-start gap-2 px-4 py-2 text-caption text-warning-fg">
-            <Icon name="info" className="mt-0.5" />
+        /* Neutral, not yellow: the warning colour is kept for what asks the user to act. */
+        <div role="note" className="border-b border-line bg-surface-1">
+          <p className="mx-auto flex max-w-6xl items-start gap-2 px-4 py-2 text-caption text-fg-soft">
+            <Icon name="info" className="mt-0.5 shrink-0 text-info-fg" />
             {T.demoBanner}
           </p>
         </div>

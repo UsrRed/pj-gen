@@ -59,12 +59,16 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
             <div className="mt-3">
               <div className={`flex justify-between text-caption ${failed ? 'text-danger-fg' : 'text-fg-muted'}`}>
                 <span>
-                  {allDone ? `${total}/${total}` : `Étape ${curIdx + 1}/${total}`}
+                  {/* Same wording on every card, finished or not. */}
+                  {`Étape ${allDone ? total : curIdx + 1}/${total}`}
                   {p.tasksTotal > 0 && ` · ${T.tasks} ${p.tasksDone}/${p.tasksTotal}`}
                 </span>
                 <span className="tabular-nums">{progress} %</span>
               </div>
-              <ProgressBar className="mt-1" value={progress} tone={tone} label={`${T.progress} ${progress} %`} />
+              {/* Inside a link the bar's value would be read a second time (« 31 % 31 »): the text above says it. */}
+              <div aria-hidden="true">
+                <ProgressBar className="mt-1" value={progress} tone={tone} label={`${T.progress} ${progress} %`} />
+              </div>
             </div>
           )}
           {p.errorMessage &&
@@ -79,8 +83,8 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
               );
             })()}
           {ACTION_HINTS[p.status] && (
-            // Amber = « waiting on you »: stands out from the card's links and neutral text.
-            <div className="mt-3 flex items-center gap-1.5 font-medium text-warning-fg">
+            // Accent = « your move » (the call-to-act colour); amber stays for warnings only.
+            <div className="mt-3 flex items-center gap-1.5 font-medium text-accent-fg">
               <Icon name="arrow-right" />
               {ACTION_HINTS[p.status]}
             </div>

@@ -119,6 +119,15 @@ describe('ConfirmDialog', () => {
     fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
     expect(yes).toHaveFocus();
   });
+
+  it('makes the rest of the page inert while open, and restores it on close', () => {
+    const { container, unmount } = render(<ConfirmDialog title="T" description="D" confirmLabel="Oui" cancelLabel="Non" onConfirm={vi.fn()} onClose={vi.fn()} />);
+    const dialog = screen.getByRole('dialog');
+    expect(container).toHaveAttribute('inert');
+    expect(dialog.closest('[inert]')).toBeNull();
+    unmount();
+    expect(container).not.toHaveAttribute('inert');
+  });
 });
 
 describe('StatusBadge / StatusIcon', () => {

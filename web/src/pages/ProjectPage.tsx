@@ -142,11 +142,12 @@ function MoreActions({ disabled, busy, onAbandon }: { disabled: boolean; busy: b
   }, []);
   return (
     <details ref={ref} className="relative">
-      <summary title={T.abandon} className={cx(buttonClass({ variant: 'ghost' }), 'w-full cursor-pointer list-none sm:w-auto [&::-webkit-details-marker]:hidden')}>
+      {/* Never full width: on a phone it shares one row with « Demander une amélioration », aligned on the title. */}
+      <summary title={T.abandon} className={cx(buttonClass({ variant: 'ghost' }), 'cursor-pointer list-none [&::-webkit-details-marker]:hidden')}>
         {busy ? <Spinner /> : <Icon name="more" />} {T.moreActions}
         <Icon name="chevron-down" />
       </summary>
-      <div className="absolute right-0 z-30 mt-1 w-full min-w-56 rounded-md bg-surface-2 p-1 shadow-overlay sm:w-auto">
+      <div className="absolute right-0 z-30 mt-1 min-w-56 rounded-md bg-surface-2 p-1 shadow-overlay">
         <button
           type="button"
           className="flex min-h-11 w-full items-center gap-2 rounded-sm px-3 text-left text-danger-fg hover:bg-danger-bg disabled:cursor-not-allowed disabled:opacity-50"
@@ -295,8 +296,34 @@ export function ProjectPage() {
   }, [retryNotice]);
   useSse(id);
 
+  // « Envoyer et générer la spécification »: the reply is sent, then the SPEC is generated as soon as
+  // the assistant has answered it (never concurrently with the chat turn). Holds the number of
+  // cadrage messages at send time; null when nothing is pending.
+  const [specAfterReply, setSpecAfterReply] = useState<number | null>(null);
+  // Hourglass « … en cours » notices (U+23F3) are progress, not an answer: they never end the wait.
+  const cadrageMsgs =
+    detail?.id === id ? detail.messages.filter((m) => m.sessionKind === 'cadrage' && !(m.role === 'system' && m.content.startsWith('\u23F3'))) : [];
+  const lastCadrage = cadrageMsgs[cadrageMsgs.length - 1];
+  useEffect(() => {
+    if (specAfterReply === null || !detail || detail.id !== id) return;
+    if (!['draft', 'spec_ready'].includes(detail.status)) return setSpecAfterReply(null);
+    // Wait for the answer to the reply just sent (the reply itself is the first new message).
+    if (cadrageMsgs.length <= specAfterReply + 1 || !lastCadrage || lastCadrage.role === 'user') return;
+    if (lastCadrage.role !== 'assistant') return setSpecAfterReply(null); // the turn failed: its notice says why
+    setActionError(null);
+    // Marked as generating in the same render that ends the wait, so the button never flickers back.
+    patchDetail(id, { specGenerating: true });
+    setSpecAfterReply(null);
+    void api.generateSpec(id).catch((e: Error) => {
+      patchDetail(id, { specGenerating: false });
+      setActionError(e.message);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [specAfterReply, cadrageMsgs.length, lastCadrage?.role, detail?.status]);
+
   // A SPEC generated during this visit is announced (it appears above the conversation): the
   // page never scrolls by itself, so the title, the status and the actions stay where they are.
+  // (The wait for the reply before generating does not count: a failed reply turn must not announce a SPEC.)
   const specBusyNow = Boolean(detail?.id === id && detail.specGenerating) || busyAction === 'spec';
   const wasSpecBusy = useRef(false);
   useEffect(() => {
@@ -360,7 +387,7 @@ export function ProjectPage() {
       .finally(() => setBusyAction(null));
   };
 
-  const specBusy = detail.specGenerating || busyAction === 'spec';
+  const specBusy = detail.specGenerating || busyAction === 'spec' || specAfterReply !== null;
   const failedNow = detail.status === 'failed' || detail.status === 'deploy_failed';
   const inCadrage = ['draft', 'spec_ready'].includes(detail.status);
   const validateButton = (variant: 'primary' | 'secondary' = 'primary') => (
@@ -389,7 +416,8 @@ export function ProjectPage() {
   const secondaryActions = (
     <>
       {REOPENABLE_STATUSES.includes(detail.status) && (
-        <Button variant={failedNow ? 'ghost' : 'secondary'} icon="pencil" title={T.improveHint} disabled={busyAction !== null} onClick={() => setShowImprove(true)}>
+        /* Same secondary style whatever the status (the failure banner already holds the primary « Relancer »). */
+        <Button variant="secondary" icon="pencil" title={T.improveHint} disabled={busyAction !== null} onClick={() => setShowImprove(true)}>
           {T.improve}
         </Button>
       )}
@@ -546,28 +574,33 @@ export function ProjectPage() {
               messages={detail.messages}
               kind="cadrage"
               sendSecondary={(readyForSpec && detail.status === 'draft') || canValidate}
+              /* The assistant has what it needs: « Envoyer et générer » is the move, « Envoyer » stays secondary. */
+              draftSecondary={readyForSpec && detail.status === 'draft'}
               disabled={!inCadrage || quotaLimited}
               disabledHint={quotaLimited ? T.chatQuotaHint : !inCadrage ? T.chatClosedHint : undefined}
               draftHint={inCadrage ? (canValidate ? T.unsentDraftHintSpec : T.unsentDraftHint) : undefined}
-              headerActions={(hasDraft: boolean) =>
+              headerActions={(hasDraft: boolean, sendDraft: () => Promise<boolean>) =>
                 inCadrage ? (
                   <>
                     <Button
-                      /* Primary when it is the next move; a typed, unsent reply hands that role to « Envoyer ». */
-                      variant={detail.status === 'draft' && (readyForSpec || specBusy) && !hasDraft ? 'primary' : 'secondary'}
+                      /* Primary when it is the next move. With a typed reply in draft, it sends the reply first
+                         (one action instead of two); otherwise « Envoyer » takes the primary role. */
+                      variant={detail.status === 'draft' && (readyForSpec || (specBusy && !hasDraft)) ? 'primary' : 'secondary'}
                       icon={canValidate ? 'refresh' : 'file'}
                       title={specBusy ? T.specGenerating : T.specHint}
                       busy={specBusy}
-                      busyLabel={T.specGenerating}
+                      busyLabel={specAfterReply !== null ? T.specAfterReplyBusy : T.specGenerating}
                       onClick={() =>
-                        act('spec', async () => {
-                          await api.generateSpec(id);
-                          patchDetail(id, { specGenerating: true });
-                        })
+                        hasDraft && detail.status === 'draft'
+                          ? void sendDraft().then((ok) => ok && setSpecAfterReply(cadrageMsgs.length))
+                          : act('spec', async () => {
+                              await api.generateSpec(id);
+                              patchDetail(id, { specGenerating: true });
+                            })
                       }
                       disabled={quotaLimited || detail.messages.filter((m) => m.sessionKind === 'cadrage' && m.role === 'assistant').length === 0}
                     >
-                      {canValidate ? T.regenerateSpec : T.generateSpec}
+                      {canValidate ? T.regenerateSpec : hasDraft ? T.sendAndGenerateSpec : T.generateSpec}
                     </Button>
                     {/* The launch action stays in this sticky bar: always on screen, never scrolled away. */}
                     {canValidate && validateButton(hasDraft ? 'secondary' : 'primary')}

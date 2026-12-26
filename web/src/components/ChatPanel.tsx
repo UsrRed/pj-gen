@@ -12,8 +12,11 @@ interface Props {
   kind: 'cadrage' | 'deploy';
   disabled?: boolean;
   disabledHint?: string;
-  /** Extra actions next to « Envoyer »; a function receives whether a reply is typed but not sent. */
-  headerActions?: React.ReactNode | ((hasDraft: boolean) => React.ReactNode);
+  /** Extra actions next to « Envoyer »; a function receives whether a reply is typed but not sent,
+   *  and a way to send it (resolves to true once the server accepted it). */
+  headerActions?: React.ReactNode | ((hasDraft: boolean, sendDraft: () => Promise<boolean>) => React.ReactNode);
+  /** A typed reply does NOT make « Envoyer » primary (another action sends it and moves on). */
+  draftSecondary?: boolean;
   emptyHint?: string;
   /** When another action (e.g. "Générer la spécification") is the one that moves the project forward. */
   sendSecondary?: boolean;
@@ -29,7 +32,7 @@ const LEADING_GLYPH = /^[\p{Extended_Pictographic}\u2190-\u27BF\uFE0F\s]+/u;
  * the assistant's current questions are visible on arrival without any automatic scroll; the
  * history is one click away. Only the reply field sticks to the bottom of the screen.
  */
-export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, headerActions, emptyHint, sendSecondary, draftHint }: Props) {
+export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, headerActions, emptyHint, sendSecondary, draftSecondary, draftHint }: Props) {
   const [input, setInput] = useState('');
   // A typed reply makes « Envoyer » the move to make, whatever else the parent would promote.
   const hasDraft = input.trim().length > 0 && !disabled;
@@ -59,16 +62,18 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
   const hiddenCount = showHistory ? 0 : start;
   const shown = list.slice(hiddenCount);
 
-  const send = async (text?: string) => {
+  const send = async (text?: string): Promise<boolean> => {
     const content = (text ?? input).trim();
-    if (!content || sending || disabled) return;
+    if (!content || sending || disabled) return false;
     setSending(true);
     setError(null);
     try {
       await api.chat(projectId, content);
       setInput('');
+      return true;
     } catch (err) {
       setError((err as Error).message);
+      return false;
     } finally {
       setSending(false);
     }
@@ -183,7 +188,7 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
           />
           <div className="flex flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
             <Button
-              variant={sendSecondary && !hasDraft ? 'secondary' : 'primary'}
+              variant={(sendSecondary && !hasDraft) || (hasDraft && draftSecondary) ? 'secondary' : 'primary'}
               icon="send"
               busy={sending}
               onClick={() => void send()}
@@ -192,7 +197,7 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
             >
               {T.send}
             </Button>
-            {typeof headerActions === 'function' ? headerActions(hasDraft) : headerActions}
+            {typeof headerActions === 'function' ? headerActions(hasDraft, () => send()) : headerActions}
           </div>
         </div>
         {hasDraft && draftHint && <div className="mt-2 text-caption text-fg-muted">{draftHint}</div>}

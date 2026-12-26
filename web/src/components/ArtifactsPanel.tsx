@@ -144,6 +144,10 @@ export function ArtifactsPanel({ projectId, workspacePath }: { projectId: string
 
   const isMd = selected?.endsWith('.md');
   const selectedShortcut = shortcuts.find((s) => s.path === selected);
+  // A key document already has its title above: its own leading « # … » becomes the subtitle
+  // instead of being shown a second time right under it.
+  const leadingH1 = selectedShortcut && isMd ? /^\s*#\s+(.+?)\s*(?:\n|$)/.exec(content) : null;
+  const body = leadingH1 ? content.slice(leadingH1[0].length) : content;
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_1fr]">
@@ -187,6 +191,7 @@ export function ArtifactsPanel({ projectId, workspacePath }: { projectId: string
                 <h3 className="text-title font-semibold text-fg" title={selected}>
                   {selectedShortcut.label}
                   {truncated ? <span className="ml-1 text-caption font-normal text-fg-muted">{T.truncated}</span> : null}
+                  {leadingH1 && <span className="block text-caption font-normal text-fg-muted">{localizeStamps(leadingH1[1])}</span>}
                 </h3>
               ) : (
                 <p>
@@ -197,7 +202,7 @@ export function ArtifactsPanel({ projectId, workspacePath }: { projectId: string
             </div>
             {isMd ? (
               <div className="prose-chat">
-                <Markdown>{localizeStamps(content)}</Markdown>
+                <Markdown>{localizeStamps(body)}</Markdown>
               </div>
             ) : (
               <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-caption text-fg-soft">{content}</pre>

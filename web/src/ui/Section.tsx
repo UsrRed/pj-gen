@@ -21,7 +21,8 @@ export function Section({ title, description, actions, card = true, id, classNam
   const titleId = `${id ?? auto}-title`;
   const head = (
     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-      <div className="min-w-0 flex-1">
+      {/* basis-60: on a phone the actions drop under the title instead of squeezing it into a narrow column. */}
+      <div className="min-w-0 flex-1 basis-60">
         <h2 id={titleId} className="text-title font-semibold text-fg">
           {title}
         </h2>

@@ -22,6 +22,7 @@ export interface DialogProps {
  */
 export function Dialog({ title, description, onClose, footer, size = 'md', children }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descId = useId();
   const onCloseRef = useRef(onClose);
@@ -30,6 +31,14 @@ export function Dialog({ title, description, onClose, footer, size = 'md', child
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const box = ref.current;
+    // True modal: everything outside the dialog becomes inert (unreachable by click, Tab or a
+    // screen reader), so assistive tech only finds the dialog. Elements already inert (another
+    // dialog underneath) are left as they are.
+    const backdrop = backdropRef.current;
+    const inerted = [...document.body.children].filter(
+      (el): el is HTMLElement => el instanceof HTMLElement && el !== backdrop && !el.hasAttribute('inert') && !el.contains(backdrop),
+    );
+    for (const el of inerted) el.setAttribute('inert', '');
     const first = box?.querySelector<HTMLElement>('[data-autofocus]') ?? box?.querySelector<HTMLElement>(FOCUSABLE) ?? box;
     first?.focus();
     const onKey = (e: KeyboardEvent) => {
@@ -57,12 +66,13 @@ export function Dialog({ title, description, onClose, footer, size = 'md', child
     document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('keydown', onKey, true);
+      for (const el of inerted) el.removeAttribute('inert');
       previous?.focus?.();
     };
   }, []);
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim/60 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={backdropRef} className="fixed inset-0 z-50 flex items-end justify-center bg-scrim/60 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={ref}
         role="dialog"

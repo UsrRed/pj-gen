@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, type ButtonSize, type ButtonVariant } from '../ui/index.js';
+import { Button, type ButtonSize, type ButtonVariant, type IconName } from '../ui/index.js';
 
 // Former home of the dialog and spinner, kept as re-exports for older imports.
 export { ConfirmDialog, Spinner } from '../ui/index.js';
@@ -14,9 +14,11 @@ export function ConfirmButton({
   variant = 'secondary',
   size = 'md',
   fullWidth,
+  icon,
   onConfirm,
 }: {
   label: string;
+  icon?: IconName;
   confirmLabel: string;
   busyLabel?: string;
   busy?: boolean;
@@ -37,7 +39,7 @@ export function ConfirmButton({
       variant={arming ? 'danger' : variant}
       size={size}
       fullWidth={fullWidth}
-      icon={arming ? 'alert' : undefined}
+      icon={arming ? 'alert' : icon}
       busy={busy}
       busyLabel={busyLabel}
       disabled={disabled}
