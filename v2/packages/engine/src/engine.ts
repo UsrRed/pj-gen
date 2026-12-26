@@ -81,6 +81,8 @@ interface Frame {
   vars: Map<string, StepVar>;
   terminal?: string;
   error?: string;
+  /** last failure, even when routed by on_failure (explains a later `next: $fail`) */
+  lastFailure?: string;
 }
 interface Ctx { loop?: LoopVars; item?: unknown; hasItem?: boolean }
 type Outcome = { ok: true; output: any; target?: string; cost: number; sessionId?: string | null } | { ok: false; failure: Failure; cost: number; sessionId?: string | null };
@@ -270,6 +272,7 @@ export class Engine {
       const target = await this.execStep(st, frame, ctx, `${prefix}/${st.id}`, runId);
       if (target === '$next') { i++; continue; }
       if (target === '$park') throw new Suspend('paused');
+      if (target === '$fail' && !frame.error) frame.error = `${st.id} → $fail${frame.lastFailure ? ` after ${frame.lastFailure}` : ''}`;
       if (target.startsWith('$')) return target;
       const j = steps.findIndex((s, k) => k > i && s.id === target);
       if (j < 0) return target; // a later step of an enclosing list
@@ -281,7 +284,7 @@ export class Engine {
   private async execStep(st: Step, frame: Frame, ctx: Ctx, key: string, runId: string): Promise<string> {
     const row = this.store.getStep(runId, key);
     if (row && TERMINAL_STEP.has(row.status) && st.kind !== 'loop' && st.kind !== 'foreach') {
-      frame.vars.set(st.id, { status: row.status, output: row.output, taintedOut: !!row.tainted });
+      frame.vars.set(st.id, { status: row.status, output: row.output, taintedOut: st.kind === 'gate' && !!row.tainted });
       if (row.status !== 'skipped') frame.terminal = st.id;
       return row.target ?? '$next';
     }
@@ -420,10 +423,9 @@ export class Engine {
     if (r === '$fail') return this.failStep(st, frame, ctx, key, runId, fail('app_error', `${st.workflow}: ${callee.error ?? 'failed'}`, false), 0);
     if (r !== '$end' && r !== '$next') return this.failStep(st, frame, ctx, key, runId, fail('app_error', `${st.workflow}: unknown target ${r}`, false), 0);
     const output = this.workflowOutputs(callee, runId);
-    const taintedOut = !!this.store.getRun(runId)!.tainted;
-    frame.vars.set(st.id, { status: 'succeeded', output, taintedOut });
+    frame.vars.set(st.id, { status: 'succeeded', output });
     const target = this.next(st.next, this.scope(frame, ctx, runId));
-    this.putStep(runId, key, st, { status: 'succeeded', output, target, tainted: taintedOut });
+    this.putStep(runId, key, st, { status: 'succeeded', output, target, tainted: !!this.store.getRun(runId)!.tainted });
     return target;
   }
 
@@ -553,16 +555,17 @@ export class Engine {
   }
 
   private succeed(st: Step, frame: Frame, ctx: Ctx, key: string, runId: string, output: any, cost: number, forced?: string): string {
-    const taintedOut = !!this.store.getRun(runId)!.tainted;
-    frame.vars.set(st.id, { status: 'succeeded', output, taintedOut });
+    // derived data: covered by the run-level taint, not marked as direct untrusted text
+    frame.vars.set(st.id, { status: 'succeeded', output });
     const target = forced ?? this.next(st.next, this.scope(frame, ctx, runId));
-    this.putStep(runId, key, st, { status: 'succeeded', output, target, cost, tainted: taintedOut });
+    this.putStep(runId, key, st, { status: 'succeeded', output, target, cost, tainted: !!this.store.getRun(runId)!.tainted });
     this.event(runId, 'step_succeeded', key, { target });
     return target;
   }
 
   private failStep(st: Step, frame: Frame, ctx: Ctx, key: string, runId: string, f: Failure, cost: number): string {
     frame.vars.set(st.id, { status: 'failed', output: undefined });
+    frame.lastFailure = `${st.id}: ${f.kind}: ${f.message}`;
     const target = st.on_failure !== undefined ? this.next(st.on_failure, this.scope(frame, ctx, runId), '$fail') : '$fail';
     if (target === '$fail') frame.error = `${st.id}: ${f.kind}: ${f.message}`;
     this.putStep(runId, key, st, { status: 'failed', failure: f, target, cost });
@@ -768,6 +771,7 @@ export class Engine {
     const names = Object.keys(st.outputs ?? {});
     const schemaNames = names.filter((n) => st.outputs![n].schema);
     let output: any = names.length ? {} : { text: out.text };
+    for (const n of names) if (!st.outputs![n].schema && !st.outputs![n].artifact) output[n] = out.text;
     if (schemaNames.length) {
       if (out.structured === undefined) return { ok: false, failure: fail('schema_invalid', 'no structured output'), cost };
       const schema = this.schemaFor(st.outputs![schemaNames[0]].schema!);
