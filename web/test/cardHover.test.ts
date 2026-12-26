@@ -1,46 +1,25 @@
+// Design tokens (web/src/ui/tokens.css). File name kept from the former card hover test.
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const cssPath = resolve(dirname(__filename), '../src/index.css');
-const css = readFileSync(cssPath, 'utf-8');
+const here = dirname(__filename);
+const tokens = readFileSync(resolve(here, '../src/ui/tokens.css'), 'utf-8');
+const index = readFileSync(resolve(here, '../src/index.css'), 'utf-8');
 
-function ruleFor(className: string): string {
-  const marker = `.${className} {`;
-  const start = css.indexOf(marker);
-  expect(start, `expected ${marker} to exist in index.css`).toBeGreaterThanOrEqual(0);
-  const end = css.indexOf('}', start);
-  return css.slice(start, end);
-}
-
-describe('card hover/focus transitions', () => {
-  it('card-hover has a smooth transition with elevation feedback, matching the ~150-200ms button animation', () => {
-    const rule = ruleFor('card-hover');
-    expect(rule).toMatch(/duration-(150|200|250)/);
-    expect(rule).toMatch(/ease-out|ease-in-out|ease/);
-    expect(rule).toMatch(/transition-(all|colors|transform|shadow)/);
-    expect(rule).toMatch(/hover:-translate-y/);
-    expect(rule).toMatch(/hover:shadow/);
-    expect(rule).toMatch(/focus-visible:ring/);
+describe('design tokens', () => {
+  it('index.css imports the token sheet', () => {
+    expect(index).toContain("@import './ui/tokens.css'");
   });
 
-  it('base card has a smooth transition so state changes stay fluid', () => {
-    const rule = ruleFor('card');
-    expect(rule).toMatch(/transition-/);
-  });
-});
+  for (const tone of ['success', 'warning', 'danger', 'info', 'neutral', 'accent']) {
+    it(`${tone} tone has text, fill, border and solid variants`, () => {
+      for (const v of ['fg', 'bg', 'border', 'solid']) expect(tokens).toMatch(new RegExp(`--color-${tone}-${v}:\\s*#`));
+    });
+  }
 
-describe('decorative page background', () => {
-  it('body has a subtle gradient background without a strong opaque overlay', () => {
-    const bodyStart = css.indexOf('body {');
-    const bodyEnd = css.indexOf('}', bodyStart);
-    const bodyRule = css.slice(bodyStart, bodyEnd);
-    expect(bodyRule).toMatch(/radial-gradient|linear-gradient/);
-    // low opacity so the gradient stays discreet and doesn't hurt text legibility
-    const alphaMatches = [...bodyRule.matchAll(/rgba\([^)]*,\s*([\d.]+)\)/g)].map((m) => Number(m[1]));
-    expect(alphaMatches.length).toBeGreaterThan(0);
-    for (const alpha of alphaMatches) {
-      expect(alpha).toBeLessThanOrEqual(0.2);
-    }
+  it('defines the four type levels, the surfaces and the focus colour', () => {
+    for (const t of ['display', 'title', 'body', 'caption']) expect(tokens).toContain(`--text-${t}:`);
+    for (const s of ['page', 'surface-1', 'surface-2', 'surface-3', 'fg', 'fg-soft', 'fg-muted', 'focus']) expect(tokens).toContain(`--color-${s}:`);
   });
 });

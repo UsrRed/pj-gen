@@ -1,23 +1,36 @@
 @import 'tailwindcss';
+@import './ui/tokens.css';
 
 :root {
   color-scheme: dark;
-  /* Native checkboxes, radios and ranges take the app's indigo accent, not the browser blue. */
-  accent-color: var(--color-indigo-500);
+  /* Native checkboxes, radios and ranges take the accent, not the browser blue. */
+  accent-color: var(--color-accent-solid);
 }
 
 /* Any in-page scroll (anchors, scrollIntoView) stops below the sticky header instead of under it. */
 html {
-  scroll-padding-top: 5rem;
+  scroll-padding-top: calc(var(--header-height) + 1rem);
 }
 
 body {
-  @apply bg-zinc-950 text-zinc-100 antialiased;
-  background-image:
-    radial-gradient(ellipse 70% 50% at 15% -10%, rgba(99, 102, 241, 0.14), transparent 60%),
-    radial-gradient(ellipse 55% 40% at 100% 0%, rgba(16, 185, 129, 0.08), transparent 60%);
-  background-repeat: no-repeat;
-  background-attachment: fixed;
+  @apply bg-page font-sans text-body text-fg antialiased;
+}
+
+/* One focus ring for every interactive element, keyboard only. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @layer components {

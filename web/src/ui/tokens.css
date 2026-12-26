@@ -1,0 +1,88 @@
+/*
+ * pj-gen design tokens (Tailwind 4 @theme). Single source of truth for colours, type, radii and
+ * elevation: every utility used by web/src is generated from here (bg-surface-1, text-fg-muted,
+ * text-danger-fg, text-title, rounded-md, shadow-overlay…). The default Tailwind palette, type
+ * scale, radii and shadows are reset on purpose: a raw class such as `text-zinc-400` or `text-sm`
+ * generates nothing, so it cannot creep back in. Contrast ratios: docs/DESIGN-SYSTEM.md.
+ */
+@theme {
+  /* Neutral surfaces, from back to front. Depth comes from the fill, not from borders. */
+  --color-page: #0b0b0e;
+  --color-surface-1: #151519; /* cards, panels */
+  --color-surface-2: #1e1e24; /* raised: inputs, menus, dialogs, nested blocks */
+  --color-surface-3: #2a2a31; /* hover / selected row */
+  --color-line: #2a2a31; /* hairline separators (sparingly) */
+  --color-line-strong: #6b6b78; /* form control boundaries (≥ 3:1 against surface-1) */
+  --color-scrim: #000000; /* dialog backdrop, used as bg-scrim/60 */
+
+  /* Text */
+  --color-fg: #f4f4f5;
+  --color-fg-soft: #d4d4d8;
+  --color-fg-muted: #a8a8b3;
+  --color-fg-disabled: #71717a; /* disabled controls only (exempt from AA) */
+
+  /* Single accent: primary actions, links, current state, focus. */
+  --color-accent: #4f46e5;
+  --color-accent-hover: #5850ec;
+  --color-on-accent: #ffffff;
+  --color-accent-fg: #aab4ff;
+  --color-accent-bg: #1c1d3a;
+  --color-accent-border: #3a3f8f;
+  --color-accent-solid: #6366f1;
+  --color-focus: #aab4ff;
+
+  /* Semantic statuses: -fg text/icons, -bg tinted fill, -border outline, -solid dots and bars. */
+  --color-success-fg: #6ee7b7;
+  --color-success-bg: #0f2a22;
+  --color-success-border: #1d5c47;
+  --color-success-solid: #10b981;
+
+  --color-warning-fg: #fcd34d;
+  --color-warning-bg: #2d2410;
+  --color-warning-border: #6b5418;
+  --color-warning-solid: #f59e0b;
+
+  --color-danger-fg: #fca5a5;
+  --color-danger-bg: #321a1c;
+  --color-danger-border: #7a2e31;
+  --color-danger-solid: #ef4444;
+
+  --color-info-fg: #7dd3fc;
+  --color-info-bg: #0e2533;
+  --color-info-border: #1e5470;
+  --color-info-solid: #0ea5e9;
+
+  --color-neutral-fg: #d4d4d8;
+  --color-neutral-bg: #24242a;
+  --color-neutral-border: #3f3f48;
+  --color-neutral-solid: #71717a;
+
+  /* Type: four levels + mono. Weight is set by the components (PageHeader, Section…). */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  --text-display: 1.375rem; /* 22 px — page title */
+  --text-display--line-height: 1.875rem;
+  --text-title: 1.0625rem; /* 17 px — section title, dialog title */
+  --text-title--line-height: 1.5rem;
+  --text-body: 0.875rem; /* 14 px — everything else */
+  --text-body--line-height: 1.375rem;
+  --text-caption: 0.8125rem; /* 13 px — metadata, hints (never smaller) */
+  --text-caption--line-height: 1.125rem;
+
+  /* Radii */
+  --radius-sm: 0.375rem; /* chips, code, small controls */
+  --radius-md: 0.625rem; /* buttons, inputs, nested blocks */
+  --radius-lg: 0.875rem; /* cards, dialogs */
+
+  /* Elevation: raised (menus, hovered cards) and overlay (dialogs). */
+  --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px rgb(0 0 0 / 0.28);
+  --shadow-overlay: 0 16px 48px rgb(0 0 0 / 0.6);
+
+  /* Spacing stays on the default 4 px grid (--spacing: 0.25rem): 1, 2, 3, 4, 6, 8 = 4…32 px.
+     Touch target: 11 units = 44 px (min-h-11 / min-w-11). */
+}
+
+:root {
+  --touch-target: 2.75rem;
+  --header-height: 3.75rem;
+}
