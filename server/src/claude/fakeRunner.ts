@@ -203,7 +203,35 @@ body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);margi
   };
 };
 
-export function createFakeRunner(script: FakeScript = defaultFakeScript): RunnerFn {
+/**
+ * Demo/UX-test knob: the first `times` tool sessions (`tools !== 'none'`) whose workspace path
+ * contains `pattern` fail with `crash` (enough to exhaust the step's automatic retries), later
+ * calls succeed — so a "failed" project can be produced and then unblocked by a manual retry.
+ * Enabled via PJGEN_FAKE_FAIL_ONCE (fake mode only).
+ */
+export function withInjectedFailure(script: FakeScript, pattern: string | undefined, times = 3): FakeScript {
+  if (!pattern) return script;
+  let failures = 0;
+  return (spec, callIndex) => {
+    if (spec.tools !== 'none' && spec.cwd.includes(pattern) && failures < times) {
+      failures++;
+      return {
+        delayMs: 900,
+        events: ['● Analyse de la consigne (simulation)', '→ Bash npm test', '✗ 3 tests en échec (simulation)'],
+        result: {
+          outcome: 'failure',
+          resultText: 'Les tests échouent (échec simulé).',
+          failure: { kind: 'crash', message: 'Échec simulé (PJGEN_FAKE_FAIL_ONCE) : la session s’est arrêtée avec des tests rouges.' },
+        },
+      };
+    }
+    return script(spec, callIndex);
+  };
+}
+
+export function createFakeRunner(
+  script: FakeScript = withInjectedFailure(defaultFakeScript, process.env.PJGEN_FAKE_FAIL_ONCE),
+): RunnerFn {
   let callIndex = 0;
 
   return function run(spec: SessionSpec, hooks: RunHooks = {}): RunHandle {
