@@ -11,7 +11,8 @@ séparé note sur une grille fixe, un correcteur corrige, on recommence.
 ```bash
 ux/boucle.sh              # 1 tour : test desktop + mobile, jugement, score (aucune modif de code)
 ux/boucle.sh --tours 3    # jusqu'à 3 tours avec corrections + commit entre les tours, arrêt à ≥ 90
-ux/boucle.sh --juger ux/runs/2026-12-26-iter1   # rejuger les mêmes captures
+ux/boucle.sh --juger ux/runs/2026-12-26-iter1     # rejuger les mêmes captures
+ux/boucle.sh --corriger ux/runs/2026-12-26-iter3  # corriger d'après un rapport existant (+ check + commit)
 ```
 
 Prérequis hôte : `docker`, `python3`, `claude` (connecté). Pas de node sur
