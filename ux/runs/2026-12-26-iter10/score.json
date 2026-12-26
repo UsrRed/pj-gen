@@ -1,0 +1,511 @@
+{
+  "grille": "v2",
+  "score": 85.2,
+  "axes": {
+    "A": {
+      "nom": "Clarté",
+      "poids": 18,
+      "score": 14.4
+    },
+    "B": {
+      "nom": "Nombre d'actions",
+      "poids": 12,
+      "score": 12.0
+    },
+    "C": {
+      "nom": "Feedback d'état",
+      "poids": 17,
+      "score": 17.0
+    },
+    "D": {
+      "nom": "Gestion d'erreurs",
+      "poids": 13,
+      "score": 13.0
+    },
+    "E": {
+      "nom": "Cohérence",
+      "poids": 12,
+      "score": 12.0
+    },
+    "F": {
+      "nom": "Mobile et accessibilité",
+      "poids": 13,
+      "score": 7.8
+    },
+    "G": {
+      "nom": "Qualité visuelle",
+      "poids": 15,
+      "score": 9.0
+    }
+  },
+  "criteres_manquants": [],
+  "criteres": {
+    "A1": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S2-03-spec.png",
+        "S6-01-reglages-haut.png",
+        "M4-02-reglages.png"
+      ],
+      "commentaire": "Chaque écran a un titre (Tableau de bord, nom du projet + pastille de statut, Réglages) et un fil d'Ariane ou un lien « ‹ Tableau de bord » ; l'onglet actif est souligné."
+    },
+    "A2": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S2-03-spec.png",
+        "S4-02-projet-echec.png",
+        "S3-03-final.png",
+        "S5-04-decision-deploiement.png",
+        "M2-05-spec-defile.png"
+      ],
+      "commentaire": "Une seule action en violet par écran : Nouveau projet, Générer la spécification, Valider et lancer la construction, Relancer l'étape échouée, Voir le déploiement, Approuver le déploiement, Enregistrer. Les autres actions sont en gris ou sans fond."
+    },
+    "A3": {
+      "note": 1,
+      "preuves": [
+        "S4-01-liste-echec.png",
+        "S2-03-spec.png",
+        "M4-03-retour-tableau.png"
+      ],
+      "commentaire": "Statuts en clair : Cadrage, Spécification prête, Construction, Attente déploiement, Échec. Seule exception, cantonnée aux détails techniques : « scaffold: » (M3-02-cause.png)."
+    },
+    "A4": {
+      "note": 0.5,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S2-05-apres-validation.png",
+        "S3-03-final.png",
+        "S5-02-livrables.png"
+      ],
+      "commentaire": "Les textes d'aide sont bons (réglages, formulaire, confirmations). Restent sans explication : « jetons » et « Quota des 5 dernières heures », les identifiants en police à chasse fixe (convertisseur-echec), le badge « fondations », la durée « auto », « Audit de conformité — passe 1 », le chemin /tmp/ux/ws/…, et la différence entre « Petite modification rapide » et « Demander une amélioration »."
+    },
+    "A5": {
+      "note": 0.5,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "M2-01-cadrage.png",
+        "M2-03-reponse.png",
+        "M3-01-echec.png"
+      ],
+      "commentaire": "Bonne hiérarchie sur ordinateur. Sur mobile, la zone de saisie recouvre le fil de discussion (les questions de l'assistant sont coupées), les onglets sont tronqués (« Dép… »), et l'en-tête du projet repousse le contenu sous 400 à 680 px."
+    },
+    "B1": {
+      "note": 1,
+      "preuves": [
+        "S1-02-formulaire.png",
+        "S1-03-apres-creation.png"
+      ],
+      "commentaire": "Le projet est créé et le cadrage démarre en 4 actions (ouvrir, titre, description, créer). Le journal en compte 5, mais la 5e est un retour au tableau de bord pour vérifier."
+    },
+    "B2": {
+      "note": 1,
+      "preuves": [
+        "S2-03-spec.png",
+        "S2-04-apres-validation.png",
+        "S2-05-apres-validation.png"
+      ],
+      "commentaire": "6 actions selon le journal, ce qui respecte la limite de 6."
+    },
+    "B3": {
+      "note": 1,
+      "preuves": [
+        "S4-01-liste-echec.png",
+        "S4-02-projet-echec.png",
+        "S4-04-apres-relance.png"
+      ],
+      "commentaire": "3 actions depuis le tableau de bord (carte, onglet ouvert directement, Relancer)."
+    },
+    "B4": {
+      "note": 1,
+      "preuves": [
+        "S5-01-projet.png",
+        "M4-03-retour-tableau.png"
+      ],
+      "commentaire": "0 retour arrière et 0 impasse dans les 10 scénarios. Une hésitation en S2 : la fenêtre de confirmation se trouve hors de la zone principale (main)."
+    },
+    "C1": {
+      "note": 1,
+      "preuves": [
+        "S2-04-apres-validation.png",
+        "S4-04-apres-relance.png",
+        "S6-03-apres-modif.png",
+        "M2-04-spec.png"
+      ],
+      "commentaire": "Retours immédiats : « Chargement… », « Génération en cours… », bandeau « Relance prise en compte » avec indicateur de chargement, « Réglages enregistrés à 14:43 »."
+    },
+    "C2": {
+      "note": 1,
+      "preuves": [
+        "S2-05-apres-validation.png",
+        "S3-02-construction.png",
+        "M3-04-progression.png"
+      ],
+      "commentaire": "« Étape 6/13 — Implémentation (0/3 tâches) », pourcentage, barre, liste des étapes avec leur état et tâche en cours dans l'en-tête. Pareil sur mobile."
+    },
+    "C3": {
+      "note": 1,
+      "preuves": [
+        "S3-03-final.png",
+        "S4-02-projet-echec.png",
+        "S4-01-liste-echec.png"
+      ],
+      "commentaire": "Échec : pastille, barre et encadré en rouge. Fin : pastille verte « Attente déploiement », barre verte 100 % et bandeau de fin. Chaque état combine une couleur et un libellé."
+    },
+    "C4": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "M1-01-haut.png",
+        "M4-03-retour-tableau.png"
+      ],
+      "commentaire": "Chaque carte affiche l'action attendue : « À relancer », « Déploiement à approuver », « Ta réponse est attendue », « Spécification à valider ». Elles ne sont toutefois ni regroupées ni triées par priorité."
+    },
+    "C5": {
+      "note": 1,
+      "preuves": [
+        "S3-02-construction.png",
+        "S3-03-final.png",
+        "S4-05-final.png"
+      ],
+      "commentaire": "La progression, les statuts et le bandeau de fin se mettent à jour sans recharger la page (journal S3 et S4)."
+    },
+    "D1": {
+      "note": 1,
+      "preuves": [
+        "S4-03-cause.png",
+        "M3-01-echec.png",
+        "S4-01-liste-echec.png"
+      ],
+      "commentaire": "« L'étape « Mise en place du projet » a échoué / 3 tests ne passent pas » plus une piste. Les logs sont repliés sous « Détails techniques »."
+    },
+    "D2": {
+      "note": 1,
+      "preuves": [
+        "S4-03-cause.png",
+        "M3-02-cause.png"
+      ],
+      "commentaire": "« Relancer l'étape échouée » est dans l'encadré d'erreur ; « Demander une amélioration » est proposé en second recours."
+    },
+    "D3": {
+      "note": 1,
+      "preuves": [
+        "S2-04-apres-validation.png"
+      ],
+      "commentaire": "Le lancement de la construction, qui fige la spécification, demande une confirmation claire (Revenir / Lancer). Non testés : suppression, approbation du déploiement, Tout suspendre."
+    },
+    "D4": {
+      "note": 1,
+      "preuves": [
+        "S1-02-formulaire.png",
+        "S1-03-apres-creation.png",
+        "S6-02-reglages-bas.png"
+      ],
+      "commentaire": "Création impossible tant que le formulaire est incomplet, avec un message explicatif. « Envoyer » est désactivé quand le champ est vide. Enregistrement de clé et « Envoyer un test » sont désactivés avec une raison affichée (« clé requise pour activer »)."
+    },
+    "E1": {
+      "note": 1,
+      "preuves": [
+        "S2-01-cadrage-attente.png",
+        "M2-01-cadrage.png",
+        "S4-02-projet-echec.png",
+        "M3-02-cause.png"
+      ],
+      "commentaire": "Libellés et styles identiques sur ordinateur et mobile (Générer la spécification, Relancer l'étape échouée, Suspendre, Autres actions). Seul bouton propre au mobile observé : « Envoyer et générer la spécification » (M2-02-saisie.png)."
+    },
+    "E2": {
+      "note": 1,
+      "preuves": [
+        "S4-01-liste-echec.png",
+        "S4-02-projet-echec.png",
+        "S5-01-projet.png",
+        "M4-03-retour-tableau.png",
+        "M2-04-spec.png"
+      ],
+      "commentaire": "Mêmes couleurs de pastille dans la liste et dans la vue projet : rouge Échec, vert Attente déploiement, bleu Cadrage et Spécification prête, violet Construction."
+    },
+    "E3": {
+      "note": 1,
+      "preuves": [
+        "S6-01-reglages-haut.png",
+        "S5-02-livrables.png",
+        "M3-02-cause.png"
+      ],
+      "commentaire": "Interface en français. Restent quelques termes anglais : « scaffold: » dans les détails techniques, « ok » dans le rapport, et des noms de fichiers ou de services (inévitables)."
+    },
+    "E4": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S3-03-final.png",
+        "S6-01-reglages-haut.png",
+        "M3-01-echec.png"
+      ],
+      "commentaire": "Même système partout : bouton principal violet, boutons secondaires gris, cartes arrondies, pastilles, onglets soulignés en violet, icônes au trait."
+    },
+    "F1": {
+      "note": 0.5,
+      "preuves": [
+        "M2-01-cadrage.png",
+        "M3-01-echec.png",
+        "M3-04-progression.png",
+        "M2-03-reponse.png"
+      ],
+      "commentaire": "Aucun défilement horizontal (390 px, d'après le journal). Mais l'onglet « Déploiement » est coupé (« Dép… ») sur toutes les pages projet, et la zone de saisie masque une partie des messages."
+    },
+    "F2": {
+      "note": 0.5,
+      "preuves": [
+        "M1-01-haut.png",
+        "M3-01-echec.png",
+        "M4-01-menu.png"
+      ],
+      "commentaire": "Les boutons principaux, le menu et les champs mesurent environ 44 px ou plus, et le texte est lisible. Le lien « ‹ Tableau de bord », « Autres actions » et « Détails techniques » sont de petites cibles en texte seul."
+    },
+    "F4": {
+      "note": 0.5,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S3-03-final.png",
+        "S2-01-cadrage-attente.png"
+      ],
+      "commentaire": "Le texte principal est bien contrasté. Le texte de troisième niveau (durées « 1s » et « auto », « remise à zéro à 16:40 », horodatages, « attend T01 », textes indicatifs des champs) est gris foncé sur fond presque noir, ce qui est limite."
+    },
+    "F3": {
+      "note": 1,
+      "preuves": [
+        "M4-01-menu.png",
+        "M4-02-reglages.png",
+        "M4-03-retour-tableau.png"
+      ],
+      "commentaire": "M4 réussi : le bouton Menu ouvre la navigation complète, puis le fil d'Ariane ramène au tableau de bord."
+    },
+    "F5": {
+      "note": 0.5,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "M1-01-haut.png",
+        "S6-02-reglages-bas.png"
+      ],
+      "commentaire": "Sans nom accessible : les barres de progression des cartes du tableau de bord, et deux éléments cliquables des « Intégrations optionnelles » (repérés par le testeur sous e900 et e916). « Autres actions », « Détails techniques », docs et design sont cliquables sans rôle de bouton."
+    },
+    "G1": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S4-02-projet-echec.png",
+        "M4-03-retour-tableau.png"
+      ],
+      "commentaire": "Palette restreinte : neutres sombres, un accent violet (action et élément actif) et des couleurs de statut (rouge, vert, bleu). Aucun emoji coloré. Seul chevauchement : le violet sert aussi au statut Construction. L'écran le moins harmonieux est l'encadré d'échec, rouge-brun et massif."
+    },
+    "G2": {
+      "note": 0.5,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S6-01-reglages-haut.png",
+        "M2-01-cadrage.png",
+        "M3-01-echec.png"
+      ],
+      "commentaire": "Rythme régulier sur ordinateur (meilleur exemple : S1-01). En revanche, la colonne des réglages est plus étroite et décalée par rapport au reste ; sur mobile, l'en-tête du projet est tassé, « Autres actions » est mal aligné et la zone de saisie chevauche les messages (pire exemple : M2-01)."
+    },
+    "G3": {
+      "note": 0.5,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S2-03-spec.png",
+        "S5-02-livrables.png"
+      ],
+      "commentaire": "Hiérarchie lisible, mais presque tout est en graisse normale : les titres de section (« Tous les projets », « Tâches ») se distinguent peu. Le titre de la spécification est plus grand que celui de la page. Les identifiants et les numéros de tâche (T01) en chasse fixe sont bien traités."
+    },
+    "G4": {
+      "note": 0.5,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S6-02-reglages-bas.png",
+        "M2-03-reponse.png"
+      ],
+      "commentaire": "Surfaces fond / carte / élément actif discrètes et lisibles (S1-01). Mais des cartes sont imbriquées dans des cartes (réglages, spécification), et sur mobile la zone de saisie se confond avec le fil de discussion, sans séparation."
+    },
+    "G5": {
+      "note": 0.5,
+      "preuves": [
+        "S3-03-final.png",
+        "S1-02-formulaire.png",
+        "S6-01-reglages-haut.png",
+        "M2-01-cadrage.png"
+      ],
+      "commentaire": "Aspect soigné : icônes au trait homogènes, état vide soigné (« Aucune construction en cours »). Détails bruts : listes déroulantes et cases à cocher natives sur fond sombre, durées « auto », mise en page mobile du chat non finie."
+    }
+  },
+  "problemes": [
+    {
+      "titre": "Onglets du projet tronqués sur mobile : « Déploiement » invisible",
+      "impact": "majeur",
+      "criteres": [
+        "A5",
+        "F1"
+      ],
+      "preuves": [
+        "M2-01-cadrage.png",
+        "M3-01-echec.png",
+        "M3-04-progression.png"
+      ],
+      "constat": "Sur 390 px, la rangée d'onglets s'arrête sur « Dép… », sans indication qu'elle défile. L'onglet de la prochaine action (approuver le déploiement) n'est jamais visible en entier.",
+      "suggestion": "Raccourcir les libellés ou passer à des icônes avec libellé, ajouter un dégradé et une flèche pour montrer qu'on peut faire défiler, ou remplacer les onglets par un sélecteur. Faire défiler automatiquement jusqu'à l'onglet actif ou à celui qui attend une action."
+    },
+    {
+      "titre": "Sur mobile, la zone de saisie du chat recouvre la conversation",
+      "impact": "majeur",
+      "criteres": [
+        "A5",
+        "F1",
+        "G4"
+      ],
+      "preuves": [
+        "M2-01-cadrage.png",
+        "M2-03-reponse.png",
+        "M2-05-spec-defile.png"
+      ],
+      "constat": "Le bloc fixe (champ de saisie, Envoyer, Générer) cache la fin du dernier message de l'assistant : questions et consigne « Quand tu es prêt… » sont coupées, sans séparation visuelle.",
+      "suggestion": "Réserver sous la conversation un espace égal à la hauteur du bloc de saisie, faire défiler jusqu'au dernier message, et séparer visuellement le bloc (bordure ou ombre en haut). Sur mobile, regrouper éventuellement les deux boutons secondaires."
+    },
+    {
+      "titre": "Vocabulaire technique non expliqué",
+      "impact": "majeur",
+      "criteres": [
+        "A4"
+      ],
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S2-05-apres-validation.png",
+        "S3-03-final.png",
+        "S5-02-livrables.png"
+      ],
+      "constat": "« jetons », « Quota des 5 dernières heures », « Réserver du quota », identifiants en police à chasse fixe, badge « fondations », durée « auto », « passe 1 », chemin /tmp/…, sans explication. « Petite modification rapide » et « Demander une amélioration » coexistent sans que la différence soit dite.",
+      "suggestion": "Ajouter une info-bulle ou une ligne d'aide pour le quota et les jetons (« unité de consommation de l'IA »). Masquer l'identifiant ou l'étiqueter « nom du dossier ». Remplacer « auto » par « vérification automatique ». Ajouter un sous-titre d'une ligne sous chacune des deux actions de modification."
+    },
+    {
+      "titre": "En-tête du projet trop haut sur mobile, « Autres actions » mal aligné",
+      "impact": "mineur",
+      "criteres": [
+        "A5",
+        "G2"
+      ],
+      "preuves": [
+        "M3-01-echec.png",
+        "M2-01-cadrage.png"
+      ],
+      "constat": "Bandeau démo, retour, titre, informations, bouton d'action puis « Autres actions » sur sa propre ligne : le contenu de l'onglet commence vers 680 px de haut. « Autres actions » est décalé par rapport à la marge.",
+      "suggestion": "Sur mobile, mettre « Autres actions » sous forme d'icône « ⋯ » à côté du titre, rendre le bandeau démo repliable une fois lu, et aligner tous les éléments sur la même marge."
+    },
+    {
+      "titre": "Code interne « scaffold: » visible dans la cause d'échec",
+      "impact": "mineur",
+      "criteres": [
+        "A3",
+        "E3"
+      ],
+      "preuves": [
+        "M3-02-cause.png"
+      ],
+      "constat": "Les détails techniques affichent « scaffold: 3 tests ne passent pas », mélange d'un nom d'étape interne en anglais et de français.",
+      "suggestion": "Afficher le nom d'étape traduit (« Mise en place du projet ») et réserver les identifiants internes au journal brut."
+    },
+    {
+      "titre": "Après génération sur mobile, la spécification n'est pas amenée à l'écran",
+      "impact": "mineur",
+      "criteres": [
+        "A5",
+        "C1"
+      ],
+      "preuves": [
+        "M2-04-spec.png",
+        "M2-05-spec-defile.png"
+      ],
+      "constat": "La page reste en haut alors que le message dit « relis-la ci-dessous ». Le contenu de la spécification commence en bas de l'écran et le bouton « Valider » se trouve sous la conversation (journal M2).",
+      "suggestion": "Faire défiler automatiquement jusqu'au bloc « Spécification générée » à la fin de la génération, ou placer un bouton « Lire la spécification » dans le message de confirmation."
+    },
+    {
+      "titre": "Les projets qui attendent une action ne sont pas mis en avant",
+      "impact": "mineur",
+      "criteres": [
+        "C4"
+      ],
+      "preuves": [
+        "M1-01-haut.png",
+        "M4-03-retour-tableau.png"
+      ],
+      "constat": "Les actions attendues (« À relancer », « Déploiement à approuver », « Ta réponse est attendue ») ont toutes le même style de lien, et les cartes ne sont ni groupées ni triées par urgence. Sur mobile, il faut défiler pour toutes les voir.",
+      "suggestion": "Ajouter en tête une section ou un filtre « À traiter (n) », ou trier les cartes en mettant d'abord celles qui attendent l'utilisateur, avec un indicateur visuel sur la carte."
+    },
+    {
+      "titre": "Hiérarchie typographique peu marquée",
+      "impact": "mineur",
+      "criteres": [
+        "G3"
+      ],
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S2-03-spec.png"
+      ],
+      "constat": "Titres de page et de section en graisse normale, à peine plus grands que le texte. Le titre de la spécification (« Spécification — Projet simulé ») est plus grand que le titre de la page.",
+      "suggestion": "Définir 3 ou 4 niveaux fixes (titre de page en semi-gras, titres de section en semi-gras plus petits, texte, légende) et ramener les titres affichés dans la spécification sous le titre de page."
+    },
+    {
+      "titre": "Contrôles natifs et détails non finis",
+      "impact": "mineur",
+      "criteres": [
+        "G5"
+      ],
+      "preuves": [
+        "S1-02-formulaire.png",
+        "S6-01-reglages-haut.png",
+        "S3-03-final.png"
+      ],
+      "constat": "Listes déroulantes et cases à cocher natives (flèches et cases système) au milieu de composants personnalisés. Durées « auto » en gris à côté des durées « 1s ».",
+      "suggestion": "Harmoniser listes et cases avec le reste du système visuel (flèche au trait, case violette arrondie) et traiter les étapes automatiques avec une icône ou un libellé explicite."
+    },
+    {
+      "titre": "Texte de troisième niveau peu contrasté",
+      "impact": "mineur",
+      "criteres": [
+        "F4"
+      ],
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S3-03-final.png",
+        "S4-04-apres-relance.png"
+      ],
+      "constat": "Durées, horodatages, « remise à zéro à … », « attend T01 » et textes indicatifs des champs sont en gris foncé sur fond presque noir.",
+      "suggestion": "Éclaircir d'un cran le gris le plus faible pour viser un contraste d'au moins 4,5:1, et le réserver aux informations vraiment accessoires."
+    },
+    {
+      "titre": "Petites cibles tactiles sur mobile",
+      "impact": "mineur",
+      "criteres": [
+        "F2"
+      ],
+      "preuves": [
+        "M3-01-echec.png",
+        "M2-01-cadrage.png"
+      ],
+      "constat": "« ‹ Tableau de bord », « Autres actions » et « Détails techniques » sont des liens texte d'environ 20 à 30 px de haut.",
+      "suggestion": "Donner à ces éléments une zone cliquable d'au moins 44 px de haut (marge interne) sans changer leur apparence."
+    },
+    {
+      "titre": "Contrôles sans nom ou sans rôle accessible",
+      "impact": "mineur",
+      "criteres": [
+        "F5"
+      ],
+      "preuves": [
+        "S1-01-dashboard.png",
+        "M1-01-haut.png",
+        "S6-02-reglages-bas.png"
+      ],
+      "constat": "Les barres de progression des cartes du tableau de bord n'ont pas de nom (dans la page projet, elles en ont un). Deux éléments cliquables des Intégrations n'ont aucun nom. « Autres actions », « Détails techniques », docs et design sont cliquables sans rôle de bouton. La fenêtre de confirmation se trouve hors de la zone principale et n'a pas été repérée par le testeur.",
+      "suggestion": "Nommer les barres « Progression NN % » comme dans la page projet, exposer ces éléments comme de vrais boutons avec un libellé, et annoncer la fenêtre de confirmation en y plaçant le focus."
+    }
+  ]
+}

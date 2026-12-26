@@ -174,8 +174,8 @@ $(grep -v '^npm notice' "$run/check.log" | tail -60)" "${MODELE[@]}" \
         >"$run/correcteur-reparation.md" 2>>"$run/correcteur.err") || true
     "$HERE/app.sh" check >"$run/check.log" 2>&1 || { echo "  ! typecheck/tests KO après réparation — voir $run/check.log (arbre de travail laissé tel quel)" >&2; return 1; }
   fi
-  if ! git -C "$SRC" diff --quiet -- web server shared; then
-    git -C "$SRC" add -- web server shared
+  if ! git -C "$SRC" diff --quiet -- web server shared docs/DESIGN-SYSTEM.md; then
+    git -C "$SRC" add -- web server shared docs/DESIGN-SYSTEM.md
     git -C "$SRC" commit -q -m "fix(ux): address UX judge findings ($(basename "$run"))"
     echo "  commit $(git -C "$SRC" rev-parse --short HEAD)"
   fi

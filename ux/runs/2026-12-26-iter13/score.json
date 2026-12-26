@@ -1,0 +1,478 @@
+{
+  "grille": "v2",
+  "score": 85.3,
+  "axes": {
+    "A": {
+      "nom": "Clarté",
+      "poids": 18,
+      "score": 18.0
+    },
+    "B": {
+      "nom": "Nombre d'actions",
+      "poids": 12,
+      "score": 9.0
+    },
+    "C": {
+      "nom": "Feedback d'état",
+      "poids": 17,
+      "score": 17.0
+    },
+    "D": {
+      "nom": "Gestion d'erreurs",
+      "poids": 13,
+      "score": 11.38
+    },
+    "E": {
+      "nom": "Cohérence",
+      "poids": 12,
+      "score": 10.5
+    },
+    "F": {
+      "nom": "Mobile et accessibilité",
+      "poids": 13,
+      "score": 10.4
+    },
+    "G": {
+      "nom": "Qualité visuelle",
+      "poids": 15,
+      "score": 9.0
+    }
+  },
+  "criteres_manquants": [],
+  "criteres": {
+    "A1": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S2-03-spec.png",
+        "S6-01-reglages-haut.png",
+        "M4-02-reglages.png"
+      ],
+      "commentaire": "Chaque écran a un titre (Tableau de bord, nom du projet, Réglages), un fil d'Ariane et un onglet actif bien visible, sur desktop comme sur mobile."
+    },
+    "A2": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S2-03-spec.png",
+        "S4-02-projet.png",
+        "S5-01-projet.png",
+        "M3-01-echec.png"
+      ],
+      "commentaire": "Un seul bouton plein en violet par écran : Nouveau projet, Valider et lancer la construction, Relancer l'étape échouée, Approuver le déploiement, Voir le déploiement. Petit écart : « Enregistrer » reste en bouton principal même quand rien n'est modifié (S6-01)."
+    },
+    "A3": {
+      "note": 1,
+      "preuves": [
+        "S4-01-liste.png",
+        "S2-03-spec.png",
+        "S2-05-lance.png",
+        "M4-03-retour.png"
+      ],
+      "commentaire": "Statuts en clair : Cadrage, Spécification prête, Construction, Attente déploiement, Échec, avec des indications d'action (« Ta réponse est attendue », « À relancer », « Déploiement à approuver »). Aucun code interne visible."
+    },
+    "A4": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S6-01-reglages-haut.png",
+        "S3-02-construction.png"
+      ],
+      "commentaire": "Les termes techniques sont expliqués : jetons (pied du tableau de bord), fondations (section Tâches), modèles Opus/Sonnet/Haiku et tous les réglages de Construction. Restent quelques petits manques : les cases de Notifications sans explication (journal S6) et l'arborescence de fichiers techniques dans Livrables (S5-02)."
+    },
+    "A5": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S4-02-projet.png",
+        "S5-02-livrables.png",
+        "M1-01-tableau.png"
+      ],
+      "commentaire": "Regroupements clairs (À traiter / Constructions actives / Autres projets ; alerte puis onglets puis étapes puis tâches) et densité raisonnable. Rien de tronqué qui gêne la compréhension."
+    },
+    "B1": {
+      "note": 1,
+      "preuves": [
+        "S1-02-formulaire.png",
+        "S1-03-apres-creation.png"
+      ],
+      "commentaire": "Journal : 4 actions, création réussie."
+    },
+    "B2": {
+      "note": 0,
+      "preuves": [
+        "S2-01-cadrage.png",
+        "S2-04-apres-validation.png",
+        "S2-05-lance.png"
+      ],
+      "commentaire": "Journal : 7 actions, au-delà de la limite de 6. Les étapes séparées « Envoyer » puis « Générer la spécification » et la fenêtre de confirmation font dépasser."
+    },
+    "B3": {
+      "note": 1,
+      "preuves": [
+        "S4-01-liste.png",
+        "S4-02-projet.png",
+        "S4-04-relance.png"
+      ],
+      "commentaire": "Journal : 3 actions depuis le tableau de bord (Tableau de bord, carte, Relancer)."
+    },
+    "B4": {
+      "note": 1,
+      "preuves": [
+        "S2-05-lance.png",
+        "S4-05-final.png",
+        "M4-03-retour.png"
+      ],
+      "commentaire": "Aucune impasse ni retour arrière, ni sur desktop ni sur mobile. La seule hésitation (fenêtre de confirmation hors de la zone principale) n'a pas provoqué de retour."
+    },
+    "C1": {
+      "note": 1,
+      "preuves": [
+        "S2-02-reponse.png",
+        "S2-03-spec.png",
+        "S6-03-enregistre.png",
+        "S4-04-relance.png"
+      ],
+      "commentaire": "Retour visible tout de suite : « Chargement… » après Envoyer, « Génération en cours… », « Modifications non enregistrées » puis « Réglages enregistrés à 15:33 », statut qui passe à Construction après la relance."
+    },
+    "C2": {
+      "note": 1,
+      "preuves": [
+        "S3-01-construction.png",
+        "S3-02-construction.png",
+        "M3-03-relance.png"
+      ],
+      "commentaire": "« Étape n/13 — nom », pourcentage, barre de progression, liste des étapes (terminée / en cours / à venir) et étape en cours dans l'en-tête, sans ouvrir les logs."
+    },
+    "C3": {
+      "note": 1,
+      "preuves": [
+        "S3-04-final.png",
+        "S4-02-projet.png",
+        "S4-01-liste.png"
+      ],
+      "commentaire": "Échec : rouge (badge, barre, alerte). Prêt à déployer : vert (badge, barre à 100 %, bandeau « Construction terminée »). Couleur et libellé à chaque fois. L'état « déployé / terminé » n'est pas capturé."
+    },
+    "C4": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S4-01-liste.png",
+        "M1-01-tableau.png"
+      ],
+      "commentaire": "Section « À traiter (n) » triée par urgence, chaque carte indique l'action attendue."
+    },
+    "C5": {
+      "note": 1,
+      "preuves": [
+        "S3-01-construction.png",
+        "S3-02-construction.png",
+        "S3-03-construction.png",
+        "M3-04-apres.png"
+      ],
+      "commentaire": "Étapes, tâches, journal et statut avancent seuls jusqu'à l'état final, sans recharger la page."
+    },
+    "D1": {
+      "note": 1,
+      "preuves": [
+        "S4-03-cause.png",
+        "S4-01-liste.png",
+        "M3-01-echec.png"
+      ],
+      "commentaire": "Phrase claire en tête : « L'étape « Mise en place du projet » a échoué / 3 tests ne passent pas », avec la conduite à tenir. Les détails techniques sont repliés."
+    },
+    "D2": {
+      "note": 1,
+      "preuves": [
+        "S4-03-cause.png",
+        "M3-01-echec.png"
+      ],
+      "commentaire": "« Relancer l'étape échouée » en bouton principal dans l'encadré d'erreur, et « Demander une amélioration » juste à côté."
+    },
+    "D3": {
+      "note": 0.5,
+      "preuves": [
+        "S2-04-apres-validation.png",
+        "S5-05-deploiement.png"
+      ],
+      "commentaire": "non_observe : aucune action destructrice (suppression, Tout suspendre, approbation du déploiement) n'a été déclenchée. Seule confirmation vue : celle du lancement de la construction (figer la spécification), bien rédigée, avec le focus sur « Revenir »."
+    },
+    "D4": {
+      "note": 1,
+      "preuves": [
+        "S1-02-formulaire.png",
+        "S1-04-cadrage.png",
+        "M2-01-cadrage.png"
+      ],
+      "commentaire": "« Créer et démarrer le cadrage » reste désactivé avec un message tant que titre et description manquent, « Envoyer » aussi tant que le champ est vide, « Envoyer un test » aussi sans adresse. Aucun échec silencieux observé. La saisie d'une valeur numérique invalide n'a pas été testée."
+    },
+    "E1": {
+      "note": 1,
+      "preuves": [
+        "S3-04-final.png",
+        "S5-02-livrables.png",
+        "M2-04-spec.png",
+        "S2-03-spec.png"
+      ],
+      "commentaire": "Mêmes libellés partout : Voir le déploiement, Demander une amélioration, Autres actions, Valider et lancer la construction. Seul l'emplacement de « Valider » change : en-tête de la spécification sur mobile, barre du chat sur desktop."
+    },
+    "E2": {
+      "note": 1,
+      "preuves": [
+        "S4-01-liste.png",
+        "S4-02-projet.png",
+        "S5-01-projet.png",
+        "M4-03-retour.png",
+        "M2-04-spec.png"
+      ],
+      "commentaire": "Échec rouge, Attente déploiement vert, Cadrage et Spécification prête bleu-cyan : identiques dans la liste et dans la vue projet."
+    },
+    "E3": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S6-02-reglages-bas.png",
+        "S5-02-livrables.png"
+      ],
+      "commentaire": "Interface entièrement en français. Les mots anglais restants sont des noms propres (GitHub, Context7, Exa, Opus) ou des noms de fichiers générés."
+    },
+    "E4": {
+      "note": 0.5,
+      "preuves": [
+        "S2-05-lance.png",
+        "S4-03-cause.png",
+        "S2-02-reponse.png"
+      ],
+      "commentaire": "Boutons, cartes, badges et onglets sont cohérents. Mais trois façons différentes d'afficher ou masquer : case à cocher détachée (« Afficher les détails techniques »), lien souligné avec chevron (« Détails techniques »), bouton chevron non souligné (« Afficher les 2 messages précédents »)."
+    },
+    "F1": {
+      "note": 1,
+      "preuves": [
+        "M1-01-tableau.png",
+        "M3-01-echec.png",
+        "M4-02-reglages.png"
+      ],
+      "commentaire": "Page de 390 px, pas de défilement horizontal (journal). Cartes, alerte et réglages passent bien en une colonne. Les 5 onglets tiennent dans la largeur."
+    },
+    "F2": {
+      "note": 0.5,
+      "preuves": [
+        "M2-01-cadrage.png",
+        "M3-01-echec.png",
+        "M4-02-reglages.png"
+      ],
+      "commentaire": "Boutons à environ 44 px (Menu, Autres actions, Relancer, Enregistrer). En revanche, le fil d'Ariane « Tableau de bord » (seul retour visible), les onglets texte serrés et les liens « Détails techniques » ou « Ouvrir dans Livrables » semblent nettement sous 44 px de haut."
+    },
+    "F3": {
+      "note": 1,
+      "preuves": [
+        "M4-01-menu.png",
+        "M4-02-reglages.png",
+        "M4-03-retour.png"
+      ],
+      "commentaire": "M4 réussi en 3 actions : Menu, Réglages, fil d'Ariane."
+    },
+    "F4": {
+      "note": 0.5,
+      "preuves": [
+        "S3-04-final.png",
+        "S5-02-livrables.png",
+        "S1-04-cadrage.png"
+      ],
+      "commentaire": "Texte principal et descriptions bien lisibles. Le texte tertiaire est très pâle sur fond quasi noir : durées « 1s », « automatique », horodatages, tailles « 0,1 Ko », numéros T01, « remise à zéro à 17:30 ». Estimé visuellement sous 4,5:1."
+    },
+    "F5": {
+      "note": 1,
+      "preuves": [
+        "S6-02-reglages-bas.png",
+        "M4-01-menu.png"
+      ],
+      "commentaire": "Journaux : aucun contrôle sans libellé (seuls un nœud `status` vide et un `generic` vide, qui ne sont pas des contrôles). Le sous-arbre Intégrations n'a été inspecté qu'en partie sur mobile, mais entièrement sur desktop."
+    },
+    "G1": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S3-04-final.png",
+        "S4-02-projet.png"
+      ],
+      "commentaire": "Palette restreinte : neutres sombres, un accent indigo pour les actions et l'état « en cours », et rouge, vert, cyan pour les statuts. Pas d'emoji. Seul point faible : le bouton indigo posé sur le bandeau vert (S3-04), un peu en tension."
+    },
+    "G2": {
+      "note": 0.5,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S2-05-lance.png",
+        "M3-01-echec.png",
+        "S3-02-construction.png"
+      ],
+      "commentaire": "Rythme régulier dans l'ensemble (cartes, réglages, meilleur exemple S1-01). Zones moins nettes : case « Afficher les détails techniques » à environ 30 px de son libellé (S2-05), puces d'étapes qui retombent en lignes irrégulières, et sur mobile les métadonnées du projet coincées dans une colonne étroite à gauche de « Autres actions », avec du vide à droite (M3-01, le pire cas)."
+    },
+    "G3": {
+      "note": 0.5,
+      "preuves": [
+        "S2-03-spec.png",
+        "S3-02-construction.png",
+        "S1-01-dashboard.png"
+      ],
+      "commentaire": "Hiérarchie lisible avec 4 niveaux et une police à chasse fixe bien réservée aux identifiants. Incohérences : espaces avant les deux-points tantôt présentes tantôt absentes (« F1: », « critère: », « Périmètre simulé: »), guillemet « » » seul en début de ligne (texte de la section Tâches), titres de carte de même graisse que le corps de texte."
+    },
+    "G4": {
+      "note": 0.5,
+      "preuves": [
+        "S5-02-livrables.png",
+        "M4-01-menu.png",
+        "S6-01-reglages-haut.png"
+      ],
+      "commentaire": "Niveaux de surface discrets et lisibles : fond, carte, bloc imbriqué (meilleur exemple S5-02). Mais le menu mobile s'ouvre dans le flux de la page, sans surface ni ombre, et se confond avec la page (M4-01, le pire cas). La barre d'enregistrement des réglages recouvre le contenu sans séparation nette (S6-01)."
+    },
+    "G5": {
+      "note": 0.5,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S3-01-construction.png",
+        "S5-02-livrables.png",
+        "S2-05-lance.png"
+      ],
+      "commentaire": "Icônes au trait homogènes, états vides rédigés (« Aucune construction en cours… », journal « s'affichera ici »). Détails encore bruts : case à cocher détachée, tableau du rapport avec des « ok » et « — » sans badge, état de chargement réduit à un texte « Chargement… »."
+    }
+  },
+  "problemes": [
+    {
+      "titre": "Cibles tactiles trop petites pour les liens de navigation mobile",
+      "impact": "majeur",
+      "criteres": [
+        "F2"
+      ],
+      "preuves": [
+        "M2-01-cadrage.png",
+        "M3-01-echec.png",
+        "M4-02-reglages.png"
+      ],
+      "constat": "Sur mobile, le retour au tableau de bord passe par un lien texte « ‹ Tableau de bord » d'environ 20 px de haut. Les onglets Cadrage…Déploiement sont des libellés serrés, et « Détails techniques » ou « Ouvrir dans Livrables » sont de simples liens texte.",
+      "suggestion": "Donner une zone tactile d'au moins 44 px de haut au fil d'Ariane et aux onglets (marge intérieure verticale, onglets défilants si besoin), et présenter les liens d'action comme des boutons secondaires pleine hauteur."
+    },
+    {
+      "titre": "Répondre au cadrage et lancer la construction demande 7 actions",
+      "impact": "majeur",
+      "criteres": [
+        "B2"
+      ],
+      "preuves": [
+        "S2-02-reponse.png",
+        "S2-03-spec.png",
+        "S2-04-apres-validation.png"
+      ],
+      "constat": "Sur desktop, il faut envoyer la réponse, attendre, cliquer « Générer la spécification », puis « Valider et lancer la construction », puis confirmer dans une fenêtre. Sur mobile, un bouton combiné « Envoyer et générer la spécification » apparaît quand le champ est rempli (M2-02), mais le journal desktop ne le mentionne pas.",
+      "suggestion": "Afficher aussi sur desktop le bouton combiné « Envoyer et générer la spécification » dès que la zone de réponse est remplie. Envisager de mettre le résumé de confirmation (taille, spécification figée) directement dans le bloc de la spécification, à côté du bouton Valider, plutôt que dans une fenêtre séparée."
+    },
+    {
+      "titre": "« Enregistrer » en bouton principal même sans modification",
+      "impact": "mineur",
+      "criteres": [
+        "A2"
+      ],
+      "preuves": [
+        "S6-01-reglages-haut.png",
+        "M4-02-reglages.png"
+      ],
+      "constat": "Le bouton violet plein « Enregistrer » reste le plus visible de la page alors que le statut indique « Aucune modification en attente ».",
+      "suggestion": "Afficher « Enregistrer » en style secondaire ou désactivé tant qu'il n'y a pas de modification, puis en bouton principal dès qu'il y en a une."
+    },
+    {
+      "titre": "Explications manquantes et vocabulaire technique dans Notifications et Livrables",
+      "impact": "mineur",
+      "criteres": [
+        "A4"
+      ],
+      "preuves": [
+        "S5-02-livrables.png",
+        "S6-02-reglages-bas.png"
+      ],
+      "constat": "Les trois cases de Notifications n'ont pas de phrase d'explication, contrairement aux réglages de la section Construction (journal S6). Livrables montre un chemin /tmp/… et des fichiers ACCESS.md, FEATURE_AUDIT.md, tasks.json sans description.",
+      "suggestion": "Ajouter une phrase d'aide sous chaque notification. Dans Livrables, garder « Documents clés » en avant et replier l'arborescence brute sous un intitulé du type « Tous les fichiers (avancé) », avec une description courte des fichiers principaux."
+    },
+    {
+      "titre": "Espacements irréguliers : case à cocher détachée, métadonnées comprimées sur mobile",
+      "impact": "mineur",
+      "criteres": [
+        "G2"
+      ],
+      "preuves": [
+        "S2-05-lance.png",
+        "M3-01-echec.png",
+        "S3-02-construction.png"
+      ],
+      "constat": "La case « Afficher les détails techniques » flotte à environ 30 px à droite de son libellé, sur deux lignes. Sur mobile, les métadonnées du projet passent à la ligne dans une colonne d'environ 210 px pendant que l'espace à droite reste vide. Les puces d'étapes forment des lignes de longueur irrégulière.",
+      "suggestion": "Remplacer la case par un interrupteur aligné à droite de la ligne, ou un lien « Afficher / Masquer ». Sur mobile, placer « Autres actions » au-dessus ou en icône pour libérer toute la largeur des métadonnées. Disposer les étapes en grille régulière ou en liste verticale compacte."
+    },
+    {
+      "titre": "Typographie française irrégulière",
+      "impact": "mineur",
+      "criteres": [
+        "G3"
+      ],
+      "preuves": [
+        "S2-03-spec.png",
+        "S3-02-construction.png",
+        "S1-04-cadrage.png"
+      ],
+      "constat": "« F1: », « critère: », « Périmètre simulé: » n'ont pas d'espace avant les deux-points, alors que le reste de l'interface en met. Un guillemet fermant « » » se retrouve seul en début de ligne dans le texte de la section Tâches.",
+      "suggestion": "Uniformiser les espaces insécables avant « : » et à l'intérieur des guillemets, y compris dans les textes générés affichés (spécification, aide)."
+    },
+    {
+      "titre": "Menu mobile sans surface distincte, barre d'enregistrement qui recouvre le contenu",
+      "impact": "mineur",
+      "criteres": [
+        "G4"
+      ],
+      "preuves": [
+        "M4-01-menu.png",
+        "S6-01-reglages-haut.png"
+      ],
+      "constat": "Le menu mobile s'ouvre dans le flux, sur le même fond que la page, et pousse le contenu vers le bas. La barre fixe « Enregistrer » chevauche la dernière ligne visible des réglages sans séparation.",
+      "suggestion": "Ouvrir le menu dans un panneau superposé (fond de carte, ombre, voile sur la page). Ajouter une bordure supérieure ou un fond opaque à la barre d'enregistrement."
+    },
+    {
+      "titre": "Détails visuels bruts : rapport en texte simple, chargement réduit à un texte",
+      "impact": "mineur",
+      "criteres": [
+        "G5"
+      ],
+      "preuves": [
+        "S5-02-livrables.png",
+        "S2-02-reponse.png"
+      ],
+      "constat": "Le tableau « Rapport de fin » affiche « ok » et « — » en texte simple. Le chargement du cadrage n'est signalé que par le mot « Chargement… » (journal).",
+      "suggestion": "Afficher les statuts du rapport en badges verts ou rouges, cohérents avec ceux des statuts, et utiliser un indicateur de saisie ou un squelette de message dans le chat pendant que l'assistant répond."
+    },
+    {
+      "titre": "Texte tertiaire peu contrasté",
+      "impact": "mineur",
+      "criteres": [
+        "F4"
+      ],
+      "preuves": [
+        "S3-04-final.png",
+        "S5-02-livrables.png",
+        "S1-01-dashboard.png"
+      ],
+      "constat": "Durées « 1s », mentions « automatique », horodatages, tailles de fichiers, numéros T01 et « remise à zéro à 17:30 » sont en gris très pâle sur fond quasi noir.",
+      "suggestion": "Remonter le gris du texte tertiaire au niveau du texte secondaire (ratio ≥ 4,5:1) et distinguer la hiérarchie par la taille ou la graisse plutôt que par la pâleur."
+    },
+    {
+      "titre": "Trois façons différentes d'afficher ou masquer un contenu",
+      "impact": "mineur",
+      "criteres": [
+        "E4"
+      ],
+      "preuves": [
+        "S2-05-lance.png",
+        "S4-03-cause.png",
+        "S2-02-reponse.png"
+      ],
+      "constat": "Pour afficher ou masquer, l'interface utilise selon l'endroit une case à cocher, un lien souligné avec chevron, ou un bouton chevron non souligné.",
+      "suggestion": "Adopter un seul composant (chevron et libellé « Afficher… / Masquer… », même style) pour les détails techniques, les messages précédents et les journaux."
+    }
+  ]
+}

@@ -1,0 +1,510 @@
+{
+  "grille": "v2",
+  "score": 85.2,
+  "axes": {
+    "A": {
+      "nom": "Clarté",
+      "poids": 18,
+      "score": 14.4
+    },
+    "B": {
+      "nom": "Nombre d'actions",
+      "poids": 12,
+      "score": 12.0
+    },
+    "C": {
+      "nom": "Feedback d'état",
+      "poids": 17,
+      "score": 17.0
+    },
+    "D": {
+      "nom": "Gestion d'erreurs",
+      "poids": 13,
+      "score": 13.0
+    },
+    "E": {
+      "nom": "Cohérence",
+      "poids": 12,
+      "score": 12.0
+    },
+    "F": {
+      "nom": "Mobile et accessibilité",
+      "poids": 13,
+      "score": 7.8
+    },
+    "G": {
+      "nom": "Qualité visuelle",
+      "poids": 15,
+      "score": 9.0
+    }
+  },
+  "criteres_manquants": [],
+  "criteres": {
+    "A1": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S4-02-vue-projet.png",
+        "S6-01-reglages-haut.png",
+        "M4-02-reglages.png"
+      ],
+      "commentaire": "Chaque écran a un titre (Tableau de bord, nom du projet + badge de statut, Réglages), un fil d'Ariane et un onglet actif ; la fenêtre de création est titrée « Nouveau projet »."
+    },
+    "A2": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S2-03-spec.png",
+        "S4-02-vue-projet.png",
+        "S5-04-decision-deploiement.png",
+        "M3-01-echec.png"
+      ],
+      "commentaire": "Un seul bouton plein violet par écran (Nouveau projet, Valider et lancer la construction, Relancer l'étape échouée, Voir le déploiement, Approuver le déploiement, Enregistrer) ; les autres actions sont secondaires ou discrètes."
+    },
+    "A3": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S2-03-spec.png",
+        "S3-04-final.png"
+      ],
+      "commentaire": "Statuts en clair : Cadrage, Spécification prête, Construction, Attente déploiement, Échec ; étapes « terminée / en cours / à venir ». Aucun code interne visible."
+    },
+    "A4": {
+      "note": 0.5,
+      "preuves": [
+        "S3-02-implementation.png",
+        "S4-02-vue-projet.png",
+        "S6-01-reglages-haut.png"
+      ],
+      "commentaire": "Les jetons, le cadrage et les services externes sont expliqués. Restent non expliqués : l'étiquette « fondations », les codes T01 à T03, le nom technique en police à chasse fixe (convertisseur-echec), « gabarit du projet » dans Réglages, « arrêt anormal » dans le journal, et la ligne d'en-tête « Implémentation T03 » / « Mise en place du projet », affichée sans libellé."
+    },
+    "A5": {
+      "note": 0.5,
+      "preuves": [
+        "S4-02-vue-projet.png",
+        "M1-02-defile.png",
+        "M2-03-reponse.png",
+        "S5-02-livrables-rapport.png"
+      ],
+      "commentaire": "Groupes clairs en général. Exceptions : en haut de l'onglet Construction, la carte « Petite modification rapide » passe avant la progression, même en cas d'échec. Sur mobile, le quota et « Constructions actives » sont relégués en bas, et « Taille proposée » est à moitié cachée par la zone de saisie (M2-03). Les tâches n'apparaissent pas dans Livrables, à part le fichier tasks.json."
+    },
+    "B1": {
+      "note": 1,
+      "preuves": [
+        "S1-02-formulaire.png",
+        "S1-04-premiere-reponse.png"
+      ],
+      "commentaire": "3 actions (journal desktop S1)."
+    },
+    "B2": {
+      "note": 1,
+      "preuves": [
+        "S2-01-cadrage.png",
+        "S2-03-spec.png",
+        "S2-05-construction-lancee.png"
+      ],
+      "commentaire": "6 actions depuis le tableau de bord : carte, saisie, Envoyer, Générer, Valider, Lancer. Le journal énumère 7 éléments si l'on inclut le retour par le fil d'Ariane ; décompté ici depuis le tableau de bord, comme pour B1 et B3."
+    },
+    "B3": {
+      "note": 1,
+      "preuves": [
+        "S4-01-liste-echec.png",
+        "S4-04-apres-relance.png",
+        "M3-03-relance.png"
+      ],
+      "commentaire": "Depuis le tableau de bord : 2 actions (carte, Relancer) ; 3 selon le journal. Mobile : 3 utiles, en plus de l'ouverture facultative des détails."
+    },
+    "B4": {
+      "note": 1,
+      "preuves": [
+        "S2-05-construction-lancee.png",
+        "M4-02-reglages.png"
+      ],
+      "commentaire": "0 retour arrière et 0 impasse dans les deux journaux (une hésitation en S2, sans retour arrière)."
+    },
+    "C1": {
+      "note": 1,
+      "preuves": [
+        "S2-04-apres-validation.png",
+        "S4-04-apres-relance.png",
+        "S6-03-apres-modification.png",
+        "M3-03-relance.png"
+      ],
+      "commentaire": "Chaque action a un retour visible : Chargement…, Génération en cours…, fenêtre de confirmation affichée sur un fond assombri, bannière « Relance prise en compte », « Réglages enregistrés à 15:00 »."
+    },
+    "C2": {
+      "note": 1,
+      "preuves": [
+        "S2-05-construction-lancee.png",
+        "S3-02-implementation.png",
+        "S3-03-audit.png"
+      ],
+      "commentaire": "« Étape n/13 — nom », pourcentage, barre de progression, puces d'étapes avec leur état et leur durée, liste des tâches : tout est visible sans ouvrir le journal."
+    },
+    "C3": {
+      "note": 1,
+      "preuves": [
+        "S3-04-final.png",
+        "S4-02-vue-projet.png",
+        "S4-01-liste-echec.png"
+      ],
+      "commentaire": "Échec : badge, barre et texte en rouge, plus une alerte. Prêt à déployer : badge vert, barre verte à 100 % et bannière verte. Les deux se distinguent d'un coup d'œil."
+    },
+    "C4": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "M1-01-tableau.png"
+      ],
+      "commentaire": "Section « À traiter (n) » triée par urgence, chaque carte précisant l'action attendue (À relancer, Déploiement à approuver, Ta réponse est attendue)."
+    },
+    "C5": {
+      "note": 1,
+      "preuves": [
+        "S3-02-implementation.png",
+        "S3-04-final.png",
+        "M3-03-relance.png"
+      ],
+      "commentaire": "La progression avance d'elle-même (S3 en observation seule, sans recharger). Le rechargement de S6 servait uniquement à vérifier la persistance."
+    },
+    "D1": {
+      "note": 1,
+      "preuves": [
+        "S4-03-cause.png",
+        "S4-01-liste-echec.png",
+        "M3-01-echec.png"
+      ],
+      "commentaire": "« L'étape « Mise en place du projet » a échoué — 3 tests ne passent pas » apparaît avant le lien « Détails techniques », replié, sur la carte comme dans la vue projet."
+    },
+    "D2": {
+      "note": 1,
+      "preuves": [
+        "S4-03-cause.png",
+        "M3-02-cause.png"
+      ],
+      "commentaire": "« Relancer l'étape échouée » se trouve dans l'alerte elle-même, avec la consigne de repli (demander une amélioration)."
+    },
+    "D3": {
+      "note": 1,
+      "preuves": [
+        "S2-04-apres-validation.png"
+      ],
+      "commentaire": "Le lancement, irréversible puisqu'il fige la spécification, demande confirmation (« Revenir » est sélectionné par défaut). La relance, non destructive, n'en demande pas, ce qui est cohérent. « Approuver le déploiement » et « Tout suspendre » n'ont pas été cliqués : aucun contre-exemple observé."
+    },
+    "D4": {
+      "note": 1,
+      "preuves": [
+        "S1-02-formulaire.png",
+        "M2-01-cadrage.png",
+        "S6-02-reglages-bas.png"
+      ],
+      "commentaire": "Le bouton de création reste désactivé tant que le formulaire est incomplet, avec un message explicatif. « Envoyer » est désactivé si le champ est vide. Les boutons « Envoyer un test » et « Enregistrer la clé » sont désactivés et expliquent pourquoi."
+    },
+    "E1": {
+      "note": 1,
+      "preuves": [
+        "S3-04-final.png",
+        "S4-02-vue-projet.png",
+        "S5-02-livrables-rapport.png"
+      ],
+      "commentaire": "Mêmes libellés et même style d'une vue à l'autre : Demander une amélioration, Autres actions, Suspendre, Voir le déploiement, lien Tableau de bord."
+    },
+    "E2": {
+      "note": 1,
+      "preuves": [
+        "S4-01-liste-echec.png",
+        "S4-02-vue-projet.png",
+        "S5-02-livrables-rapport.png",
+        "M1-01-tableau.png"
+      ],
+      "commentaire": "Même couleur par statut sur les cartes et dans les vues projet : Échec en rouge, Attente déploiement en vert, Cadrage en bleu."
+    },
+    "E3": {
+      "note": 1,
+      "preuves": [
+        "S6-02-reglages-bas.png",
+        "S5-02-livrables-rapport.png"
+      ],
+      "commentaire": "Interface en français. Seuls restent des noms propres (GitHub, Context7, Exa, ntfy, Opus) et des noms de fichiers."
+    },
+    "E4": {
+      "note": 1,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S3-04-final.png",
+        "S6-01-reglages-haut.png"
+      ],
+      "commentaire": "Cartes arrondies, onglets, boutons pleins ou fantômes et badges cohérents partout. Les contrôles natifs (listes, cases) sont relevés en G5."
+    },
+    "F1": {
+      "note": 0.5,
+      "preuves": [
+        "M2-01-cadrage.png",
+        "M3-01-echec.png",
+        "M2-03-reponse.png"
+      ],
+      "commentaire": "Pas de défilement horizontal de la page, mais la barre d'onglets déborde (401 px pour 358 px visibles) : « Déploiement » est coupé en « Dé… », avec sa pastille. Dans M2-03, « Taille proposée » est partiellement masquée par la zone de saisie."
+    },
+    "F2": {
+      "note": 0.5,
+      "preuves": [
+        "M3-01-echec.png",
+        "M4-01-menu.png",
+        "M1-01-tableau.png"
+      ],
+      "commentaire": "Les boutons principaux et les entrées du menu font environ 44 px ou plus. En revanche, le lien « Tableau de bord » du fil d'Ariane, le bouton « ⋯ » et le lien « Détails techniques » sont petits ; les métadonnées sont en petit corps (environ 12–13 px)."
+    },
+    "F3": {
+      "note": 1,
+      "preuves": [
+        "M4-01-menu.png",
+        "M4-02-reglages.png"
+      ],
+      "commentaire": "M4 réussi en 3 actions via le Menu ; trois chemins de retour au tableau de bord."
+    },
+    "F4": {
+      "note": 0.5,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S3-04-final.png",
+        "S1-04-premiere-reponse.png"
+      ],
+      "commentaire": "Texte principal bien contrasté. Texte secondaire gris foncé sur fond presque noir, à la limite du lisible : « remise à zéro à 16:57 », heures des messages, nom technique en police à chasse fixe, mention « automatique », badge « Construction » violet sur violet sombre."
+    },
+    "F5": {
+      "note": 0.5,
+      "preuves": [
+        "M2-01-cadrage.png",
+        "S5-02-livrables-rapport.png"
+      ],
+      "commentaire": "Selon les journaux : le chevron cliquable des onglets mobiles est masqué à l'accessibilité (aria-hidden), les dossiers « docs » et « design » sont cliquables sans rôle bouton, et la pastille « connecté » n'a pas de rôle. Les autres contrôles ont un libellé."
+    },
+    "G1": {
+      "note": 0.5,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S3-04-final.png",
+        "S4-02-vue-projet.png"
+      ],
+      "commentaire": "Palette sombre maîtrisée, un accent violet. Mais certains rôles se chevauchent : le violet sert à la fois d'accent et de statut « Construction » ; le cyan sert pour l'info, le badge Cadrage et l'étiquette « fondations » ; la bordure ambre des cartes « À traiter » s'ajoute au rouge et au vert des statuts (carte Échec : ambre et rouge côte à côte). Écran le plus sobre : S5-04."
+    },
+    "G2": {
+      "note": 0.5,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S6-01-reglages-haut.png",
+        "S3-03-audit.png",
+        "S5-04-decision-deploiement.png"
+      ],
+      "commentaire": "Rythme régulier sur le tableau de bord (meilleur exemple). Mais Réglages utilise une colonne étroite et décalée par rapport aux autres pages ; les puces d'étapes passent à la ligne en rangées irrégulières ; S5-04 laisse un grand vide."
+    },
+    "G3": {
+      "note": 0.5,
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S4-02-vue-projet.png",
+        "S6-01-reglages-haut.png"
+      ],
+      "commentaire": "Hiérarchie lisible, mais les titres sont en graisse légère, proches des intertitres (« Constructions actives » est à peine plus grand que le corps) ; certaines lignes de texte sont très longues sur desktop (explication des jetons, « Petite modification rapide », sur environ 1 100 px). Usage correct de la police à chasse fixe pour les noms techniques et les codes de tâche."
+    },
+    "G4": {
+      "note": 1,
+      "preuves": [
+        "S2-03-spec.png",
+        "S4-02-vue-projet.png",
+        "S3-02-implementation.png"
+      ],
+      "commentaire": "Niveaux de surface nets et discrets (fond, carte, bloc imbriqué, puce active surlignée), très peu de bordures ; alertes teintées (rouge, vert, violet) bien séparées."
+    },
+    "G5": {
+      "note": 0.5,
+      "preuves": [
+        "S3-02-implementation.png",
+        "S3-03-audit.png",
+        "S6-01-reglages-haut.png",
+        "M1-02-defile.png"
+      ],
+      "commentaire": "Pictogrammes homogènes et état vide du journal bien traité. Détails bruts : listes déroulantes et cases à cocher au style par défaut du navigateur, symboles texte « ● » et « ✓ » dans le journal, deux puces surlignées en même temps (S3-03), espace manquant « en cours.Une » (M1), chevron sur dégradé dans les onglets mobiles."
+    }
+  },
+  "problemes": [
+    {
+      "titre": "Onglets du projet tronqués sur mobile : « Déploiement » est coupé",
+      "impact": "majeur",
+      "criteres": [
+        "F1",
+        "A5"
+      ],
+      "preuves": [
+        "M2-01-cadrage.png",
+        "M3-01-echec.png",
+        "M4-01-menu.png"
+      ],
+      "constat": "La barre d'onglets mesure 401 px pour 358 px visibles. Le 5e onglet s'affiche « Dé… » avec un chevron sur dégradé, si bien que la pastille « déploiement à approuver » n'est pas visible.",
+      "suggestion": "Sur mobile, raccourcir les libellés ou remplacer la barre par un sélecteur (liste « Section : Cadrage ▾ »). À défaut, faire défiler automatiquement jusqu'à l'onglet actif ou signalé, et réserver la pastille d'alerte à un emplacement toujours visible."
+    },
+    {
+      "titre": "Contrôles cliquables sans rôle ni nom accessible",
+      "impact": "majeur",
+      "criteres": [
+        "F5"
+      ],
+      "preuves": [
+        "M2-01-cadrage.png",
+        "S5-02-livrables-rapport.png"
+      ],
+      "constat": "Le chevron des onglets mobiles est cliquable mais masqué à l'accessibilité (aria-hidden). Les dossiers « docs » et « design » de l'arborescence sont des éléments génériques cliquables, sans rôle bouton. La pastille « connecté » n'a qu'un titre.",
+      "suggestion": "Donner au chevron un libellé (« Onglets suivants ») ou le rendre purement décoratif et non cliquable. Présenter les dossiers comme des boutons repliables avec leur état (ouvert/fermé). Présenter « connecté » comme un statut lisible."
+    },
+    {
+      "titre": "La carte « Petite modification rapide » passe avant la progression",
+      "impact": "mineur",
+      "criteres": [
+        "A5"
+      ],
+      "preuves": [
+        "S4-02-vue-projet.png",
+        "S2-05-construction-lancee.png",
+        "M3-01-echec.png"
+      ],
+      "constat": "En tête de l'onglet Construction, cette carte apparaît pendant la construction et même en cas d'échec, au-dessus de la barre d'étapes. Sur mobile, elle repousse la progression sous la ligne de flottaison.",
+      "suggestion": "Placer la progression en premier et déplacer « Petite modification rapide » sous les tâches, ou dans « Autres actions ». La masquer quand le projet est en échec ou en cours de construction."
+    },
+    {
+      "titre": "Ordre du tableau de bord mobile incohérent et quota relégué en bas",
+      "impact": "mineur",
+      "criteres": [
+        "A5",
+        "G5"
+      ],
+      "preuves": [
+        "M1-01-tableau.png",
+        "M1-02-defile.png"
+      ],
+      "constat": "Sur mobile, « Constructions actives (0/2) » et le bloc quota s'affichent tout en bas, alors qu'ils viennent en premier dans l'arbre d'accessibilité. Le texte « Aucune construction en cours.Une spécification… » n'a pas d'espace entre les deux phrases.",
+      "suggestion": "Aligner l'ordre visuel sur l'ordre de lecture. Garder « Constructions actives » juste sous « À traiter » et réduire le quota à une ligne repliable. Ajouter l'espace manquant."
+    },
+    {
+      "titre": "Termes et codes non expliqués",
+      "impact": "mineur",
+      "criteres": [
+        "A4"
+      ],
+      "preuves": [
+        "S3-02-implementation.png",
+        "S4-02-vue-projet.png",
+        "S6-01-reglages-haut.png"
+      ],
+      "constat": "Restent sans explication : l'étiquette « fondations », les codes T01 à T03, le nom technique du projet en police à chasse fixe, « gabarit du projet », « arrêt anormal », et la ligne d'en-tête « Implémentation T03 » / « Mise en place du projet », affichée sans libellé.",
+      "suggestion": "Préfixer la ligne d'en-tête (« Étape en cours : … »). Ajouter une bulle d'aide sur « fondations » (« à faire en premier, les autres tâches en dépendent ») et sur le nom technique (« nom du dossier »). Remplacer « gabarit » par « taille du projet »."
+    },
+    {
+      "titre": "Tâches absentes des documents clés des Livrables",
+      "impact": "mineur",
+      "criteres": [
+        "A5"
+      ],
+      "preuves": [
+        "S5-02-livrables-rapport.png"
+      ],
+      "constat": "Dans Livrables, les tâches n'apparaissent que sous la forme du fichier tasks.json, absent des « Documents clés ».",
+      "suggestion": "Ajouter « Tâches réalisées » aux Documents clés, avec un rendu lisible (liste T01 à T03 avec leur statut) plutôt que le JSON."
+    },
+    {
+      "titre": "Fenêtre de confirmation du lancement peu repérable",
+      "impact": "mineur",
+      "criteres": [
+        "C1",
+        "F5"
+      ],
+      "preuves": [
+        "S2-04-apres-validation.png"
+      ],
+      "constat": "La fenêtre est visible sur la capture, mais le testeur a dû la chercher dans l'arbre d'accessibilité : rien ne l'a signalée au moment du clic.",
+      "suggestion": "Annoncer la fenêtre comme un dialogue modal, placer le focus dessus à l'ouverture et décrire son titre (« Lancer la construction ? ») aux technologies d'assistance."
+    },
+    {
+      "titre": "Couleurs d'accent à rôles multiples",
+      "impact": "mineur",
+      "criteres": [
+        "G1"
+      ],
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S4-01-liste-echec.png",
+        "S3-02-implementation.png"
+      ],
+      "constat": "Le violet sert à la fois pour l'action principale et pour le statut « Construction ». Le cyan sert pour l'info, le badge Cadrage et l'étiquette « fondations ». La bordure ambre « À traiter » côtoie le rouge et le vert des statuts sur chaque carte.",
+      "suggestion": "Réserver le violet aux actions et donner au statut « Construction » une teinte propre. Passer l'étiquette « fondations » en neutre. Remplacer la bordure ambre par un repère neutre, ou la teinter selon le statut de la carte."
+    },
+    {
+      "titre": "Hiérarchie typographique faible et lignes trop longues",
+      "impact": "mineur",
+      "criteres": [
+        "G3"
+      ],
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S4-02-vue-projet.png"
+      ],
+      "constat": "Les titres de page et de section sont en graisse légère, proches du corps. Certains textes d'aide s'étendent sur toute la largeur, environ 1 100 px.",
+      "suggestion": "Passer les titres en semi-gras et creuser l'écart de taille entre titre de section et corps. Limiter les paragraphes d'aide à environ 70 caractères par ligne."
+    },
+    {
+      "titre": "Espacements et largeurs inégaux entre pages",
+      "impact": "mineur",
+      "criteres": [
+        "G2"
+      ],
+      "preuves": [
+        "S6-01-reglages-haut.png",
+        "S3-03-audit.png",
+        "S5-04-decision-deploiement.png"
+      ],
+      "constat": "Réglages utilise une colonne étroite et décalée par rapport aux pages projet. Les puces d'étapes passent à la ligne en rangées irrégulières. S5-04 laisse un grand vide sous la carte.",
+      "suggestion": "Aligner le bord gauche de toutes les pages sur la même grille. Présenter les étapes en grille régulière ou en liste verticale compacte."
+    },
+    {
+      "titre": "Finitions inégales",
+      "impact": "mineur",
+      "criteres": [
+        "G5"
+      ],
+      "preuves": [
+        "S6-01-reglages-haut.png",
+        "S3-02-implementation.png",
+        "S3-03-audit.png"
+      ],
+      "constat": "Listes déroulantes et cases à cocher au style par défaut du navigateur. Symboles texte « ● » et « ✓ » dans le journal. Deux puces d'étape surlignées en même temps (Revue & corrections et Documentation).",
+      "suggestion": "Harmoniser listes et cases avec le reste du système visuel. Remplacer les symboles du journal par les mêmes pictogrammes que la liste d'étapes. Ne surligner qu'une puce, ou distinguer clairement « sélectionnée » de « en cours »."
+    },
+    {
+      "titre": "Petites cibles tactiles sur mobile",
+      "impact": "mineur",
+      "criteres": [
+        "F2"
+      ],
+      "preuves": [
+        "M3-01-echec.png",
+        "M1-01-tableau.png"
+      ],
+      "constat": "Le lien « Tableau de bord » du fil d'Ariane, le bouton « ⋯ » et « Détails techniques » ont une zone tactile visiblement inférieure à 44 px.",
+      "suggestion": "Agrandir la zone tactile de ces éléments à 44 × 44 px minimum, sans forcément agrandir le texte."
+    },
+    {
+      "titre": "Texte secondaire peu contrasté",
+      "impact": "mineur",
+      "criteres": [
+        "F4"
+      ],
+      "preuves": [
+        "S1-01-dashboard.png",
+        "S3-04-final.png",
+        "S1-04-premiere-reponse.png"
+      ],
+      "constat": "Les heures des messages, « remise à zéro à … », le nom technique et la mention « automatique » sont en gris foncé sur fond presque noir. Le badge « Construction » est en violet sur violet sombre.",
+      "suggestion": "Éclaircir le gris secondaire pour atteindre un contraste d'au moins 4,5:1, et vérifier le contraste du texte de chaque badge."
+    }
+  ]
+}
