@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","session_id":"{{SESSION}}","tools":[],"model":"{{MODEL}}"}
+{"type":"result","subtype":"success","is_error":false,"num_turns":1,"result":"Désolé, je ne peux pas répondre en JSON.","session_id":"{{SESSION}}","total_cost_usd":0.001}

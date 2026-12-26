@@ -4,7 +4,8 @@
   "type": "module",
   "workspaces": [
     "packages/workflow",
-    "packages/engine"
+    "packages/engine",
+    "packages/adapter-claude"
   ],
   "scripts": {
     "test": "node --test --test-concurrency=1 packages/*/test/*.test.ts",
