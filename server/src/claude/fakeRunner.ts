@@ -17,6 +17,24 @@ function schemaProps(spec: SessionSpec): Set<string> {
 /** Plausible canned outputs so the whole pipeline can be demoed with zero quota (PJGEN_FAKE_CLI=1). */
 export const defaultFakeScript: FakeScript = (spec) => {
   const props = schemaProps(spec);
+  if (props.has('reply_markdown') && spec.resume) {
+    // Follow-up cadrage turn: acknowledge what the user said instead of repeating the questions.
+    const said = spec.prompt.trim().replace(/\s+/g, ' ').slice(0, 200);
+    return {
+      delayMs: 700,
+      result: {
+        outcome: 'success',
+        structured: {
+          reply_markdown: `C'est noté (mode simulation) : « ${said} ».\n\nJ'ai ce qu'il faut pour rédiger la spécification — clique sur **Générer la spécification** quand tu veux.`,
+          open_questions: [],
+          ready_for_spec: true,
+          suggested_size: 'mvp',
+          size_rationale: 'Périmètre simulé: produit minimal utilisable de bout en bout.',
+          access_requirements: [],
+        },
+      },
+    };
+  }
   if (props.has('reply_markdown')) {
     return {
       delayMs: 700,

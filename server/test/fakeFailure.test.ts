@@ -20,3 +20,13 @@ describe('withInjectedFailure', () => {
     expect(s(spec('/ws/conv-echec'), 4).result.outcome).toBe('success');
   });
 });
+
+describe('defaultFakeScript cadrage', () => {
+  it('acknowledges the user answer on follow-up turns', () => {
+    const schema = { properties: { reply_markdown: {} } };
+    const first = defaultFakeScript({ ...spec('/ws/a', 'none'), jsonSchema: schema }, 0);
+    const next = defaultFakeScript({ ...spec('/ws/a', 'none'), jsonSchema: schema, resume: true, prompt: 'Moi seul' }, 1);
+    expect((first.result.structured as { open_questions: string[] }).open_questions.length).toBeGreaterThan(0);
+    expect((next.result.structured as { reply_markdown: string }).reply_markdown).toContain('Moi seul');
+  });
+});
