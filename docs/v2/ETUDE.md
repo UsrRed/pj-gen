@@ -78,7 +78,7 @@ mémoïsée ; reprise à la première étape non terminée ; attente durable d'u
 événement, avec délai*. Aucune dépendance d'orchestration. Pour les conditions, pas
 de langage d'expression embarqué en v0 (voir `WORKFLOW-FORMAT.md` § Conditions).
 CEL, qu'Inngest utilise pour `if`, reste l'option si la forme structurée devient
-trop lourde.
+trop lourde. *Tranché le 2026-12-26 : forme structurée pour la v0, pas de CEL.*
 
 ## Sources consultées
 

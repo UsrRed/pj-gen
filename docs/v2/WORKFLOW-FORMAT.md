@@ -112,8 +112,9 @@ suivante), `inputs`, `outputs`, `next`, `on_failure`, `budget`, `retry`, `timeou
 
 ### Conditions
 
-Forme structurée et sans effet de bord ; pas de langage d'expression en v0 (le
-choix et ses limites sont dans `ETUDE.md`).
+Forme structurée et sans effet de bord. **Tranché le 2026-12-26 : pas de CEL ni
+d'autre langage d'expression en v0.** Le moteur évalue cette forme directement, et
+le validateur contrôle chaque référence.
 
 ```yaml
 when:
