@@ -28,7 +28,10 @@ pj-gen/
     ├── store/useStore.ts      état global zustand (SSE-driven)
     ├── api/client.ts          client REST typé + api/sse.ts (EventSource)
     ├── pages/                  Dashboard, Project, Settings, Stats, Github, Issue, Console (xterm.js)
-    └── components/             panels (Chat, Pipeline, Artifacts, Deploy, Access, App, Quota…)
+    ├── components/             panels (Chat, Pipeline, Artifacts, Deploy, Access, App, Quota…)
+    └── ui/                     système de design (docs/DESIGN-SYSTEM.md) : tokens.css (@theme Tailwind 4),
+                                Icon (SVG locaux), Button, Card, Badge, Tabs, Dialog, Field, Toast… — index.ts ;
+                                ne dépend de rien d'autre dans web/src (libellés passés en props)
 ```
 
 ## Flux de données principal
