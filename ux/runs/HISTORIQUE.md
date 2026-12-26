@@ -19,3 +19,6 @@
 - 2026-12-26-iter11 — grille v2 — commit 06fc4be5 — **85.2 / 100** — régressions : 5
 - 2026-12-26-iter12 — grille v2 — commit 4a059f79 — **78.4 / 100** — régressions : 3
 - 2026-12-26-iter13 — grille v2 — commit 6e176f42 — **85.3 / 100** — régressions : 6
+- 2026-12-26-iter14 — grille v2 — commit 82e71518 — **87.7 / 100** — régressions : 3 (graves : 0) vs 2026-12-26-iter13 — **RETENU** (commit 82e71518)
+- 2026-12-26-iter15 — grille v2 — commit 8ddddc03 — **84.5 / 100** — régressions : 1 (graves : 0) vs 2026-12-26-iter14 — **REJETÉ** (score 84.5 ≤ meilleur 87.7) — revert 6a9caea1 de 8ddddc03
+- 2026-12-26-iter16 — grille v2 — commit e53647da — **89.4 / 100** — régressions : 0 (graves : 0) vs 2026-12-26-iter14 — **RETENU** (commit e53647da)

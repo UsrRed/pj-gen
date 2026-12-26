@@ -63,13 +63,15 @@ Outillage : `ux/` (voir `ux/README.md`), une commande : `ux/boucle.sh [--tours N
 - [x] Passe « système de design » (2026-12-26) : jetons Tailwind 4 (`web/src/ui/tokens.css`),
       icônes SVG locales, composants communs `web/src/ui/` (réutilisables par le module 6),
       `docs/DESIGN-SYSTEM.md` ; viewport mobile du testeur fixé à 390×844
-- [ ] Itérations de correction jusqu'à médiane ≥ 90. Grille v1 : 50.9 → 71.2 → 80.4.
-      Grille v2 : 75.5 → 75.8 → 78.8 → 81.5 → 78.8 (iter4–8) ; après le système de
-      design : 77.2 (iter9) → 85.2 → 85.2 → 78.4 → **85.3** (iter13), jamais ≥ 90 donc
-      pas de médiane. Chaque correction apporte 3 à 6 régressions mineures (garde-fou
-      utile, mais la boucle oscille). Reste : cibles tactiles de la navigation mobile,
-      S2 en 7 actions (limite 6), « Enregistrer » primaire sans modification, vocabulaire
-      de Notifications/Livrables, détails de finition (`ux/runs/2026-12-26-iter13/rapport.md`).
+- [x] Cliquet (2026-12-26) : une correction n'est gardée que si elle bat le meilleur tour
+      retenu sans régression majeure/bloquante (comparatif contre ce meilleur tour), sinon
+      `git revert` et nouvelle tentative avec la raison du rejet (`ux/runs/MEILLEUR`)
+- [ ] Itérations jusqu'à médiane ≥ 90. v1 : 50.9 → 80.4 ; v2 avant système de design :
+      75.5 → 81.5 ; après : 77.2 → 85.3 ; avec cliquet : 85.3 → **87.7 retenu** → 84.5 rejeté
+      (revert) → **89.4 retenu** (iter16), donc pas encore de confirmation par médiane.
+      Reste (`ux/runs/2026-12-26-iter16/rapport.md`) : action principale dédoublée ou éloignée
+      de la SPEC, barre « Enregistrer » qui masque le contenu, espacements/typo, onglets
+      serrés sur mobile, libellés accessibles incomplets.
 - [ ] Plus tard : en faire une étape `ux_check` des projets générés (via le
       relais preview) = premier évaluateur du module 4
 

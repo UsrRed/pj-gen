@@ -1,0 +1,56 @@
+{
+  "avant": "2026-12-26-iter14",
+  "verdicts": [
+    {
+      "scenario": "S1",
+      "meilleur": "apres",
+      "pourquoi": "Écrans identiques, mais la première réponse de l'assistant n'invite plus à cliquer sur « Générer la spécification » : elle dit simplement de répondre ci-dessous, ce qui correspond à ce qui se passe vraiment."
+    },
+    {
+      "scenario": "S2",
+      "meilleur": "apres",
+      "pourquoi": "Même parcours en 5 actions et SPEC identique, mais l'incohérence « clique sur Générer la spécification » alors que la SPEC est déjà générée a disparu (hésitation relevée avant, aucune après)."
+    },
+    {
+      "scenario": "S3",
+      "meilleur": "egal",
+      "pourquoi": "Même suivi : étape n/13, pourcentage, liste des étapes, bandeau de fin avec « Voir le déploiement ». 0 action dans les deux cas."
+    },
+    {
+      "scenario": "S4",
+      "meilleur": "egal",
+      "pourquoi": "Écrans d'échec identiques (S4-02), même relance en 3 actions, même confirmation et même fin."
+    },
+    {
+      "scenario": "S5",
+      "meilleur": "egal",
+      "pourquoi": "Mêmes onglets Livrables et Déploiement, même rapport de fin et même SPEC ; le testeur d'après a en plus consulté les tâches, sans difficulté supplémentaire."
+    },
+    {
+      "scenario": "S6",
+      "meilleur": "egal",
+      "pourquoi": "Page de réglages identique au pixel près ; enregistrement confirmé et valeur conservée après rechargement dans les deux cas."
+    },
+    {
+      "scenario": "M1",
+      "meilleur": "egal",
+      "pourquoi": "Tableau de bord mobile identique, pas de débordement horizontal, le projet qui demande une action se repère tout de suite."
+    },
+    {
+      "scenario": "M2",
+      "meilleur": "apres",
+      "pourquoi": "La SPEC est visible sans défiler, avec « Valider et lancer la construction » juste à côté ; avant, il fallait remonter la page pour la voir, et le message de l'assistant était incohérent."
+    },
+    {
+      "scenario": "M3",
+      "meilleur": "apres",
+      "pourquoi": "Même nombre d'actions, mais le titre tient sur une ligne avec son statut à côté et l'en-tête est plus compact ; avant, le titre se coupait sur deux lignes. Le journal d'après ne relève aucune impasse."
+    },
+    {
+      "scenario": "M4",
+      "meilleur": "egal",
+      "pourquoi": "Même menu, mêmes réglages, même retour par le fil d'Ariane en 3 actions."
+    }
+  ],
+  "regressions": []
+}

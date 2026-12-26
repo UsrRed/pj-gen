@@ -17,6 +17,7 @@ Contraintes :
 - Changements ciblés, pas de refonte globale ; aucune nouvelle dépendance npm.
 - Une seule action primaire par écran.
 - Ne modifie PAS ux/ (scénarios, grille, prompts) : ce serait tricher.
+- Ne modifie JAMAIS server/src/prompts/ (prompts réels envoyés aux modèles).
 - Ne lance pas de serveur et ne fais pas de commit : la boucle s'en charge.
 - Termine par la liste des problèmes traités et des fichiers modifiés.
 

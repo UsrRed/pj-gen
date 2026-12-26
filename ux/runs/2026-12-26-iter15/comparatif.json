@@ -1,0 +1,70 @@
+{
+  "avant": "2026-12-26-iter14",
+  "verdicts": [
+    {
+      "scenario": "S1",
+      "meilleur": "apres",
+      "pourquoi": "La première réponse de l'assistant (« Réponds ci-dessous : la spécification sera rédigée dès ta réponse ») et le texte d'aide de la zone de saisie décrivent maintenant le vrai fonctionnement. Il y a une action de moins (4 contre 5)."
+    },
+    {
+      "scenario": "S2",
+      "meilleur": "apres",
+      "pourquoi": "L'incohérence « clique sur Générer la spécification » alors que la spécification existe déjà a disparu, et un état « Génération en cours… » est visible. En contrepartie, un bandeau redondant cache le dernier message de la conversation (voir régression)."
+    },
+    {
+      "scenario": "S3",
+      "meilleur": "egal",
+      "pourquoi": "Même progression (étape n/13, %, liste des étapes, tâches), même bandeau de fin avec « Voir le déploiement », aucune action."
+    },
+    {
+      "scenario": "S4",
+      "meilleur": "egal",
+      "pourquoi": "Même parcours en 3 actions : cause sur la carte et dans l'alerte, bouton « Relancer l'étape échouée », confirmation et fin visibles. Le compteur « 1 relance » affiché avant toute relance manuelle reste ambigu dans les deux tours."
+    },
+    {
+      "scenario": "S5",
+      "meilleur": "egal",
+      "pourquoi": "Même ouverture sur l'onglet Déploiement, mêmes livrables (rapport, spécification, journal) et même écran de décision. Dans iter15, le bandeau sans « Voir le déploiement » ne s'affiche que sur l'onglet Construction, qu'iter14 n'avait pas visité."
+    },
+    {
+      "scenario": "S6",
+      "meilleur": "egal",
+      "pourquoi": "Page de réglages identique (captures du haut identiques), même enregistrement confirmé et conservé après rechargement, 4 actions."
+    },
+    {
+      "scenario": "M1",
+      "meilleur": "egal",
+      "pourquoi": "Même tableau de bord mobile sans débordement horizontal, mêmes cartes « À traiter » avec l'action attendue."
+    },
+    {
+      "scenario": "M2",
+      "meilleur": "apres",
+      "pourquoi": "La spécification est visible sans défiler (iter14 obligeait à remonter la page) et le message de l'assistant n'est plus en contradiction avec les boutons affichés."
+    },
+    {
+      "scenario": "M3",
+      "meilleur": "egal",
+      "pourquoi": "Même parcours en 4 actions : alerte, « Détails techniques », relance qui aboutit. L'impasse comptée dans iter14 n'était que le retour au tableau de bord, que les deux tours font."
+    },
+    {
+      "scenario": "M4",
+      "meilleur": "egal",
+      "pourquoi": "Même menu (« Menu » puis « Réglages »), même fil d'Ariane pour revenir, 3 actions dans les deux tours."
+    }
+  ],
+  "regressions": [
+    {
+      "scenario": "S2",
+      "titre": "Bandeau « Spécification rédigée / Voir la spécification » redondant qui cache le dernier message",
+      "gravite": "mineur",
+      "preuves_avant": [
+        "S2-03-spec.png"
+      ],
+      "preuves_apres": [
+        "S2-03-spec.png"
+      ],
+      "constat": "Dans iter15, une barre « Spécification rédigée : elle s'affiche en haut de cet onglet » avec le bouton « Voir la spécification » s'ajoute au-dessus de la zone de saisie, alors que la spécification occupe déjà l'écran. Elle réduit la conversation : la bulle « Moi seul, stack libre », visible dans iter14, est maintenant coupée. La phrase « La spécification est prête… », plus longue (3 lignes), est affichée deux fois (statut sous l'en-tête et en-tête de la spécification), d'après le journal.",
+      "suggestion": "N'afficher le bandeau « Voir la spécification » que si le bloc de la spécification est hors de l'écran (ou replié). Garder une seule fois la phrase « La spécification est prête… »."
+    }
+  ]
+}
