@@ -72,7 +72,9 @@ export class SpecService {
       if (!project) return;
       if (project.status !== 'draft' && project.status !== 'spec_ready') return;
       if (this.chat.quotaBlocked(projectId, 'cadrage')) return;
-      this.chat.systemMessage(projectId, 'cadrage', '⏳ Génération de la spécification en cours…');
+      // The real CLI takes 30–90 s; the simulation answers in about a second, so no estimate there.
+      const eta = this.deps.config.fakeCli ? '' : ' (30 à 90 s)';
+      this.chat.systemMessage(projectId, 'cadrage', `⏳ Génération de la spécification en cours${eta}…`);
 
       const sessionId = randomUUID();
       repos.sessions.insert(sessionId, projectId, 'cadrage');
