@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ChatMessageDto } from '@pjgen/shared';
 import { Markdown } from './Markdown.js';
 import { api } from '../api/client.js';
@@ -39,12 +39,34 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
     .join('\n');
   const isAnswered = (q: string) => repeated || answeredText.includes(q.toLowerCase().slice(0, 40));
 
+  // The card ends at the bottom of the screen (page scrolled to the top): the reply field and
+  // « Générer la spécification » are always whole in the first screen, the thread scrolls inside.
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = cardRef.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const avail = window.innerHeight - top - 16;
+      // Pushed far down (SPEC preview above it): a near full-screen card once scrolled to.
+      setHeight(avail >= 320 ? avail : Math.max(320, Math.min(window.innerHeight - 96, 640)));
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [list.length]);
+
   // Scroll the thread itself, never the page: scrollIntoView moved the whole window and hid the
-  // project title, the tabs and the SPEC heading under the sticky header.
+  // project title, the tabs and the SPEC heading under the sticky header. A last assistant message
+  // taller than the thread is shown from its top — its questions, not the bottom of a cut bubble.
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [list.length]);
+    if (!el) return;
+    const last = el.querySelector<HTMLElement>('[data-last-assistant="true"]');
+    if (last && !waitingReply && last.offsetHeight > el.clientHeight - 32) el.scrollTop = Math.max(0, last.offsetTop - 12);
+    else el.scrollTop = el.scrollHeight;
+  }, [list.length, height, waitingReply]);
 
   const send = async (text?: string) => {
     const content = (text ?? input).trim();
@@ -62,24 +84,28 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
   };
 
   return (
-    // Shorter on a phone so the reply field and « Générer la spécification » fit in the first screen.
-    <div className="card flex h-[calc(100dvh-22rem)] min-h-72 flex-col sm:h-[calc(100vh-16rem)] sm:min-h-96">
-      <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-4">
+    <div ref={cardRef} className="card flex min-h-80 flex-col" style={{ height: height ?? undefined }}>
+      <div ref={scrollRef} className="relative min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
         {list.length === 0 && <div className="py-8 text-center text-sm text-zinc-500">{emptyHint ?? T.emptyChat}</div>}
         {list.map((m) => (
-          <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+          <div
+            key={m.id}
+            data-last-assistant={m === lastAssistant ? 'true' : undefined}
+            className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+          >
             {m.role === 'system' ? (
               <div className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-center text-xs text-zinc-400">{m.content}</div>
             ) : (
               <div
                 className={`max-w-[85%] rounded-2xl px-4 py-2.5 ${
-                  m.role === 'user' ? 'bg-indigo-600/90 text-white' : 'border border-zinc-800 bg-zinc-900'
+                  // Tinted, not saturated: the user's own words must not outweigh the assistant's questions.
+                  m.role === 'user' ? 'border border-indigo-500/30 bg-indigo-500/15 text-zinc-100' : 'border border-zinc-800 bg-zinc-900'
                 }`}
               >
                 <div className="prose-chat">
                   <Markdown>{m.content}</Markdown>
                 </div>
-                <div className={`mt-1 text-right text-[10px] ${m.role === 'user' ? 'text-indigo-100/90' : 'text-zinc-400'}`}>{fmtTime(m.createdAt)}</div>
+                <div className={`mt-1 text-right text-xs ${m.role === 'user' ? 'text-indigo-200' : 'text-zinc-400'}`}>{fmtTime(m.createdAt)}</div>
               </div>
             )}
           </div>

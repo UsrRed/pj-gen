@@ -3,8 +3,22 @@ import type { ArtifactNode } from '@pjgen/shared';
 import { Markdown } from './Markdown.js';
 import { api } from '../api/client.js';
 import { useStore } from '../store/useStore.js';
-import { fmtSize } from '../lib/format.js';
+import { fmtSize, localizeStamps } from '../lib/format.js';
 import { T } from '../i18n/fr.js';
+
+/** One folder: a single open/closed chevron (the browser's own marker is hidden, it doubled ours). */
+function DirNode({ node, onOpen, depth, selected }: { node: ArtifactNode; onOpen: (p: string) => void; depth: number; selected: string | null }) {
+  const [open, setOpen] = useState(depth < 1);
+  return (
+    <details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary className="flex min-h-8 cursor-pointer list-none select-none items-center gap-1.5 py-0.5 text-sm text-zinc-300 hover:text-zinc-100 [&::-webkit-details-marker]:hidden">
+        <span aria-hidden="true" className="inline-block w-3 text-zinc-400">{open ? '▾' : '▸'}</span>
+        {node.name}/
+      </summary>
+      {node.children && <Tree nodes={node.children} onOpen={onOpen} depth={depth + 1} selected={selected} />}
+    </details>
+  );
+}
 
 function Tree({ nodes, onOpen, depth = 0, selected }: { nodes: ArtifactNode[]; onOpen: (p: string) => void; depth?: number; selected: string | null }) {
   return (
@@ -12,13 +26,7 @@ function Tree({ nodes, onOpen, depth = 0, selected }: { nodes: ArtifactNode[]; o
       {nodes.map((n) => (
         <li key={n.path}>
           {n.type === 'dir' ? (
-            <details open={depth < 1}>
-              <summary className="cursor-pointer select-none py-0.5 text-sm text-zinc-400 hover:text-zinc-200">
-                <span aria-hidden="true" className="mr-1 text-zinc-500">▸</span>
-                {n.name}/
-              </summary>
-              {n.children && <Tree nodes={n.children} onOpen={onOpen} depth={depth + 1} selected={selected} />}
-            </details>
+            <DirNode node={n} onOpen={onOpen} depth={depth} selected={selected} />
           ) : (
             <button
               className={`flex w-full items-center justify-between gap-2 rounded px-1 py-0.5 text-left text-sm hover:bg-zinc-800/60 ${
@@ -175,7 +183,7 @@ export function ArtifactsPanel({ projectId, workspacePath }: { projectId: string
             </div>
             {isMd ? (
               <div className="prose-chat">
-                <Markdown>{content}</Markdown>
+                <Markdown>{localizeStamps(content)}</Markdown>
               </div>
             ) : (
               <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-xs text-zinc-300">{content}</pre>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Markdown } from '../components/Markdown.js';
-import { PROJECT_SIZES, REOPENABLE_STATUSES, type MicroRequestDto, type ProjectSize } from '@pjgen/shared';
+import { PROJECT_SIZES, REOPENABLE_STATUSES, type MicroRequestDto, type ProjectDetail, type ProjectSize } from '@pjgen/shared';
 import { api } from '../api/client.js';
 import { useSse } from '../api/sse.js';
 import { useStore } from '../store/useStore.js';
@@ -13,7 +13,7 @@ import { ArtifactsPanel } from '../components/ArtifactsPanel.js';
 import { AppPanel } from '../components/AppPanel.js';
 import { DeployPanel } from '../components/DeployPanel.js';
 import { AccessPanel } from '../components/AccessPanel.js';
-import { SIZE_BADGES, SIZE_HINTS, SIZE_LABELS, STEP_LABELS, T } from '../i18n/fr.js';
+import { SIZE_HINTS, SIZE_LABELS, STEP_LABELS, T } from '../i18n/fr.js';
 import { fmtTokens, tokensTitle } from '../lib/format.js';
 import { DesignFields, type DesignValue } from '../components/DesignFields.js';
 import { MICRO_STATUS_STYLE } from '../components/badges.js';
@@ -124,6 +124,88 @@ function ImproveModal({
         </div>
       </div>
     </div>
+  );
+}
+
+/** « Autres actions » menu of the header: the rare, destructive actions, one click away. */
+function MoreActions({ disabled, busy, onAbandon }: { disabled: boolean; busy: boolean; onAbandon: () => void }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      const el = ref.current;
+      if (!el?.open) return;
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !el.contains(e.target as Node)) el.open = false;
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, []);
+  return (
+    <details ref={ref} className="relative">
+      <summary title={T.abandon} className="btn-ghost min-h-11 w-full cursor-pointer list-none justify-center sm:w-auto [&::-webkit-details-marker]:hidden">
+        {busy && <Spinner />} {T.moreActions} <span aria-hidden="true">▾</span>
+      </summary>
+      <div className="card absolute right-0 z-30 mt-1 w-full min-w-56 border-zinc-700 bg-zinc-900 p-1 shadow-lg shadow-black/30 sm:w-auto">
+        <button
+          className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm text-red-300 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+          disabled={disabled}
+          onClick={() => {
+            if (ref.current) ref.current.open = false;
+            onAbandon();
+          }}
+        >
+          {T.abandon}…
+        </button>
+      </div>
+    </details>
+  );
+}
+
+/** Size and inspiration study: build choices, set during the cadrage, next to the conversation. */
+function BuildOptions({ detail, onChange }: { detail: ProjectDetail; onChange: (d: ProjectDetail) => void }) {
+  const selectCls = 'input !w-auto min-h-11 max-w-full !py-1.5 text-sm';
+  return (
+    <section className="card flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-end sm:gap-6" aria-labelledby="build-options-title">
+      <h2 id="build-options-title" className="text-sm font-semibold text-zinc-300 sm:basis-full">
+        {T.buildOptions}
+      </h2>
+      <label className="flex min-w-0 flex-col gap-1 text-sm text-zinc-300" title={detail.size ? SIZE_HINTS[detail.size] : T.sizeAutoHint}>
+        {T.sizeLabel}
+        <select
+          className={selectCls}
+          value={detail.size ?? 'auto'}
+          onChange={(e) => {
+            const v = e.target.value;
+            void api.patchProject(detail.id, { size: v === 'auto' ? null : (v as ProjectSize) }).then(onChange);
+          }}
+        >
+          <option value="auto">{T.sizeAuto}</option>
+          {PROJECT_SIZES.map((s) => (
+            <option key={s} value={s}>
+              {SIZE_LABELS[s]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex min-w-0 flex-col gap-1 text-sm text-zinc-300" title={T.sDesignBenchmarkHint}>
+        {T.sDesignBenchmark}
+        <select
+          className={selectCls}
+          value={detail.designBenchmark === null ? 'default' : detail.designBenchmark ? 'on' : 'off'}
+          onChange={(e) => {
+            const v = e.target.value;
+            void api.patchProject(detail.id, { designBenchmark: v === 'default' ? null : v === 'on' }).then(onChange);
+          }}
+        >
+          <option value="default">{T.modelDefault}</option>
+          <option value="on">{T.projBenchmarkOn}</option>
+          <option value="off">{T.projBenchmarkOff}</option>
+        </select>
+      </label>
+    </section>
   );
 }
 
@@ -296,95 +378,49 @@ export function ProjectPage() {
 
   return (
     <div className="space-y-4">
-      <QuotaBanner />
+      {/* Blocking banners only: the always-on quota gauge lives on the dashboard. */}
+      <QuotaBanner gauge={false} />
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-0 max-w-full">
-          <h1 className="break-words text-xl font-bold">{detail.title}</h1>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-400">
-            <span className="break-all">{detail.slug}</span>
-            <span>·</span>
-            <span>
-              {T.model}: {detail.model ?? 'défaut'}
+      {/* One header grid in every state: title + status on one line, plain metadata under it,
+          actions always in the same right-hand zone (full-width column on a phone). */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="min-w-0 break-words text-xl font-bold">{detail.title}</h1>
+            <StatusBadge status={detail.status} />
+            {detail.iteration > 1 && (
+              <span className="rounded-full border border-violet-500/30 bg-violet-500/15 px-2.5 py-0.5 text-xs font-medium text-violet-300">
+                {T.iteration(detail.iteration)}
+              </span>
+            )}
+          </div>
+          {/* Spacing, not « · » separators: a wrapped line never ends on a lone dot. */}
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-sm text-zinc-400">
+            <span className="hidden break-all sm:inline">{detail.slug}</span>
+            <span title={detail.size ? `${SIZE_HINTS[detail.size]}${['draft', 'spec_ready'].includes(detail.status) ? '' : `\n${T.sizeFrozen}`}` : T.sizeAutoHint}>
+              {T.sizeTag} : {detail.size ? SIZE_LABELS[detail.size] : T.sizeAutoShort}
             </span>
+            {detail.model && (
+              <span title={T.modelForceHint}>
+                {T.model} : {detail.model}
+              </span>
+            )}
             {Boolean(detail.tokens?.total) && (
-              <>
-                <span>·</span>
-                <span title={tokensTitle(detail.tokens)} className="cursor-help underline decoration-dotted underline-offset-2">
-                  {T.tokens} : {fmtTokens(detail.tokens)}
-                </span>
-              </>
+              <span title={tokensTitle(detail.tokens)} className="cursor-help underline decoration-dotted underline-offset-2">
+                {T.tokens} : {fmtTokens(detail.tokens)}
+              </span>
             )}
             {detail.currentStepKey && (
-              <>
-                <span>·</span>
-                <span>
-                  {STEP_LABELS[detail.currentStepKey]}
-                  {detail.currentTaskKey ? ` ${detail.currentTaskKey}` : ''}
-                </span>
-              </>
-            )}
-            {['draft', 'spec_ready'].includes(detail.status) && (
-              <>
-                <span>·</span>
-                <label className="flex min-w-0 max-w-full items-center gap-1" title={detail.size ? SIZE_HINTS[detail.size] : T.sizeAutoHint}>
-                  <span>{T.sizeLabel}:</span>
-                  <select
-                    className="max-w-full rounded border border-zinc-700 bg-zinc-900 px-1 py-0.5 text-xs"
-                    aria-label={T.sizeLabel}
-                    value={detail.size ?? 'auto'}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      void api.patchProject(id, { size: v === 'auto' ? null : (v as ProjectSize) }).then(setDetail);
-                    }}
-                  >
-                    <option value="auto">{T.sizeAuto}</option>
-                    {PROJECT_SIZES.map((s) => (
-                      <option key={s} value={s}>
-                        {SIZE_LABELS[s]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <span>·</span>
-                <label className="flex min-w-0 max-w-full items-center gap-1" title={T.sDesignBenchmarkHint}>
-                  <span>{T.projBenchmark}:</span>
-                  <select
-                    className="max-w-full rounded border border-zinc-700 bg-zinc-900 px-1 py-0.5 text-xs"
-                    aria-label={T.sDesignBenchmark}
-                    value={detail.designBenchmark === null ? 'default' : detail.designBenchmark ? 'on' : 'off'}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      void api.patchProject(id, { designBenchmark: v === 'default' ? null : v === 'on' }).then(setDetail);
-                    }}
-                  >
-                    <option value="default">{T.modelDefault}</option>
-                    <option value="on">{T.projBenchmarkOn}</option>
-                    <option value="off">{T.projBenchmarkOff}</option>
-                  </select>
-                </label>
-              </>
+              <span>
+                {STEP_LABELS[detail.currentStepKey]}
+                {detail.currentTaskKey ? ` ${detail.currentTaskKey}` : ''}
+              </span>
             )}
           </div>
         </div>
-        <StatusBadge status={detail.status} />
-        {detail.size && !['draft', 'spec_ready'].includes(detail.status) && (
-          <span
-            className={`rounded border px-2 py-0.5 text-xs ${SIZE_BADGES[detail.size]}`}
-            title={`${SIZE_HINTS[detail.size]}\n${T.sizeFrozen}`}
-          >
-            {T.sizeTag} : {SIZE_LABELS[detail.size]}
-          </span>
-        )}
-        {detail.iteration > 1 && (
-          <span className="rounded-full border border-violet-500/30 bg-violet-500/15 px-2.5 py-0.5 text-xs font-medium text-violet-300">
-            {T.iteration(detail.iteration)}
-          </span>
-        )}
 
-        {/* Phone: one full-width column (primary, secondary, then the dangerous one last).
-            From sm: a single aligned row, all buttons the same height. */}
-        <div className="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:flex-wrap sm:items-center [&>button]:min-h-11 [&>button]:justify-center">
+        {/* Phone: one full-width column. From sm: a single aligned row, all buttons the same height. */}
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:shrink-0 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end [&>button]:min-h-11 [&>button]:justify-center">
           {(detail.status === 'failed' || detail.status === 'deploy_failed') && (
             <button className="btn-primary" title={T.retryHint} disabled={busyAction !== null} onClick={() => act('retry', async () => {
               await api.retry(id);
@@ -433,6 +469,10 @@ export function ProjectPage() {
               />
             </span>
           )}
+          {/* Rare and destructive: one click away, in every state where it applies, never a red button. */}
+          {!['deployed', 'canceled'].includes(detail.status) && (
+            <MoreActions disabled={busyAction !== null} busy={busyAction === 'cancel'} onAbandon={() => setConfirm('abandon')} />
+          )}
         </div>
       </div>
 
@@ -464,10 +504,6 @@ export function ProjectPage() {
             {T.buildDoneGo} <span aria-hidden="true">→</span>
           </button>
         </div>
-      )}
-
-      {['deployed', 'awaiting_deploy_approval', 'building', 'failed'].includes(detail.status) && (
-        <MicroPanel projectId={id} requests={detail.microRequests} />
       )}
 
       {/* Wraps on a phone: every tab stays fully readable — a sideways-scrolled bar cut
@@ -542,22 +578,19 @@ export function ProjectPage() {
             ) : undefined
           }
         />
+        {['draft', 'spec_ready'].includes(detail.status) && <BuildOptions detail={detail} onChange={setDetail} />}
         <AccessPanel projectId={id} />
         </div>
       )}
+      {/* Part of the build/deploy tabs, not one more box between the header and the tabs. */}
+      {(activeTab === 'pipeline' || activeTab === 'deploy') &&
+        ['deployed', 'awaiting_deploy_approval', 'building', 'failed'].includes(detail.status) && (
+          <MicroPanel projectId={id} requests={detail.microRequests} />
+        )}
       {activeTab === 'pipeline' && <PipelinePanel detail={detail} />}
       {activeTab === 'artifacts' && <ArtifactsPanel projectId={id} workspacePath={detail.workspacePath} />}
       {activeTab === 'apercu' && <AppPanel detail={detail} />}
       {activeTab === 'deploy' && <DeployPanel detail={detail} />}
-
-      {/* Destructive and rare: a discreet link at the very end, never the first thing seen. */}
-      {!['deployed', 'canceled'].includes(detail.status) && (
-        <div className="flex justify-end border-t border-zinc-800/60 pt-2">
-          <button className="btn-link-danger" disabled={busyAction !== null} onClick={() => setConfirm('abandon')}>
-            {busyAction === 'cancel' && <Spinner />} {T.abandon}
-          </button>
-        </div>
-      )}
 
       {showImprove && (
         <ImproveModal

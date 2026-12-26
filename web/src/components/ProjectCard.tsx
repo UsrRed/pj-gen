@@ -32,13 +32,13 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate font-semibold text-zinc-100">{p.title}</div>
-          <div className="truncate text-xs text-zinc-400">{p.slug}</div>
+          <div className="truncate text-sm text-zinc-400">{p.slug}</div>
         </div>
         <StatusBadge status={p.status} />
       </div>
       {!compact && (
         <>
-          <div className="mt-3 flex items-center gap-3 text-xs text-zinc-400">
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-zinc-400">
             {p.currentStepKey && (
               <span>
                 {STEP_LABELS[p.currentStepKey]}
@@ -54,7 +54,7 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
           </div>
           {showProgress && (
             <div className="mt-2">
-              <div className={`flex justify-between text-xs ${failed ? 'text-red-300' : 'text-zinc-400'}`}>
+              <div className={`flex justify-between text-sm ${failed ? 'text-red-300' : 'text-zinc-400'}`}>
                 <span>
                   {allDone ? `${total}/${total}` : `Étape ${curIdx + 1}/${total}`}
                   {p.tasksTotal > 0 && ` · ${T.tasks} ${p.tasksDone}/${p.tasksTotal}`}
@@ -70,7 +70,7 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
             </div>
           )}
           {p.errorMessage && (
-            <div className="mt-2 line-clamp-2 text-xs text-red-300" title={p.errorMessage}>
+            <div className="mt-2 line-clamp-2 text-sm text-red-300" title={p.errorMessage}>
               {(() => {
                 const e = describeError(p.errorMessage);
                 return e.stepLabel ? `${T.failedTitle(e.stepLabel)} : ${e.cause}` : e.cause;
@@ -78,7 +78,8 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
             </div>
           )}
           {ACTION_HINTS[p.status] && (
-            <div className="mt-2 text-xs font-medium text-amber-300">→ {ACTION_HINTS[p.status]}</div>
+            // Accent colour = « your move », like the primary buttons; yellow stays for warnings.
+            <div className="mt-2 text-sm font-medium text-indigo-300">→ {ACTION_HINTS[p.status]}</div>
           )}
         </>
       )}

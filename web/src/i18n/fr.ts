@@ -76,13 +76,13 @@ export const SIZE_BADGES: Record<ProjectSize, string> = {
 
 /** Task phases: the ordering barrier that keeps polish work from starting too early. */
 export const TASK_PHASE_LABELS: Record<TaskPhase, string> = {
-  foundation: 'socle technique',
+  foundation: 'fondations',
   core: 'cœur',
   polish: 'finition',
 };
 
 export const TASK_PHASE_HINTS: Record<TaskPhase, string> = {
-  foundation: 'Socle technique : modèle de données, boucle principale, plomberie dont tout le reste dépend.',
+  foundation: 'Fondations : la base dont tout le reste dépend (données, fonctionnement principal). Réalisées en premier.',
   core: 'Cœur: les fonctionnalités. À la fin de cette phase le produit doit être utilisable.',
   polish: 'Finition: animations, transitions, micro-interactions — démarre seulement quand tout le reste est terminé.',
 };
@@ -154,6 +154,9 @@ export const T = {
   resume: 'Reprendre',
   cancel: 'Annuler',
   abandon: 'Abandonner le projet',
+  moreActions: 'Autres actions',
+  buildOptions: 'Options de construction',
+  sizeAutoShort: 'à déterminer au cadrage',
   abandonTitle: 'Abandonner ce projet ?',
   abandonDesc:
     'La construction en cours est arrêtée et le projet passe à l’état « Annulé ». Il ne pourra plus être relancé ; tu pourras seulement le supprimer.',
@@ -232,6 +235,9 @@ export const T = {
   tokensHint: 'Volume de texte lu et écrit par l’IA, décompté de ton quota Claude.',
   turns: (n: number) => `${n} échange${n > 1 ? 's' : ''} avec l’IA`,
   attempt: 'tentative',
+  attemptN: (n: number) => `${n}e essai`,
+  attemptHint:
+    'Nombre d’essais de cette étape. Quand une étape échoue pour une raison passagère, pj-gen la relance tout seul avant de te la signaler ; tes relances comptent aussi.',
   stepStarting: (step: string) => `L’étape « ${step} » démarre — le journal s’affichera ici dès les premières actions de l’IA.`,
   logsEmpty: 'Aucune ligne de journal pour cette exécution.',
   buildDoneSummary: (n: number) => `${n}/${n} étapes terminées`,
@@ -296,6 +302,7 @@ export const T = {
   sAdvanced: 'Réglages avancés (modèle et limites par étape)',
   sAdvancedHint: 'Les valeurs par défaut conviennent dans la plupart des cas.',
   sDirty: 'Modifications non enregistrées',
+  sNoChanges: 'Aucune modification en attente',
   sSaving: 'Enregistrement…',
   sSavedAt: (time: string) => `Réglages enregistrés à ${time} ✓`,
   sSaveError: (msg: string) => `Échec de l’enregistrement : ${msg}`,
@@ -431,7 +438,7 @@ gh auth login
   // Jauge fenêtre 5 h + stats
   stats: 'Statistiques',
   statsTitle: 'Statistiques de consommation',
-  windowGauge: (tokens: string) => `Quota des 5 dernières heures : ${tokens} de consommation`,
+  windowGauge: (tokens: string) => `Quota des 5 dernières heures : ${tokens} jetons consommés`,
   windowHint:
     'Ton abonnement Claude limite la consommation sur des fenêtres glissantes de 5 h. Une fois le quota atteint, les constructions se mettent en pause et reprennent seules à la remise à zéro.',
   windowReset: (time: string) => `remise à zéro à ${time}`,

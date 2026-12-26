@@ -45,6 +45,7 @@ export function SettingsPage() {
   const [secretsPresent, setSecretsPresent] = useState<string[]>([]);
   const [keyInputs, setKeyInputs] = useState<Record<string, string>>({});
   const [keySaved, setKeySaved] = useState<string | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const setSettings = useStore((s) => s.setSettings);
   // Keeps the header's live-connection indicator meaningful on this page too.
   useSse(null);
@@ -396,14 +397,19 @@ export function SettingsPage() {
         </div>
       </div>
 
-      <details className="card group p-5">
-        <summary className="cursor-pointer list-none text-sm font-semibold text-zinc-300">
-          <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">
-            ▸
-          </span>{' '}
-          {T.sAdvanced}
-          <span className="mt-0.5 block text-xs font-normal text-zinc-400">{T.sAdvancedHint}</span>
+      {/* Folded content is not rendered at all: closed, it still filled the accessibility tree with
+          ~60 unlabelled model options. */}
+      <details className="card p-5" open={advancedOpen} onToggle={(e) => setAdvancedOpen((e.currentTarget as HTMLDetailsElement).open)}>
+        <summary className="flex min-h-11 cursor-pointer list-none items-start gap-1.5 text-sm font-semibold text-zinc-300 [&::-webkit-details-marker]:hidden">
+          <span aria-hidden="true" className="inline-block w-3">
+            {advancedOpen ? '▾' : '▸'}
+          </span>
+          <span>
+            {T.sAdvanced}
+            <span className="mt-0.5 block text-xs font-normal text-zinc-400">{T.sAdvancedHint}</span>
+          </span>
         </summary>
+      {advancedOpen && (
       <div className="mt-4 space-y-6">
       <div>
         <h2 className="mb-1 text-sm font-semibold text-zinc-300">{T.sStepModels}</h2>
@@ -413,10 +419,10 @@ export function SettingsPage() {
             <div key={key} className="flex items-center gap-3 text-sm">
               <label htmlFor={`step-model-${key}`} className="w-44 text-zinc-300">
                 {ALL_STEP_LABELS[key] ?? key}
+                <span className="sr-only"> — {T.model}</span>
               </label>
               <select
                 id={`step-model-${key}`}
-                aria-label={T.sStepModel(ALL_STEP_LABELS[key] ?? key)}
                 className="input !w-32"
                 value={model}
                 onChange={(e) => setForm({ ...form, stepModels: { ...form.stepModels, [key]: e.target.value as ModelName } })}
@@ -477,6 +483,7 @@ export function SettingsPage() {
         </div>
       </div>
       </div>
+      )}
       </details>
 
       {/* Always-visible save bar: the action must not hide at the bottom of a long page. */}
@@ -489,7 +496,9 @@ export function SettingsPage() {
               <span className="text-amber-300">● {T.sDirty}</span>
             ) : savedAt ? (
               <span className="text-emerald-400">{T.sSavedAt(fmtTime(savedAt))}</span>
-            ) : null}
+            ) : (
+              <span className="text-zinc-400">{T.sNoChanges}</span>
+            )}
           </span>
           <button className="btn-primary" disabled={saving} onClick={() => void save()}>
             {saving ? T.sSaving : T.save}

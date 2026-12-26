@@ -49,7 +49,7 @@ export function DashboardPage() {
       <QuotaBanner />
 
       <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-400">
           {T.activeBuilds} ({active.length}/{slots})
         </h2>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -57,7 +57,7 @@ export function DashboardPage() {
             <ProjectCard key={p.id} p={p} />
           ))}
           {Array.from({ length: Math.max(0, slots - active.length) }).map((_, i) => (
-            <div key={i} className="card flex items-center justify-center border-dashed px-3 py-2 text-xs text-zinc-400">
+            <div key={i} className="card flex items-center justify-center border-dashed px-3 py-2 text-sm text-zinc-400">
               {T.emptySlot}
             </div>
           ))}
@@ -66,7 +66,7 @@ export function DashboardPage() {
 
       {queued.length > 0 && (
         <section>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-400">
             {T.queue} ({queued.length})
           </h2>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
@@ -79,8 +79,8 @@ export function DashboardPage() {
 
       <section>
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">{T.allProjects}</h2>
-          <button className="btn-primary" onClick={() => setShowNew(true)}>
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-400">{T.allProjects}</h2>
+          <button className="btn-primary min-h-11" onClick={() => setShowNew(true)}>
             + {T.newProject}
           </button>
         </div>

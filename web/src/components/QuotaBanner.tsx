@@ -29,7 +29,7 @@ function WindowGauge({ onScheduleCut }: { onScheduleCut: () => void }) {
   const barColor = pct === null ? 'bg-indigo-500' : pct < 60 ? 'bg-emerald-500' : pct < 85 ? 'bg-amber-500' : 'bg-red-500';
 
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-4 py-2 text-xs text-zinc-400">
+    <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-4 py-2 text-sm text-zinc-400">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <span className="min-w-0" title={`${T.windowHint}\n${tokensTitle(w.tokensInWindow)}`}>
           {consumed ? T.windowGauge(fmtCount(consumed)) : T.windowNoData}
@@ -91,7 +91,8 @@ function CutBanner() {
   );
 }
 
-export function QuotaBanner() {
+/** `gauge={false}` (project page): only the blocking banners, never the always-on usage bar. */
+export function QuotaBanner({ gauge = true }: { gauge?: boolean } = {}) {
   const quota = useStore((s) => s.quota);
   const notices = useStore((s) => s.notices);
   const [showCutModal, setShowCutModal] = useState(false);
@@ -100,7 +101,7 @@ export function QuotaBanner() {
   const limited = quota?.limitedUntil && quota.limitedUntil > Date.now();
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 empty:hidden">
       {quota?.globalPaused && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-200">
           <span>{T.globalPausedBanner}</span>
@@ -129,7 +130,7 @@ export function QuotaBanner() {
       {lastError && quota?.authOk !== false && (
         <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-sm text-red-200">{lastError.message}</div>
       )}
-      <WindowGauge onScheduleCut={() => setShowCutModal(true)} />
+      {gauge && <WindowGauge onScheduleCut={() => setShowCutModal(true)} />}
       {showCutModal && <CutModal onClose={() => setShowCutModal(false)} />}
     </div>
   );

@@ -20,10 +20,13 @@ export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,38}$/;
  */
 export const GITATTRIBUTES = 'docs/PROGRESS.md merge=union\n';
 
-/** Progress-log timestamp a human can read at a glance (« 2026-12-26 09:48 », local time) — never raw ISO. */
+/**
+ * Progress-log timestamp, UTC to the minute (« 2026-12-26T09:48Z »). The server's local time zone
+ * is not the reader's: a local wall-clock time here read one hour off the chat. The web UI renders
+ * these stamps in the browser's time zone (web/src/lib/format.ts localizeStamps).
+ */
 export function progressStamp(d = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${d.toISOString().slice(0, 16)}Z`;
 }
 
 export function slugify(title: string): string {

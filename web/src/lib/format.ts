@@ -48,9 +48,24 @@ export function fmtDuration(startMs: number | null | undefined, endMs: number | 
   return fmtSpan((endMs ?? Date.now()) - startMs);
 }
 
+const ISO_UTC_STAMP = /\b(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z\b/g;
+
+/**
+ * Rewrites UTC ISO stamps found in a document (docs/PROGRESS.md: « 2026-12-26T09:48Z ») as
+ * « 2026-12-26 10:48 » in the browser's time zone — the same clock as the chat and the toasts.
+ */
+export function localizeStamps(text: string): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return text.replace(ISO_UTC_STAMP, (whole, minute: string) => {
+    const d = new Date(`${minute}:00Z`);
+    if (Number.isNaN(d.getTime())) return whole;
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  });
+}
+
 export function fmtSize(bytes: number | undefined): string {
   if (bytes === undefined) return '';
-  if (bytes < 1024) return `${bytes} o`;
+  if (bytes < 1024) return `${bytes} octets`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
 }

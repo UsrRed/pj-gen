@@ -31,12 +31,13 @@ function stepIcon(state: 'done' | 'active' | 'pending' | 'failed' | 'paused'): s
   }
 }
 
+/** A frieze, not a stack of boxes: only the live, failed or paused step gets a tinted background. */
 const STATE_COLORS = {
-  done: 'text-emerald-400 border-emerald-500/30',
-  active: 'text-indigo-300 border-indigo-500/40',
-  failed: 'text-red-400 border-red-500/40',
-  paused: 'text-amber-300 border-amber-500/40',
-  pending: 'text-zinc-400 border-zinc-800',
+  done: 'text-emerald-400',
+  active: 'bg-indigo-500/10 text-indigo-300',
+  failed: 'bg-red-500/10 text-red-400',
+  paused: 'bg-amber-500/10 text-amber-300',
+  pending: 'text-zinc-400',
 };
 
 export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
@@ -130,7 +131,7 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
             </div>
           </div>
         )}
-        <ol className="flex flex-wrap gap-2">
+        <ol className="flex flex-wrap gap-x-1 gap-y-1">
           {PIPELINE_ORDER.map((key) => {
             const state = stepState(key);
             const runs = runsByStep.get(key) ?? [];
@@ -142,7 +143,7 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
                   onClick={() => clickable && openStep(key)}
                   disabled={!clickable}
                   aria-expanded={clickable ? selectedStep === key : undefined}
-                  className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 py-1.5 text-xs sm:min-h-0 ${STATE_COLORS[state]} ${
+                  className={`flex min-h-11 items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm sm:min-h-9 ${STATE_COLORS[state]} ${
                     clickable ? 'hover:bg-zinc-800/60' : 'cursor-default'
                   } ${selectedStep === key ? 'ring-1 ring-indigo-400/60' : ''}`}
                   title={clickable ? T.stepDetail : T.stepNotRun}
@@ -248,7 +249,7 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
               return (
                 <li key={t.taskKey} className="flex items-center gap-2 text-sm">
                   <span className={`w-4 ${color}`}>{icon}</span>
-                  <span className="font-mono text-xs text-zinc-500">{t.taskKey}</span>
+                  <span className="font-mono text-xs text-zinc-400">{t.taskKey}</span>
                   <button
                     className={`truncate text-left ${last ? 'hover:underline' : ''} ${t.status === 'in_progress' ? 'text-zinc-100' : 'text-zinc-400'}`}
                     onClick={() => last && setSelectedRun(last.id)}
@@ -305,11 +306,21 @@ function attemptNumber(run: StepRunDto, runs: StepRunDto[] | undefined): number 
 export function RunMeta({ run, live, runs }: { run?: StepRunDto; live: boolean; runs?: StepRunDto[] }) {
   if (!run) return null;
   const hasTokens = Boolean(run.tokens?.total);
+  const attempt = attemptNumber(run, runs);
   return (
     <span className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-400">
       {live && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-400" />}
       {STEP_LABELS[run.stepKey]}
-      {run.taskKey ? ` ${run.taskKey}` : ''} · {T.stepRunStatus[run.status] ?? run.status} · {T.attempt} {attemptNumber(run, runs)}
+      {run.taskKey ? ` ${run.taskKey}` : ''} · {T.stepRunStatus[run.status] ?? run.status}
+      {/* A first attempt carries no information: the count only shows once the step was retried. */}
+      {attempt > 1 && (
+        <>
+          {' · '}
+          <span title={T.attemptHint} className="cursor-help underline decoration-dotted underline-offset-2">
+            {T.attemptN(attempt)}
+          </span>
+        </>
+      )}
       {run.numTurns > 0 ? ` · ${T.turns(run.numTurns)}` : ''}
       {hasTokens && (
         <>
