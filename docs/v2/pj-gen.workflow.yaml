@@ -3,7 +3,7 @@
 # sont marqués « ÉCART » en commentaire et listés dans WORKFLOW-FORMAT.md § Lacunes.
 # Références de code : server/src/pipeline/{engine,steps,sizing,taskBatch}.ts,
 # cadrage/, deploy/, micro/, github/issuePoller.ts, prompts/{steps,schemas}.ts.
-# Validation : docs/v2/schema/validate.sh (JSON Schema + contrôles sémantiques).
+# Validation : docs/v2/schema/validate.sh (paquet v2/packages/workflow : JSON Schema + contrôles sémantiques).
 
 format: pjgen.workflow/v0
 id: pj_gen

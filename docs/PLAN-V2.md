@@ -79,7 +79,8 @@ Livrables dans `docs/v2/`.
       Conclusion : pas de dépendance d'orchestration, moteur maison sur SQLite qui
       reprend le contrat d'Inngest et Restate ; Restate en repli si besoin.
 - [x] Doc 2 pages : vision, modules, frontières, hors périmètre (`VISION.md`) ;
-      contrat du format v0 (`WORKFLOW-FORMAT.md` + `schema/workflow.schema.json`) ;
+      contrat du format v0 (`WORKFLOW-FORMAT.md` + schéma, déplacé à l'étape 2 dans
+      `v2/packages/workflow/schema/`) ;
       contrat des adaptateurs (`ADAPTERS.md`)
 - [x] Exprimer le pipeline actuel de pj-gen dans ce format (preuve d'expressivité) :
       `pj-gen.workflow.yaml`, 6 workflows et 74 étapes, validé par `schema/validate.sh`
@@ -91,7 +92,24 @@ Livrables dans `docs/v2/`.
       seulement isolée : conteneur, sans réseau, sans secret) ; `guarded` par défaut,
       `bypass` seulement en conteneur. 16 mutations rejetées.
 
+### Étape 2 — Moteur (branche `v2/etape-2`, 2026-12-27)
+Code dans `v2/` (monorepo npm workspaces, Node 22, TypeScript exécuté directement).
+- [x] `v2/packages/workflow` : types, schéma, chargeur YAML, validateur réutilisable
+      (16 mutations testées) ; prédicats de politique partagés avec le moteur
+- [x] `v2/packages/engine` : rejeu déterministe sur checkpoints SQLite (`node:sqlite`,
+      WAL) ; une étape réussie n'est jamais rejouée ; reprise à la première étape non
+      terminée ; boucles bornées + porte « borne atteinte » ; portes durables avec
+      délai ; budgets ; effets externes à clé d'idempotence + réconciliation après
+      crash ; contamination et politiques revérifiées à l'exécution ; journal
+      d'événements ; adaptateur faux déterministe ; registre de handlers ; builtins
+      `core.*` sur services injectés
+- [x] Preuve : `pj-gen.workflow.yaml` de bout en bout (flux projet par l'UI, flux issue
+      en mode auto), `kill -9` en pleine étape (reprise de session, aucun effet
+      externe doublé), bornes, portes, contamination refusée : 45 tests, conteneur
+      jetable (`v2/run.sh npm test`). Doc : `v2/packages/engine/README.md`
+- [ ] Hors périmètre : brancher pj-gen dessus (migration), vrais adaptateurs, UI
+
 ### Étapes suivantes
-- [ ] 2 Moteur (extrait de pj-gen) · [ ] 3 Adaptateur Claude (claude-core)
+- [ ] 3 Adaptateur Claude (claude-core)
 - [ ] 4 Évaluateurs · [ ] migration pj-gen · [ ] 3 qwen + 5 banc · [ ] 6 UI
 - [ ] Monorepo, un paquet par module ; claude-core = base de l'adaptateur Claude

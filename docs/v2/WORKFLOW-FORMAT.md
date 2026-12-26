@@ -1,8 +1,10 @@
 # Format de workflow v0 (`pjgen.workflow/v0`)
 
-Contrat du module 1. Schéma machine : `schema/workflow.schema.json` (JSON Schema
-2020-12, structure). Contrôles sémantiques : `schema/validate.mjs`. Exemple de
-référence : `pj-gen.workflow.yaml`, le pipeline actuel de pj-gen.
+Contrat du module 1. Schéma machine : `v2/packages/workflow/schema/workflow.schema.json`
+(JSON Schema 2020-12, structure). Contrôles sémantiques :
+`v2/packages/workflow/src/validate.ts`, partagés avec le moteur, qui refait les
+contrôles de politique et de contamination à l'exécution. Exemple de référence :
+`pj-gen.workflow.yaml`, le pipeline actuel de pj-gen.
 
 ```sh
 docs/v2/schema/validate.sh                 # valide pj-gen.workflow.yaml
@@ -357,8 +359,9 @@ externe (commentaire d'issue) est `untrusted`.
 
 ## Validation
 
-`validate.mjs` exécute le schéma, puis ces contrôles sémantiques (chacun vérifié
-par une mutation volontaire du fichier pj-gen ; 16 mutations, toutes rejetées) :
+`validate.ts` exécute le schéma, puis ces contrôles sémantiques. Chacun est vérifié
+par une mutation volontaire du fichier pj-gen : 16 mutations, toutes rejetées, dans
+`v2/packages/workflow/test/validate.test.ts`.
 
 | Contrôle | Mutation testée → message |
 |---|---|
