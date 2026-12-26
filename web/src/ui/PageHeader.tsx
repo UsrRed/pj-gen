@@ -1,0 +1,38 @@
+import type { ReactNode } from 'react';
+
+export interface PageHeaderProps {
+  title: ReactNode;
+  /** Breadcrumb or back link, above the title. */
+  breadcrumb?: ReactNode;
+  /** Badges next to the title (status, iteration). */
+  badges?: ReactNode;
+  /** Plain metadata line under the title. */
+  meta?: ReactNode;
+  /** The ONE primary action of the screen (a Button variant="primary"). */
+  primaryAction?: ReactNode;
+  /** Secondary / ghost actions, before the primary one. */
+  secondaryActions?: ReactNode;
+}
+
+/** Title + status + actions, the same grid on every page (actions in one column on a phone). */
+export function PageHeader({ title, breadcrumb, badges, meta, primaryAction, secondaryActions }: PageHeaderProps) {
+  const hasActions = Boolean(primaryAction || secondaryActions);
+  return (
+    <header className="flex flex-col gap-3 sm:flex-row sm:items-start">
+      <div className="min-w-0 flex-1">
+        {breadcrumb && <div className="mb-1 text-caption text-fg-muted">{breadcrumb}</div>}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="min-w-0 break-words text-display font-bold text-fg">{title}</h1>
+          {badges}
+        </div>
+        {meta && <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-caption text-fg-muted">{meta}</div>}
+      </div>
+      {hasActions && (
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:shrink-0 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+          {secondaryActions}
+          {primaryAction}
+        </div>
+      )}
+    </header>
+  );
+}
