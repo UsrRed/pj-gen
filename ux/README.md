@@ -81,7 +81,7 @@ calculé par le juge mais par `score.py` à partir de ses 27 notes 0/0.5/1 —
 c'est ce qui le rend comparable d'un tour à l'autre.
 
 Après chaque correction : `app.sh check` (typecheck + tests web en conteneur
-jetable) ; si ça échoue, la boucle s'arrête sans commit. Sinon un commit
+jetable) ; si ça échoue, le correcteur a UNE passe de réparation avec le journal du check, puis la boucle s'arrête sans commit. Sinon un commit
 `fix(ux): …` est créé (local, jamais poussé).
 
 ## Règles de la boucle
