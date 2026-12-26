@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LogLineDto } from '@pjgen/shared';
 import { api } from '../api/client.js';
 import { useStore } from '../store/useStore.js';
@@ -17,11 +17,20 @@ function lineClass(display: string): string {
   return 'text-zinc-400';
 }
 
+/** Session ids, model names and raw tool calls (« → Bash npm test »): useful to debug, noise otherwise. */
+function isTechnical(display: string): boolean {
+  return display.startsWith('▶ session') || display.startsWith('→');
+}
+
 export function LogViewer({ runId }: { runId: number | null }) {
   const lines = useStore((s) => (runId !== null ? (s.logs[runId] ?? EMPTY_LINES) : EMPTY_LINES));
   const seedLogs = useStore((s) => s.seedLogs);
   const containerRef = useRef<HTMLDivElement>(null);
   const autoScroll = useRef(true);
+  const [showTech, setShowTech] = useState(false);
+  const nonEmpty = lines.filter((l) => l.display.trim().length > 0);
+  const shown = showTech ? nonEmpty : nonEmpty.filter((l) => !isTechnical(l.display));
+  const hiddenCount = nonEmpty.length - shown.length;
 
   useEffect(() => {
     if (runId === null) return;
@@ -35,29 +44,36 @@ export function LogViewer({ runId }: { runId: number | null }) {
     if (autoScroll.current && containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
     }
-  }, [lines.length]);
+  }, [shown.length]);
 
   if (runId === null) {
-    return <div className="card flex h-64 items-center justify-center text-sm text-zinc-600">{T.logs} — aucun run sélectionné</div>;
+    return <div className="card flex h-64 items-center justify-center text-sm text-zinc-400">{T.logs} — aucune exécution sélectionnée</div>;
   }
 
   return (
-    <div
-      ref={containerRef}
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        autoScroll.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-      }}
-      className="card h-64 overflow-y-auto p-3 font-mono text-[11px] leading-relaxed"
-    >
-      {lines.length === 0 && <div className="text-zinc-600">…</div>}
-      {lines
-        .filter((l) => l.display.trim().length > 0)
-        .map((l) => (
+    <div className="space-y-1.5">
+      <div
+        ref={containerRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          autoScroll.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+        }}
+        className="card h-64 overflow-y-auto p-3 font-mono text-xs leading-relaxed"
+      >
+        {shown.length === 0 && <div className="text-zinc-400">…</div>}
+        {shown.map((l) => (
           <div key={l.seq} className={`whitespace-pre-wrap break-all ${lineClass(l.display)}`}>
             {l.display}
           </div>
         ))}
+      </div>
+      {(hiddenCount > 0 || showTech) && (
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs text-zinc-400">
+          <input type="checkbox" className="h-5 w-5" checked={showTech} onChange={(e) => setShowTech(e.target.checked)} />
+          {T.logsTechToggle}
+          {!showTech && <span className="text-zinc-400">— {T.logsTechHidden(hiddenCount)}</span>}
+        </label>
+      )}
     </div>
   );
 }

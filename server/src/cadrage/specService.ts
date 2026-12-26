@@ -72,7 +72,7 @@ export class SpecService {
       if (!project) return;
       if (project.status !== 'draft' && project.status !== 'spec_ready') return;
       if (this.chat.quotaBlocked(projectId, 'cadrage')) return;
-      this.chat.systemMessage(projectId, 'cadrage', '⏳ Génération de la SPEC en cours (30–90 s selon le modèle)…');
+      this.chat.systemMessage(projectId, 'cadrage', '⏳ Génération de la spécification en cours (30 à 90 s)…');
 
       const sessionId = randomUUID();
       repos.sessions.insert(sessionId, projectId, 'cadrage');
@@ -120,7 +120,7 @@ export class SpecService {
 
       const parsed = extractStructured(SpecOutputZ, result.structured, result.resultText);
       if (!parsed.ok) {
-        this.chat.systemMessage(projectId, 'cadrage', `⚠️ Génération du SPEC invalide (${parsed.error}). Réessaie.`);
+        this.chat.systemMessage(projectId, 'cadrage', `⚠️ La spécification générée est illisible (${parsed.error}). Clique à nouveau sur « Générer la spécification ».`);
         return;
       }
 
@@ -157,7 +157,7 @@ export class SpecService {
         this.chat.systemMessage(
           projectId,
           'cadrage',
-          `📄 SPEC générée (« ${parsed.data.title} ») — consulte l'onglet Artefacts, ajuste par le chat si besoin, puis clique « Valider et lancer la construction ».`
+          `📄 Spécification générée (« ${parsed.data.title} ») — relis-la ci-dessus, ajuste par le chat si besoin, puis clique « Valider et lancer la construction ».`
         );
         phase = 'done';
       }
@@ -217,15 +217,15 @@ export class SpecService {
   /** Freeze the spec (sha256) and enqueue the project for autonomous build. */
   async validateSpec(projectId: string): Promise<void> {
     if (this.inFlight.has(projectId)) {
-      throw conflict('Génération de la SPEC en cours — attends la fin (message dans le chat) puis valide.');
+      throw conflict('Génération de la spécification en cours — attends la fin (message dans le chat) puis valide.');
     }
     const { repos, ws, bus, sched } = this.deps;
     await this.deps.mutex.run(projectId, async () => {
       const project = repos.projects.byId(projectId);
       if (!project) throw badRequest('Projet introuvable');
-      if (project.status !== 'spec_ready') throw conflict(`Le SPEC doit d'abord être généré (statut actuel: ${project.status})`);
+      if (project.status !== 'spec_ready') throw conflict('La spécification doit d’abord être générée (bouton « Générer la spécification »).');
       const spec = ws.readFile(project.workspace_path, 'docs/SPEC.md');
-      if (!spec) throw badRequest('docs/SPEC.md introuvable — génère le SPEC avant de valider');
+      if (!spec) throw badRequest('Spécification introuvable (docs/SPEC.md) — génère-la avant de valider.');
 
       const sha = createHash('sha256').update(spec.content).digest('hex');
       // Freeze the tier alongside the spec: from `queued` on, budgets and pipeline

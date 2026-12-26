@@ -89,6 +89,7 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
   const allDone = ['awaiting_deploy_approval', 'deploying', 'deploy_failed', 'deployed'].includes(detail.status);
   const curIdx = detail.currentStepKey ? PIPELINE_ORDER.indexOf(detail.currentStepKey) : -1;
   const doneCount = allDone ? total : Math.max(0, curIdx);
+  const failedNow = detail.status === 'failed' || detail.status === 'deploy_failed';
   const counter = allDone
     ? `${total}/${total}`
     : curIdx >= 0
@@ -114,12 +115,17 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
       <div className="card p-4">
         {counter && (
           <div className="mb-3">
-            <div className="flex justify-between text-sm text-zinc-300">
-              <span>{allDone ? `✓ ${T.buildDoneBanner}` : counter}</span>
+            <div className={`flex justify-between gap-3 text-sm ${failedNow ? 'text-red-300' : 'text-zinc-300'}`}>
+              <span>
+                {allDone ? `✓ ${T.buildDoneBanner}` : failedNow ? `✗ ${counter} — ${T.stepRunStatus.failed}` : counter}
+              </span>
               <span className="text-xs text-zinc-400">{Math.round((doneCount / total) * 100)} %</span>
             </div>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
-              <div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: `${(doneCount / total) * 100}%` }} />
+              <div
+                className={`h-full rounded-full transition-all ${failedNow ? 'bg-red-500' : allDone ? 'bg-emerald-500' : 'bg-indigo-500'}`}
+                style={{ width: `${(doneCount / total) * 100}%` }}
+              />
             </div>
           </div>
         )}
@@ -135,7 +141,7 @@ export function PipelinePanel({ detail }: { detail: ProjectDetail }) {
                   onClick={() => clickable && openStep(key)}
                   disabled={!clickable}
                   aria-expanded={clickable ? selectedStep === key : undefined}
-                  className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs ${STATE_COLORS[state]} ${
+                  className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 py-1.5 text-xs sm:min-h-0 ${STATE_COLORS[state]} ${
                     clickable ? 'hover:bg-zinc-800/60' : 'cursor-default'
                   } ${selectedStep === key ? 'ring-1 ring-indigo-400/60' : ''}`}
                   title={clickable ? T.stepDetail : T.stepNotRun}
@@ -287,13 +293,10 @@ export function RunMeta({ run, live }: { run?: StepRunDto; live: boolean }) {
       {live && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-400" />}
       {STEP_LABELS[run.stepKey]}
       {run.taskKey ? ` ${run.taskKey}` : ''} · {T.stepRunStatus[run.status] ?? run.status} · {T.attempt} {run.attempt} · {run.numTurns} {T.turns} ·{' '}
-      <span title={tokensTitle(run.tokens)}>
-        {fmtTokens(run.tokens)} {T.tokShort}
+      <span title={tokensTitle(run.tokens)} className="cursor-help underline decoration-dotted underline-offset-2">
+        {T.tokens} : {fmtTokens(run.tokens)}
       </span>
       {run.errorKind ? ` · ${T.errorKinds[run.errorKind] ?? run.errorKind}` : ''}
-      <span className="text-zinc-500" title={`${T.run} n° ${run.id}`}>
-        · n° {run.id}
-      </span>
     </span>
   );
 }

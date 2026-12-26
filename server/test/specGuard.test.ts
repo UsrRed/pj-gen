@@ -27,9 +27,9 @@ describe('SpecService spam guard', () => {
 
     const sessions = c.db.prepare(`SELECT COUNT(*) AS n FROM sessions WHERE project_id = ? AND kind = 'cadrage'`).get(id) as { n: number };
     expect(sessions.n).toBe(1);
-    const done = c.repos.messages.list(id).filter((m) => m.role === 'system' && m.content.includes('SPEC générée'));
+    const done = c.repos.messages.list(id).filter((m) => m.role === 'system' && m.content.includes('Spécification générée'));
     expect(done).toHaveLength(1);
-    const started = c.repos.messages.list(id).filter((m) => m.role === 'system' && m.content.includes('Génération de la SPEC en cours'));
+    const started = c.repos.messages.list(id).filter((m) => m.role === 'system' && m.content.includes('Génération de la spécification en cours'));
     expect(started).toHaveLength(1);
     expect(c.spec.isGenerating(id)).toBe(false);
     expect(c.repos.projects.byId(id)!.status).toBe('spec_ready');

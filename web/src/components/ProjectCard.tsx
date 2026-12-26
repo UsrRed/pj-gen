@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import type { ProjectSummary } from '@pjgen/shared';
+import { PIPELINE_ORDER, type ProjectSummary } from '@pjgen/shared';
 import { StatusBadge } from './StatusBadge.js';
 import { STEP_LABELS, T } from '../i18n/fr.js';
 import { fmtTokens, tokensTitle } from '../lib/format.js';
@@ -16,14 +16,23 @@ const ACTION_HINTS: Partial<Record<ProjectSummary['status'], string>> = {
   paused_user: 'À reprendre',
 };
 
+const DONE_STATUSES = ['awaiting_deploy_approval', 'deploying', 'deploy_failed', 'deployed'];
+
 export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boolean }) {
-  const progress = p.tasksTotal > 0 ? Math.round((p.tasksDone / p.tasksTotal) * 100) : 0;
+  // Same measure as the project page (steps done / total), so the two never disagree.
+  const total = PIPELINE_ORDER.length;
+  const curIdx = p.currentStepKey ? PIPELINE_ORDER.indexOf(p.currentStepKey) : -1;
+  const allDone = DONE_STATUSES.includes(p.status);
+  const stepsDone = allDone ? total : Math.max(0, curIdx);
+  const progress = Math.round((stepsDone / total) * 100);
+  const showProgress = allDone || curIdx >= 0;
+  const failed = p.status === 'failed' || p.status === 'deploy_failed';
   return (
     <Link to={`/projects/${p.id}`} className="card card-hover block p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate font-semibold text-zinc-100">{p.title}</div>
-          <div className="truncate text-xs text-zinc-500">{p.slug}</div>
+          <div className="truncate text-xs text-zinc-400">{p.slug}</div>
         </div>
         <StatusBadge status={p.status} />
       </div>
@@ -38,19 +47,23 @@ export function ProjectCard({ p, compact }: { p: ProjectSummary; compact?: boole
             )}
             {p.queuePosition !== null && <span>{T.queuePosition(p.queuePosition)}</span>}
             <span className="ml-auto" title={tokensTitle(p.tokens)}>
-              {T.tokens}: {fmtTokens(p.tokens)}
+              {T.tokens} : {fmtTokens(p.tokens)}
             </span>
           </div>
-          {p.tasksTotal > 0 && (
+          {showProgress && (
             <div className="mt-2">
-              <div className="flex justify-between text-[11px] text-zinc-500">
+              <div className={`flex justify-between text-xs ${failed ? 'text-red-300' : 'text-zinc-400'}`}>
                 <span>
-                  {T.tasks}: {p.tasksDone}/{p.tasksTotal}
+                  {allDone ? `${total}/${total}` : `Étape ${curIdx + 1}/${total}`}
+                  {p.tasksTotal > 0 && ` · ${T.tasks} ${p.tasksDone}/${p.tasksTotal}`}
                 </span>
-                <span>{progress}%</span>
+                <span>{progress} %</span>
               </div>
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-800">
-                <div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: `${progress}%` }} />
+                <div
+                  className={`h-full rounded-full transition-all ${failed ? 'bg-red-500' : allDone ? 'bg-emerald-500' : 'bg-indigo-500'}`}
+                  style={{ width: `${progress}%` }}
+                />
               </div>
             </div>
           )}

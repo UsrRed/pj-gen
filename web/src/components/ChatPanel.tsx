@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
 import type { ChatMessageDto } from '@pjgen/shared';
+import { Markdown } from './Markdown.js';
 import { api } from '../api/client.js';
 import { SIZE_BADGES, SIZE_LABELS, T } from '../i18n/fr.js';
 import { fmtTime } from '../lib/format.js';
@@ -71,9 +71,9 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
                 }`}
               >
                 <div className="prose-chat">
-                  <ReactMarkdown>{m.content}</ReactMarkdown>
+                  <Markdown>{m.content}</Markdown>
                 </div>
-                <div className={`mt-1 text-right text-[10px] ${m.role === 'user' ? 'text-indigo-200/70' : 'text-zinc-600'}`}>{fmtTime(m.createdAt)}</div>
+                <div className={`mt-1 text-right text-[10px] ${m.role === 'user' ? 'text-indigo-100/90' : 'text-zinc-400'}`}>{fmtTime(m.createdAt)}</div>
               </div>
             )}
           </div>
@@ -88,15 +88,13 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
       </div>
 
       {lastAssistant?.structured?.suggested_size && (
-        <div className="flex items-center gap-2 border-t border-zinc-800 px-4 py-2 text-xs">
-          <span className="text-zinc-500">{T.sizeProposed} :</span>
-          <span className={`rounded-full border px-2 py-0.5 font-medium ${SIZE_BADGES[lastAssistant.structured.suggested_size]}`}>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-zinc-800 px-4 py-2 text-xs">
+          <span className="text-zinc-400">{T.sizeProposed} :</span>
+          <span className={`rounded border px-2 py-0.5 font-medium ${SIZE_BADGES[lastAssistant.structured.suggested_size]}`}>
             {SIZE_LABELS[lastAssistant.structured.suggested_size]}
           </span>
           {lastAssistant.structured.size_rationale && (
-            <span className="truncate text-zinc-500" title={lastAssistant.structured.size_rationale}>
-              {lastAssistant.structured.size_rationale}
-            </span>
+            <span className="min-w-0 break-words text-zinc-400">{lastAssistant.structured.size_rationale}</span>
           )}
         </div>
       )}
@@ -144,7 +142,12 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
               }
             }}
           />
-          <button className={sendSecondary ? 'btn-ghost' : 'btn-primary'} onClick={() => void send()} disabled={disabled || sending || !input.trim()}>
+          <button
+            className={sendSecondary ? 'btn-ghost' : 'btn-primary'}
+            onClick={() => void send()}
+            disabled={disabled || sending || !input.trim()}
+            title={!disabled && !input.trim() ? T.sendEmptyHint : undefined}
+          >
             {T.send}
           </button>
           {headerActions}

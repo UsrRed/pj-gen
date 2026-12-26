@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Markdown } from '../components/Markdown.js';
 import { PROJECT_SIZES, REOPENABLE_STATUSES, type MicroRequestDto, type ProjectSize } from '@pjgen/shared';
 import { api } from '../api/client.js';
 import { useSse } from '../api/sse.js';
@@ -54,7 +54,7 @@ function SpecPreview({ projectId, version, onOpenArtifacts }: { projectId: strin
       <p className="mt-1 text-xs text-zinc-400">{T.specPreviewHint}</p>
       {open && (
         <div className="prose-chat mt-3 max-h-[28rem] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
-          <ReactMarkdown>{content}</ReactMarkdown>
+          <Markdown>{content}</Markdown>
         </div>
       )}
     </div>
@@ -249,8 +249,8 @@ export function ProjectPage() {
               {T.model}: {detail.model ?? 'défaut'}
             </span>
             <span>·</span>
-            <span title={tokensTitle(detail.tokens)}>
-              {T.tokens}: {fmtTokens(detail.tokens)}
+            <span title={tokensTitle(detail.tokens)} className="cursor-help underline decoration-dotted underline-offset-2">
+              {T.tokens} : {fmtTokens(detail.tokens)}
             </span>
             {detail.currentStepKey && (
               <>
@@ -307,10 +307,10 @@ export function ProjectPage() {
         <StatusBadge status={detail.status} />
         {detail.size && !['draft', 'spec_ready'].includes(detail.status) && (
           <span
-            className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${SIZE_BADGES[detail.size]}`}
+            className={`rounded border px-2 py-0.5 text-xs ${SIZE_BADGES[detail.size]}`}
             title={`${SIZE_HINTS[detail.size]}\n${T.sizeFrozen}`}
           >
-            {SIZE_LABELS[detail.size]}
+            {T.sizeTag} : {SIZE_LABELS[detail.size]}
           </span>
         )}
         {detail.iteration > 1 && (
@@ -320,11 +320,6 @@ export function ProjectPage() {
         )}
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {awaitingDeploy && activeTab !== 'deploy' && (
-            <button className="btn-primary !bg-emerald-600 hover:!bg-emerald-500" onClick={() => setTab('deploy')}>
-              ▶ {T.goDeploy}
-            </button>
-          )}
           {(detail.status === 'failed' || detail.status === 'deploy_failed') && (
             <button className="btn-primary" title={T.retryHint} disabled={busyAction !== null} onClick={() => act('retry', async () => {
               await api.retry(id);
@@ -335,7 +330,7 @@ export function ProjectPage() {
           )}
           {canValidate && (
             <button
-              className="btn-primary !bg-emerald-600 hover:!bg-emerald-500"
+              className="btn-primary"
               disabled={specBusy || busyAction !== null}
               onClick={() => setConfirm('validate')}
             >
@@ -371,7 +366,7 @@ export function ProjectPage() {
           {!['deployed', 'canceled'].includes(detail.status) && (
             <span className="ml-2 border-l border-zinc-800 pl-4">
               <button
-                className="btn-ghost !border-red-500/40 !px-3 !py-1.5 text-xs !text-red-300"
+                className="btn-ghost min-h-11 !border-red-500/40 !px-3 !py-1.5 text-xs !text-red-300"
                 disabled={busyAction !== null}
                 onClick={() => setConfirm('abandon')}
               >
@@ -415,11 +410,12 @@ export function ProjectPage() {
       )}
       {actionError && <div role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm text-red-200">{actionError}</div>}
 
+      {/* One call to action for this state, the same name as the button it leads to. */}
       {awaitingDeploy && activeTab !== 'deploy' && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-200">
           <span>✓ {T.buildDoneBanner}</span>
-          <button className="ml-auto text-sm font-medium underline hover:text-emerald-100" onClick={() => setTab('deploy')}>
-            {T.goDeploy} →
+          <button className="btn-primary ml-auto" onClick={() => setTab('deploy')}>
+            {T.approveDeploy} →
           </button>
         </div>
       )}
@@ -428,15 +424,18 @@ export function ProjectPage() {
         <MicroPanel projectId={id} requests={detail.microRequests} />
       )}
 
-      <nav className="-mx-4 flex gap-1 overflow-x-auto border-b border-zinc-800 px-4 sm:mx-0 sm:px-0" role="tablist">
+      {/* Wraps instead of scrolling: on a phone every tab stays visible, none is cut to « D… ». */}
+      <nav className="flex flex-wrap gap-1 border-b border-zinc-800" role="tablist">
         {(['cadrage', 'pipeline', 'artifacts', 'apercu', 'deploy'] as Tab[]).map((t) => (
           <button
             key={t}
             role="tab"
             aria-selected={activeTab === t}
             onClick={() => setTab(t)}
-            className={`shrink-0 whitespace-nowrap rounded-t-lg px-4 py-2 text-sm font-medium transition-colors ${
-              activeTab === t ? 'border border-b-0 border-zinc-800 bg-zinc-900 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+            className={`min-h-11 shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors sm:rounded-b-none sm:px-4 ${
+              activeTab === t
+                ? 'border border-zinc-700 bg-zinc-900 text-zinc-100 underline decoration-indigo-400 underline-offset-4 sm:border-b-0 sm:border-zinc-800'
+                : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             {T.tabs[t === 'artifacts' ? 'artifacts' : t]}
@@ -471,7 +470,7 @@ export function ProjectPage() {
                   specBusy
                     ? 'btn-ghost !border-indigo-500/50 !text-indigo-300'
                     : readyForSpec && detail.status === 'draft'
-                      ? 'btn-primary !bg-emerald-600 hover:!bg-emerald-500'
+                      ? 'btn-primary'
                       : 'btn-ghost'
                 }`}
                 title={specBusy ? T.specGenerating : T.specHint}
@@ -526,7 +525,7 @@ export function ProjectPage() {
           description={T.validateDesc(detail.size ? SIZE_LABELS[detail.size] : T.sizeAuto)}
           confirmLabel={`▶ ${T.validateGo}`}
           cancelLabel={T.back}
-          confirmClassName="btn-primary !bg-emerald-600 hover:!bg-emerald-500"
+          confirmClassName="btn-primary"
           busy={busyAction === 'validate'}
           onClose={() => setConfirm(null)}
           onConfirm={() =>

@@ -77,6 +77,7 @@ export const api = {
   testAccess: (id: string, accessId: number) =>
     req<{ ok: boolean; detail: string; at: number }>(`/api/projects/${id}/access/${accessId}/test`, { method: 'POST', body: '{}' }),
   stats: () => req<StatsDto>('/api/stats'),
+  health: () => req<{ ok: boolean; fakeCli: boolean; claudeVersion: string | null; claudeOk: boolean; versionWarning: string | null }>('/api/health'),
   integrationSecrets: () => req<{ secretsPresent: string[] }>('/api/settings/integrations/secrets'),
   /** Secret values go one way only: written to the global .env, never read back. */
   putIntegrationSecrets: (values: Record<string, string>) =>

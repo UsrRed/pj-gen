@@ -42,7 +42,7 @@ export const defaultFakeScript: FakeScript = (spec) => {
         outcome: 'success',
         structured: {
           reply_markdown:
-            "Bien reçu ! (mode simulation)\n\nQuelques questions pour cadrer le projet :\n1. Qui sont les utilisateurs cibles ?\n2. As-tu une préférence de stack ?\n\nQuand tu es prêt, clique sur **Générer le SPEC**.",
+            "Bien reçu ! (mode simulation)\n\nQuelques questions pour cadrer le projet :\n1. Qui sont les utilisateurs cibles ?\n2. As-tu une préférence de stack ?\n\nQuand tu es prêt, clique sur **Générer la spécification**.",
           open_questions: ['Qui sont les utilisateurs cibles ?', 'Préférence de stack ?'],
           ready_for_spec: true,
           suggested_size: 'mvp',
@@ -216,7 +216,7 @@ body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);margi
   }
   return {
     delayMs: 1200,
-    events: ['● Analyse de la consigne (simulation)', '→ Bash npm test', '✓ tests verts (simulation)'],
+    events: ['● Analyse de la consigne (simulation)', '→ Bash npm test', '✓ Tous les tests passent (simulation)'],
     result: { outcome: 'success', resultText: 'Étape simulée avec succès.', numTurns: 3 },
   };
 };
@@ -235,7 +235,7 @@ export function withInjectedFailure(script: FakeScript, pattern: string | undefi
       failures++;
       return {
         delayMs: 900,
-        events: ['● Analyse de la consigne (simulation)', '→ Bash npm test', '✗ 3 tests en échec (simulation)'],
+        events: ['● Analyse de la consigne (simulation)', '→ Bash npm test', '✗ 3 tests ne passent pas (simulation)'],
         result: {
           outcome: 'failure',
           resultText: 'Les tests échouent (échec simulé).',

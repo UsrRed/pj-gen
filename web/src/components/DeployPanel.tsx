@@ -22,12 +22,12 @@ export function DeployPanel({ detail }: { detail: ProjectDetail }) {
       <div className="card mx-auto max-w-2xl p-6">
         <h3 className="text-lg font-semibold text-emerald-300">{T.deployGateTitle}</h3>
         <p className="mt-1 text-sm text-zinc-400">{T.deployGateDesc}</p>
-        <textarea className="input mt-4 min-h-32" placeholder={T.deployNotes} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <textarea className="input mt-4 min-h-32" aria-label={T.deployNotes} placeholder={T.deployNotes} value={notes} onChange={(e) => setNotes(e.target.value)} />
         <p className="mt-2 text-xs text-amber-300/80">{T.deployNotesWarning}</p>
         {error && <div className="mt-2 text-sm text-red-400">{error}</div>}
         <div className="mt-4 flex justify-end">
           <button
-            className="btn-primary !bg-emerald-600 hover:!bg-emerald-500"
+            className="btn-primary"
             disabled={busy}
             onClick={() => {
               setBusy(true);
@@ -51,7 +51,7 @@ export function DeployPanel({ detail }: { detail: ProjectDetail }) {
         {detail.status !== 'deployed' && (
           <div className="flex justify-end">
             <button
-              className="btn-primary !bg-emerald-600 hover:!bg-emerald-500"
+              className="btn-primary"
               onClick={() => void api.markDeployed(detail.id).catch(() => undefined)}
             >
               {T.markDeployed}
@@ -64,7 +64,7 @@ export function DeployPanel({ detail }: { detail: ProjectDetail }) {
           kind="deploy"
           disabled={detail.status === 'deployed' || quotaLimited}
           disabledHint={quotaLimited ? '⏳ Quota épuisé — le chat reprendra après la fenêtre de 5 h.' : undefined}
-          emptyHint="La session de déploiement démarre…"
+          emptyHint="L’assistant de déploiement démarre…"
         />
         {lastDeployRun && (
           <div>

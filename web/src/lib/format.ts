@@ -20,8 +20,8 @@ export function fmtTokens(t: TokenUsage | null | undefined): string {
 
 /** Native tooltip text with the in/out/cache breakdown. */
 export function tokensTitle(t: TokenUsage | null | undefined): string {
-  if (!t?.total) return 'Aucune donnée de tokens (runs antérieurs à cette version)';
-  return `entrée ${fmtCount(t.input)} · sortie ${fmtCount(t.output)} · cache écrit ${fmtCount(t.cacheCreation)} · cache lu ${fmtCount(t.cacheRead)} — cumul brut avec cache : ${fmtCount(t.total)}`;
+  if (!t?.total) return 'Aucune donnée de consommation (exécutions antérieures à cette version)';
+  return `Volume de texte traité par l’IA, décompté du quota Claude.\nlu ${fmtCount(t.input)} · écrit ${fmtCount(t.output)} · mis en cache ${fmtCount(t.cacheCreation)} · relu depuis le cache ${fmtCount(t.cacheRead)} — total brut : ${fmtCount(t.total)}`;
 }
 
 export function fmtTime(epochMs: number | null | undefined): string {

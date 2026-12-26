@@ -42,12 +42,20 @@ function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void api.quota().then(setQuota).catch(() => undefined);
   }, [setQuota]);
+  // Simulation mode (PJGEN_FAKE_CLI): canned answers must never pass for a real assistant.
+  const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    void api
+      .health()
+      .then((h) => setDemo(h.fakeCli))
+      .catch(() => undefined);
+  }, []);
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
   useEffect(() => setMenuOpen(false), [location.pathname, location.search]);
   // The live (SSE) feed only runs on the dashboard and project pages: elsewhere the
   // indicator would read "reconnexion…" forever, which looks like a failure.
-  const liveFeed = location.pathname === '/' || location.pathname.startsWith('/projects/');
+  const liveFeed = location.pathname === '/' || location.pathname.startsWith('/projects/') || location.pathname === '/settings';
   const navCls = ({ isActive }: { isActive: boolean }) =>
     `whitespace-nowrap ${isActive ? 'font-semibold text-zinc-100 underline decoration-indigo-400 underline-offset-4' : 'text-zinc-400 hover:text-zinc-100'}`;
   const links = (
@@ -165,6 +173,11 @@ function Shell({ children }: { children: React.ReactNode }) {
           </nav>
         )}
       </header>
+      {demo && (
+        <div role="note" className="border-b border-amber-500/30 bg-amber-500/10">
+          <p className="mx-auto max-w-6xl px-4 py-2 text-xs text-amber-200">🧪 {T.demoBanner}</p>
+        </div>
+      )}
       <main className="mx-auto min-w-0 max-w-6xl px-4 py-6">{children}</main>
     </div>
   );

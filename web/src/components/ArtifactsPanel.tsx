@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
 import type { ArtifactNode } from '@pjgen/shared';
+import { Markdown } from './Markdown.js';
 import { api } from '../api/client.js';
 import { useStore } from '../store/useStore.js';
 import { fmtSize } from '../lib/format.js';
@@ -24,7 +24,7 @@ function Tree({ nodes, onOpen, depth = 0, selected }: { nodes: ArtifactNode[]; o
               onClick={() => onOpen(n.path)}
             >
               <span className="truncate">📄 {n.name}</span>
-              <span className="shrink-0 text-[10px] text-zinc-600">{fmtSize(n.size)}</span>
+              <span className="shrink-0 text-[11px] text-zinc-400">{fmtSize(n.size)}</span>
             </button>
           )}
         </li>
@@ -102,35 +102,66 @@ export function ArtifactsPanel({ projectId, workspacePath }: { projectId: string
       .catch((e) => setError((e as Error).message));
   }, [projectId, selected, artifactsVersion]);
 
+  const docs = tree.find((n) => n.name === 'docs' && n.type === 'dir');
+  const docPath = (name: string) => docs?.children?.find((n) => n.name === name && n.type !== 'dir')?.path ?? null;
+  // Plain-language entry points, the end-of-build report first: nobody should have to guess file names.
+  const shortcuts = [
+    { label: T.artifactsReport, hint: T.artifactsReportHint, path: docPath('FEATURE_AUDIT.md') },
+    { label: T.artifactsSpec, hint: 'docs/SPEC.md', path: docPath('SPEC.md') },
+    { label: T.artifactsProgress, hint: 'docs/PROGRESS.md', path: docPath('PROGRESS.md') },
+  ].filter((s): s is { label: string; hint: string; path: string } => s.path !== null);
+
   useEffect(() => {
     if (!selected && tree.length) {
-      const docs = tree.find((n) => n.name === 'docs');
-      const spec = docs?.children?.find((n) => n.name === 'SPEC.md');
-      if (spec) setSelected(spec.path);
+      const first = docPath('FEATURE_AUDIT.md') ?? docPath('SPEC.md');
+      if (first) setSelected(first);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tree, selected]);
 
   const isMd = selected?.endsWith('.md');
+  const selectedShortcut = shortcuts.find((s) => s.path === selected);
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_1fr]">
       <WorkspaceBar projectId={projectId} workspacePath={workspacePath} />
       <div className="card max-h-[calc(100vh-16rem)] overflow-y-auto p-3">
-        {tree.length === 0 && <div className="text-sm text-zinc-600">{T.loading}</div>}
+        {tree.length === 0 && <div className="text-sm text-zinc-400">{T.loading}</div>}
+        {shortcuts.length > 0 && (
+          <div className="mb-3 border-b border-zinc-800 pb-3">
+            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-400">{T.artifactsShortcuts}</h3>
+            <ul className="space-y-1">
+              {shortcuts.map((s) => (
+                <li key={s.path}>
+                  <button
+                    className={`flex min-h-11 w-full flex-col justify-center rounded px-2 py-1 text-left hover:bg-zinc-800/60 ${
+                      selected === s.path ? 'bg-zinc-800 text-indigo-300' : 'text-zinc-200'
+                    }`}
+                    onClick={() => setSelected(s.path)}
+                  >
+                    <span className="text-sm font-medium">📘 {s.label}</span>
+                    <span className="text-xs text-zinc-400">{s.hint}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <Tree nodes={tree} onOpen={setSelected} selected={selected} />
       </div>
       <div className="card max-h-[calc(100vh-16rem)] overflow-y-auto p-4">
         {error && <div className="text-sm text-red-400">{error}</div>}
-        {!selected && !error && <div className="text-sm text-zinc-600">{T.noSpec}</div>}
+        {!selected && !error && <div className="text-sm text-zinc-400">{T.noSpec}</div>}
         {selected && !error && (
           <>
-            <div className="mb-2 border-b border-zinc-800 pb-2 font-mono text-xs text-zinc-500">
-              {selected}
+            <div className="mb-2 border-b border-zinc-800 pb-2 text-xs text-zinc-400">
+              {selectedShortcut && <span className="mr-2 text-sm font-semibold text-zinc-200">{selectedShortcut.label}</span>}
+              <span className="font-mono">{selected}</span>
               {truncated ? ' (tronqué)' : ''}
             </div>
             {isMd ? (
               <div className="prose-chat">
-                <ReactMarkdown>{content}</ReactMarkdown>
+                <Markdown>{content}</Markdown>
               </div>
             ) : (
               <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-xs text-zinc-300">{content}</pre>
