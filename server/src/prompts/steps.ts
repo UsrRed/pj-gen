@@ -557,6 +557,47 @@ Consignes:
 - Commits \`fix(${task.key.toLowerCase()}): <sujet>\`.${retry}`;
 }
 
+/** Boucle UX (build_full) : scénarios de test tirés de la SPEC, pour le testeur navigateur. */
+export function uxScenariosPrompt(spec: string): string {
+  return `Tu prépares les SCÉNARIOS d'une boucle UX pour l'application web décrite par la SPEC ci-dessous. Un testeur
+les jouera dans un navigateur headless en découvrant l'interface (il ne voit pas le code), puis un juge notera
+l'ergonomie et la qualité visuelle à partir de ses captures.
+
+Écris deux jeux en Markdown :
+- desktop : 4 à 6 scénarios S1, S2… ; mobile (390×844) : 3 ou 4 scénarios M1, M2….
+- Chacun : « ## S1 — <titre> », le but de l'utilisateur en une phrase, les étapes attendues du point de vue
+  de l'utilisateur (sans nom de route ni sélecteur), les captures à prendre, et ce qui compte comme réussi.
+- Couvre le parcours principal de bout en bout, un cas d'erreur ou de saisie invalide, un état vide,
+  et l'élément différenciant de la SPEC. Rien qui exige un compte externe, un paiement ou un secret.
+- Partir de l'adresse d'accueil ; ne suppose pas de données existantes, sauf si l'appli en crée.
+
+=== SPEC ===
+${spec}`;
+}
+
+/** Boucle UX (build_full) : correction d'après les constats du juge. */
+export function uxFixPrompt(
+  findings: { severity?: string; message: string; evidence?: string[]; fix?: string }[],
+  score: number | undefined,
+  stack: StackInfo
+): string {
+  const list = findings
+    .slice(0, 12)
+    .map((f) => `- [${f.severity ?? '?'}] ${f.message}${f.fix ? `\n  suggestion: ${f.fix}` : ''}`)
+    .join('\n');
+  return `Une boucle UX a testé l'application dans un navigateur (desktop et mobile) et un juge l'a notée${typeof score === 'number' ? ` ${score}/100` : ''} ; le seuil est 90.
+Corrige l'interface d'après ces constats, du plus grave au moins grave :
+
+${list || '- (aucun constat détaillé : améliore la clarté, le feedback des actions et le rendu mobile)'}
+
+Consignes:
+- Les régressions (« RÉGRESSION ») d'abord : rétablis ce qui marchait mieux avant.
+- Corrige le comportement et le rendu réels (HTML, CSS, composants), pas la doc. N'ajoute pas de fonctionnalité hors SPEC.
+- Reste cohérent avec la maquette docs/design/ si elle existe et avec le style déjà en place.
+- Un commit \`style(ux): <sujet>\` par correction ; « ${stack.test_cmd} » doit passer avant chaque commit.
+- Ne lance pas de navigateur : le prochain tour de la boucle vérifiera le résultat.`;
+}
+
 export function docsPrompt(stack: StackInfo): string {
   return `Rédige la documentation du projet.
 1. README.md en FRANÇAIS: présentation, prérequis, installation (« ${stack.install_cmd || '—'} »), usage (« ${stack.run_cmd || '—'} »), tests (« ${stack.test_cmd} »), structure du projet.

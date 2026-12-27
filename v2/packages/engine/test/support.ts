@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadBundle } from '@pjgen/workflow';
-import { EVALUATORS } from '@pjgen/evaluators';
+import { EVALUATORS, PJGEN_UX_RUBRIC } from '@pjgen/evaluators';
 import { Engine, Store, FakeAdapter, FakeServices, FULL_CAPS, type FakeReply, type RunRequest, type EngineOptions, type FakeServicesOptions, type HandlerSpec } from '../src/index.ts';
 
 export const BUNDLE_PATH = fileURLToPath(new URL('../../../../docs/v2/pj-gen.workflow.yaml', import.meta.url));
@@ -39,8 +39,8 @@ export function pjgenReply(req: RunRequest, svc: FakeServices): FakeReply {
   }
 }
 
-/** The 20 pjgen.* handlers, faked with the same contract (inputs, outputs, $run writes). */
-export function pjgenHandlers(o: { accessComplete?: () => boolean; repliers?: string[] } = {}): Record<string, HandlerSpec['run']> {
+/** The 23 pjgen.* handlers, faked with the same contract (inputs, outputs, $run writes). */
+export function pjgenHandlers(o: { accessComplete?: () => boolean; repliers?: string[]; ux?: { web: boolean; calls: string[] } } = {}): Record<string, HandlerSpec['run']> {
   return {
     'pjgen.cadrage.applyReply': (c) => {
       const prev = (c.run('messages') as any)?.cadrage ?? [];
@@ -74,6 +74,19 @@ export function pjgenHandlers(o: { accessComplete?: () => boolean; repliers?: st
     'pjgen.github.issueRepliers': (c) => ({ pass: (o.repliers ?? ['author']).includes(String(c.inputs.actor)) }),
     'pjgen.checks.taskDag': () => ({ pass: true }),
     'pjgen.checks.auditCommits': () => ({ pass: true }),
+    // UX loop: no web page by default (the loop is skipped), like a CLI or an API
+    'pjgen.ux.appStart': (c) => {
+      o.ux?.calls.push(c.inputs.probe ? 'probe' : 'start');
+      if (!o.ux?.web) return { output: { web: false, url: null, reason: 'pas de page web' } };
+      const out = { web: true, url: 'http://localhost:5173', reason: 'page web', memory_key: `ux-${c.runId.slice(0, 8)}` };
+      return c.inputs.probe ? { output: out, run: { ux_grid: PJGEN_UX_RUBRIC, ux_best_head: 'h0' } } : { output: out };
+    },
+    'pjgen.ux.settle': (c) => {
+      const v = c.inputs.verdict as any;
+      o.ux?.calls.push(`settle#${c.inputs.round}:${v?.ratchet ?? '-'}:${v?.pass ?? '-'}`);
+      return {};
+    },
+    'pjgen.ux.appStop': () => { o.ux?.calls.push('stop'); return {}; },
   };
 }
 

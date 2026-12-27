@@ -81,4 +81,7 @@ n'est chargé (`deps.v2` n'est pas construit).
 - **5d — adaptateur `claude-cli` (garde claude-core, jeton partagé)** à la place de
   `runnerAdapter.ts`. Il faut d'abord que ses événements alimentent step_runs et les
   journaux.
-- **5e — `build_full`**, puis le flux `issue`, puis le cadrage.
+- **5e — `build_full`**, puis le flux `issue`, puis le cadrage. `build_full` contient la boucle UX
+  (2026-12-27) : ses handlers `pjgen.ux.*` sont déjà implémentés et testés dans le pont, mais
+  le pont doit encore donner aux sessions du testeur le serveur MCP navigateur de la politique
+  `ux_browser` (Playwright headless, comme `ux/boucle.sh`).

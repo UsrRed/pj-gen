@@ -98,6 +98,7 @@ export async function buildContainer(config: Config, overrides: ContainerOverrid
   notifier.attach(bus);
   const appRunner = new AppRunner(deps);
   appRunner.sweepOrphans();
+  deps.v2?.useAppRunner(appRunner);
   const lan = new LanExposure(config.port, config.host);
   // A shell that ends is usually a finished `claude auth login`: re-check now rather than
   // waiting for the 6-hourly recheck, so builds stop being refused for a stale "KO".

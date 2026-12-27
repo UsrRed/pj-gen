@@ -8,7 +8,7 @@ import { toolLess, readOnly, isolated, safeDirect, safeTainted, externalGate, ha
 
 export const SPECIAL = new Set(['$end', '$fail', '$park', '$next', '$continue', '$break']);
 export const RUN_FIELDS = new Set(['id', 'tasks', 'stack', 'messages', 'access_inventory', 'history', 'head_sha',
-  'project', 'open_micro_requests', 'tasks_summary', 'terminal_step']);
+  'project', 'open_micro_requests', 'tasks_summary', 'terminal_step', 'ux_grid', 'ux_best_head']);
 export const LOOP_FIELDS = new Set(['round', 'max_rounds', 'first', 'last', 'retrying']);
 export const GATE_OUTPUTS = new Set(['action', 'text', 'actor', 'at']);
 // Builtins provided by the engine (WORKFLOW-FORMAT.md § Builtins).

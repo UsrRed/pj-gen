@@ -18,11 +18,12 @@ import { writeTasksJson } from '../pipeline/steps.js';
 import { verifyStack, type VerifyKind } from '../pipeline/verify.js';
 import { auditCommits } from '../pipeline/attribution.js';
 import { profileFor } from '../pipeline/sizing.js';
-import { fixVerifyPrompt, implementTaskPrompt, requestFixPrompt } from '../prompts/steps.js';
+import { fixVerifyPrompt, implementTaskPrompt, requestFixPrompt, uxFixPrompt, uxScenariosPrompt } from '../prompts/steps.js';
+import type { AppRunner } from '../preview/appRunner.js';
 import { toMicroDto, toTaskDto } from '../db/repos/index.js';
 import { PjgenRunnerAdapter, type CallLabel } from './runnerAdapter.js';
 import { Engine, Store, HandlerError, type CoreServices, type HandlerSpec, type PromptBuilder, type RunRow } from '../../../v2/packages/engine/src/index.ts';
-import { EVALUATORS } from '../../../v2/packages/evaluators/src/index.ts';
+import { EVALUATORS, PJGEN_UX_RUBRIC } from '../../../v2/packages/evaluators/src/index.ts';
 import { WorkflowStore, BUNDLE_PATH, BUILDERS_FILE } from './workflows.js';
 
 const pexec = promisify(execFile);
@@ -33,7 +34,36 @@ export { BUNDLE_PATH };
 const MIGRATED = [
   'pjgen.tasks.markDone', 'pjgen.micro.openRequests', 'pjgen.micro.writeCheck', 'pjgen.micro.settleCheck',
   'pjgen.micro.settleForProject', 'pjgen.checks.auditCommits',
+  'pjgen.ux.appStart', 'pjgen.ux.settle', 'pjgen.ux.appStop',
 ];
+
+/** How long the app may take to announce its URL (first run installs dependencies). */
+export const UX_APP_START_MS = Number(process.env.PJGEN_UX_APP_START_MS ?? 180_000);
+
+/** ux/grille.md of pj-gen, made generic (its S2/S4 are pj-gen's own scenarios). */
+function uxGrid(): typeof PJGEN_UX_RUBRIC & { text?: string } {
+  const f = path.join(path.dirname(BUNDLE_PATH), '..', '..', 'ux', 'grille.md');
+  let text: string | undefined;
+  try {
+    text = fs.readFileSync(f, 'utf8').replace(/\(S2, S4\)/g, '(parcours principal)');
+  } catch {
+    text = undefined;
+  }
+  return { ...PJGEN_UX_RUBRIC, text };
+}
+
+/** A web page answers on the app's URL (not a JSON API, not a CLI). */
+async function servesHtml(url: string): Promise<{ ok: boolean; reason: string }> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15_000), redirect: 'follow' });
+    const type = res.headers.get('content-type') ?? '';
+    await res.body?.cancel().catch(() => undefined);
+    if (!/text\/html/i.test(type)) return { ok: false, reason: `${url} répond ${res.status} en ${type || 'type inconnu'} : pas une page web` };
+    return { ok: true, reason: `${url} sert une page web` };
+  } catch (e) {
+    return { ok: false, reason: `${url} ne répond pas (${(e as Error).message})` };
+  }
+}
 
 /** Handlers of the bundle that build_micro does not use yet: registered, but refuse to run. */
 const NOT_MIGRATED = [
@@ -88,6 +118,12 @@ export interface RunInfo {
 export class V2Bridge {
   private engines = new Map<string, ProjectEngine>();
   readonly workflows: WorkflowStore;
+  /** Late-bound (built after the bridge in container.ts): launches the app for the UX loop. */
+  private apps: AppRunner | null = null;
+
+  useAppRunner(r: AppRunner): void {
+    this.apps = r;
+  }
 
   constructor(private deps: CoreDeps) {
     this.workflows = new WorkflowStore(deps.config, [...NOT_MIGRATED, ...MIGRATED]);
@@ -328,6 +364,8 @@ export class V2Bridge {
         return requestFixPrompt({ key: task.key, title: task.title }, v.gaps as never, v.stack as StackInfo);
       },
       fixVerifyPrompt: (v) => fixVerifyPrompt(String(v.tail ?? ''), v.stack as StackInfo),
+      uxScenariosPrompt: (v) => uxScenariosPrompt(String(v.spec ?? '')),
+      uxFixPrompt: (v) => uxFixPrompt((v.findings as never) ?? [], typeof v.score === 'number' ? v.score : undefined, v.stack as StackInfo),
     };
   }
 
@@ -464,6 +502,86 @@ export class V2Bridge {
       if (audit.ok) return { pass: true };
       const detail = `audit d'attribution en échec: ${audit.issues.filter((i) => i.level === 'error').map((i) => `${i.sha.slice(0, 8)}: ${i.reason}`).join('; ')}`;
       return { pass: false, detail };
+    };
+
+    // ── UX loop of build_full: the app runs like the Aperçu tab (AppRunner) ──
+    const git = (...args: string[]) => pexec('git', ['-C', workspace, ...args], { maxBuffer: 8 << 20 }).then((r) => r.stdout.trim());
+    out['pjgen.ux.appStart'] = async (c) => {
+      const probe = c.inputs.probe === true;
+      const no = (reason: string) => {
+        bus.emitTransient('app.log', projectId, { lines: [`[ux] pas de boucle UX : ${reason}`] });
+        return { output: { web: false, url: null, reason } };
+      };
+      const row = repos.projects.byId(projectId);
+      const stack = row ? (repos.projects.stackOf(row) as StackInfo | null) : null;
+      if (!this.apps) return no('lanceur d’appli indisponible');
+      if (!stack?.run_cmd) return no('aucune commande de lancement (run_cmd)');
+      await this.apps.stop(projectId);
+      try {
+        this.apps.start(projectId, { duringBuild: true });
+      } catch (e) {
+        return no((e as Error).message);
+      }
+      const url = await this.apps.waitForUrl(projectId, UX_APP_START_MS);
+      const html = url ? await servesHtml(url) : { ok: false, reason: 'l’appli n’annonce aucune URL locale (http://localhost:<port>)' };
+      if (!html.ok || probe) await this.apps.stop(projectId);
+      if (!html.ok) return no(html.reason);
+      bus.emitTransient('app.log', projectId, { lines: [`[ux] ${html.reason}${probe ? ' — boucle UX' : ''}`] });
+      if (!probe) return { output: { web: true, url, reason: html.reason } };
+      // the evaluator keeps its screenshots under .pjgen/ux in the workspace: never committed
+      try {
+        const exclude = path.join(workspace, '.git', 'info', 'exclude');
+        const cur = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
+        if (!cur.split('\n').includes('.pjgen/')) fs.appendFileSync(exclude, `${cur && !cur.endsWith('\n') ? '\n' : ''}.pjgen/\n`);
+      } catch {
+        /* no .git/info: nothing to protect */
+      }
+      // one ratchet memory per build: never compared with an earlier iteration's screens
+      return { output: { web: true, url, reason: html.reason, memory_key: `ux-${c.runId.slice(0, 8)}` }, run: { ux_grid: uxGrid(), ux_best_head: config.fakeCli ? null : await ws.headSha(workspace) } };
+    };
+
+    out['pjgen.ux.appStop'] = async () => {
+      await this.apps?.stop(projectId);
+      return {};
+    };
+
+    out['pjgen.ux.settle'] = async (c) => {
+      await this.apps?.stop(projectId);
+      const v = c.inputs.verdict as { pass?: boolean; score_100?: number; ratchet?: string; detail?: string; synthese?: string; findings?: { severity?: string; message: string }[] } | undefined;
+      const round = Number(c.inputs.round ?? 1);
+      const best = c.run('ux_best_head') as string | null | undefined;
+      const lines: string[] = [];
+      let reverted = false;
+      if (v?.ratchet === 'rejected' && best && !config.fakeCli) {
+        // the previous fix made things worse: undo its commits (new commits, history untouched)
+        const range = `${best}..HEAD`;
+        const count = Number(await git('rev-list', '--count', range).catch(() => '0'));
+        if (count > 0) {
+          try {
+            await git('revert', '--no-edit', '--no-commit', range);
+            await git('commit', '-m', `revert: ux round ${round} rejected by the ratchet`);
+            reverted = true;
+          } catch (e) {
+            await git('revert', '--abort').catch(() => undefined);
+            lines.push(`[ux] annulation impossible (${(e as Error).message.slice(0, 200)}) — corrections gardées`);
+          }
+        }
+      }
+      const score = typeof v?.score_100 === 'number' ? `${v.score_100}/100` : 'non noté';
+      const status = !v ? 'non évalué' : v.pass ? 'seuil atteint' : reverted ? 'tour rejeté, corrections annulées' : v.ratchet === 'rejected' ? 'tour rejeté' : 'sous le seuil';
+      lines.unshift(`[ux] tour ${round} : ${score} — ${status}`);
+      bus.emitTransient('app.log', projectId, { lines });
+      if (v) {
+        const findings = (v.findings ?? []).slice(0, 20).map((f) => `- [${f.severity ?? '?'}] ${f.message}`).join('\n');
+        const report = `# Rapport UX\n\nBoucle UX de pj-gen (testeur navigateur desktop + mobile, juge sans le code, seuil 90).\n\n` +
+          `- Tour : ${round}\n- Score : ${score}\n- Résultat : ${status}${v.detail ? ` (${v.detail})` : ''}\n\n` +
+          `${v.synthese ? `## Synthèse\n\n${v.synthese}\n\n` : ''}## Constats\n\n${findings || '- aucun'}\n`;
+        ws.writeFile(workspace, 'docs/UX_REPORT.md', report);
+        await ws.commitAll(workspace, `docs: ux report round ${round} (${score})`);
+        bus.emit('artifact.updated', projectId, { path: 'docs/UX_REPORT.md' });
+      }
+      const keep = v && (v.ratchet === 'first' || v.ratchet === 'kept' || reverted);
+      return keep && !config.fakeCli ? { run: { ux_best_head: await ws.headSha(workspace) } } : {};
     };
     return out;
   }

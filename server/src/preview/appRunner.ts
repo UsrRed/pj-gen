@@ -70,12 +70,13 @@ export class AppRunner {
     }));
   }
 
-  start(projectId: string): AppStateDto {
+  /** `duringBuild`: the UX loop of the build itself launches the app (v2 engine, pjgen.ux.appStart). */
+  start(projectId: string, opts: { duringBuild?: boolean } = {}): AppStateDto {
     const { repos } = this.deps;
     if (this.apps.has(projectId)) throw new Error('L’application tourne déjà — arrête-la d’abord.');
     const row = repos.projects.byId(projectId);
     if (!row) throw new Error('Projet introuvable');
-    if (row.status === 'building' || row.status === 'deploying') {
+    if (!opts.duringBuild && (row.status === 'building' || row.status === 'deploying')) {
       throw new Error('Impossible de lancer l’aperçu pendant une construction ou un déploiement.');
     }
     const stack = repos.projects.stackOf(row) as StackInfo | null;
@@ -141,6 +142,18 @@ export class AppRunner {
 
     this.emitStatus(projectId, app);
     return this.state(projectId);
+  }
+
+  /** Local URL the app announced on its output, or null if it exits or stays silent until the deadline. */
+  async waitForUrl(projectId: string, timeoutMs: number): Promise<string | null> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const app = this.apps.get(projectId);
+      if (!app) return null;
+      if (app.url) return app.url;
+      if (Date.now() >= deadline) return null;
+      await new Promise((r) => setTimeout(r, 250));
+    }
   }
 
   async stop(projectId: string): Promise<void> {

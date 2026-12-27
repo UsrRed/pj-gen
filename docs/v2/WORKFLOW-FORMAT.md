@@ -110,7 +110,7 @@ suivante), `inputs`, `outputs`, `next`, `on_failure`, `budget`, `retry`, `timeou
   | `$config.x` | réglage hôte déclaré dans `config` | bundle |
   | `$loop.round / max_rounds / first / last / retrying` | compteur de la boucle englobante (1-based ; `retrying` = round > 1) | corps de `loop` |
   | `$item` | élément courant d'un `foreach`, ou d'un quantificateur dans `where` (le plus proche gagne) | `foreach`, `where` |
-  | `$run.x` | contexte fourni par l'hôte : `id, tasks, stack, messages, access_inventory, history, head_sha, project, open_micro_requests, tasks_summary, terminal_step` | partout |
+  | `$run.x` | contexte fourni par l'hôte : `id, tasks, stack, messages, access_inventory, history, head_sha, project, open_micro_requests, tasks_summary, terminal_step, ux_grid, ux_best_head` | partout |
 
   Les sorties d'un gate sont `action`, `text`, `actor`, `at`, plus les champs de
   son `input_schema` inline.

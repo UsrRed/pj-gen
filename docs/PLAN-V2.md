@@ -183,6 +183,20 @@ Fait avant qwen + banc (demande du user) ; section « Atelier » de l'appli exis
 - [ ] Reste : éditeur visuel (glisser/déposer) au lieu du YAML, passage de la boucle UX
       à 90 %, suivi en direct par SSE au lieu du rafraîchissement
 
+### Boucle UX des projets générés (branche `v2/ux-loop`, 2026-12-27)
+Demande du user : « que des applis de qualité » — si l'appli sert une page web, la boucle UX tourne.
+- [x] `build_full` (après le contrôle des demandes, avant la doc) : `ux_probe` lance l'appli comme
+      l'Aperçu (`run_cmd`, `AppRunner`) ; une page HTML sur l'URL locale annoncée → boucle, sinon
+      (CLI, API JSON, pas de `run_cmd`) rien. `ux_scenarios` tire les scénarios desktop/mobile de la
+      SPEC ; `ux_rounds` (3 tours max) : appli relancée, `ux_judge` (testeur navigateur, juge sans le
+      code, grille `ux/grille.md`, seuil 90, médiane de 3), `ux_settle` (rapport `docs/UX_REPORT.md`,
+      cliquet : un tour qui régresse → `git revert` des corrections), `ux_fix` d'après les constats.
+      Ne bloque jamais la construction. Réglage `ux_loop` (vrai par défaut).
+- [x] Tests : 4 moteur (`ux-loop.test.ts` : correction, tour rejeté, 3 tours max, pas de page web,
+      désactivé), 3 serveur (`v2ux.test.ts` : vraie appli HTML, API JSON, CLI, revert du cliquet)
+- [ ] Ne tourne qu'une fois `build_full` migré (5e) ; il faudra alors passer le serveur MCP
+      navigateur (politique `ux_browser`) aux sessions du pont
+
 ### Étapes suivantes
 - [ ] Migration pj-gen — **décision du 2026-12-27** : le moteur utilisera le jeton
       Claude partagé de l'infra (`infra claude jeton`, `CLAUDE_CODE_OAUTH_TOKEN`), via

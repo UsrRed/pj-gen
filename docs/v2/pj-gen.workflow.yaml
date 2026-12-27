@@ -39,6 +39,7 @@ config:
   github_auto_mode:     { type: boolean, default: false }
   github_private:       { type: boolean, default: false }
   issue_poll_interval:  { type: string, default: 5m }
+  ux_loop:              { type: boolean, default: true, description: "boucle UX des projets générés qui servent une page web (build_full)" }
 
 # ── Code impératif restant (handlers) ─────────────────────────────────────────────
 # Inventaire honnête : ce que le format délègue encore à du TypeScript nommé.
@@ -65,6 +66,9 @@ handlers:
   pjgen.github.issueRepliers:    { does: "qui peut répondre : tout le monde (privé) ; auteur, propriétaire, utilisateurs de confiance (public)", source: github/issuePoller.ts }
   pjgen.checks.taskDag:          { does: "checkTaskDag(+Append) : doublons, dépendances inconnues, cycles, phase ; nombre de tâches dans les bornes du profil", source: pipeline/steps.ts }
   pjgen.checks.auditCommits:     { does: "audit d'attribution des commits", source: pipeline/steps.ts }
+  pjgen.ux.appStart:             { does: "lance l'appli comme l'aperçu (stack.run_cmd, AppRunner) ; web = une page HTML répond sur l'URL locale annoncée ; probe : relève la grille et HEAD puis arrête", source: v2/bridge.ts, writes_run: [ux_grid, ux_best_head] }
+  pjgen.ux.settle:               { does: "arrête l'appli ; cliquet : tour rejeté → git revert des corrections depuis le meilleur tour ; docs/UX_REPORT.md + commit", source: v2/bridge.ts, effects: workspace, writes_run: [ux_best_head] }
+  pjgen.ux.appStop:              { does: "arrête l'appli lancée pour la boucle UX (idempotent)", source: v2/bridge.ts }
 
 # ── Politiques d'outils et de sandbox ─────────────────────────────────────────────
 policies:
@@ -111,6 +115,16 @@ policies:
     permissions: guarded
     sandbox: host_user
     description: "garde claude-core workshop (acceptEdits, Bash) dans l'environnement de l'app"
+  # Testeur de la boucle UX : rien que le navigateur headless (MCP Playwright), qui
+  # n'ouvre que l'URL locale de l'appli lancée. ÉCART 5e : le pont doit encore passer
+  # ce serveur MCP aux sessions (aujourd'hui seulement dans ux/boucle.sh).
+  ux_browser:
+    tools: none
+    network: { mode: default }
+    sandbox: host_user
+    mcp:
+      - server: navigateur
+    description: "MCP Playwright seul (navigateur headless, desktop et mobile)"
   workshop_worktree:
     tools: workshop
     bash: true
@@ -151,6 +165,14 @@ schemas:
         signals:
           type: array
           items: { enum: [prompt_injection, exfiltration, secrets_request, suspicious_network, privilege_escalation, ci_change, attribution_change, history_rewrite, other] }
+  ux_scenarios:
+    inline:
+      type: object
+      required: [desktop, mobile]
+      additionalProperties: false
+      properties:
+        desktop: { type: string, description: "scénarios S1… en Markdown : parcours principaux de la SPEC" }
+        mobile:  { type: string, description: "scénarios M1… en Markdown, viewport 390×844" }
   security_decision:
     inline: { type: object, properties: { notes: { type: string } }, additionalProperties: false }
   deploy_notes:
@@ -651,6 +673,96 @@ workflows:
             inputs:
               verdict: { ref: $steps.request_audit.output.verdict, optional: true }
             effects: workspace
+
+      # ── Boucle UX (2026-12-27) ─────────────────────────────────────────────────
+      # Seulement si l'appli sert une page web : on la lance comme l'aperçu, un testeur
+      # parcourt les scénarios dans un navigateur (desktop + mobile), un juge sans le
+      # code note la grille ux/grille.md, le code calcule le score (seuil 90, médiane
+      # de 3). Sous le seuil : une session corrige d'après les constats, puis nouveau
+      # tour ; un tour qui régresse est annulé (git revert, cliquet). Au plus 3 tours,
+      # ne bloque jamais la construction : le score final va dans docs/UX_REPORT.md.
+      - id: ux_probe
+        kind: command
+        description: "lance l'appli : page HTML sur une URL locale → boucle UX ; CLI, API JSON, pas de run_cmd → rien"
+        when: { eq: [$config.ux_loop, true] }
+        handler: pjgen.ux.appStart
+        inputs: { probe: { value: true } }
+        outputs:
+          app: { type: json }       # { web, url, reason, memory_key }
+        on_failure: $next
+      - id: ux_scenarios
+        kind: generate
+        when: { eq: [$steps.ux_probe.output.app.web, true] }
+        model: { prefer: ["@sonnet"], override: $params.profile.models.ux_scenarios, requires: { json_strict: true } }
+        policy: no_tools
+        prompt: { builder: pjgen.prompts.uxScenariosPrompt, vars: { spec: { artifact: spec } } }
+        outputs:
+          scenarios: { schema: ux_scenarios }
+        budget: { max_turns: 4, max_duration: 5m }
+        on_failure: $next
+      - id: ux_rounds
+        kind: loop
+        when: { exists: $steps.ux_scenarios.output.scenarios }
+        max_rounds: 3
+        until:
+          any:
+            - { eq: [$steps.ux_check.output.verdict.pass, true] }
+            - { ne: [$steps.ux_app.output.app.web, true] }
+        on_exhausted: $next
+        body:
+          - id: ux_app
+            kind: command
+            handler: pjgen.ux.appStart
+            inputs: { probe: { value: false } }
+            outputs:
+              app: { type: json }
+          - id: ux_check
+            kind: evaluate
+            when: { eq: [$steps.ux_app.output.app.web, true] }
+            use: ux_judge             # @pjgen/evaluators : testeur, juge(s), comparatif, cliquet
+            model: { prefer: ["@sonnet"], override: $params.profile.models.ux_judge, requires: { tools: true, json_strict: true, agentic: long } }
+            inputs:
+              url: $steps.ux_app.output.app.url
+              scenarios: $steps.ux_scenarios.output.scenarios
+              profiles: { value: [desktop, mobile] }
+              grid: $run.ux_grid
+              threshold: { value: 0.9 }
+              memory_key: $steps.ux_probe.output.app.memory_key   # un cliquet par construction
+              tester_policy: { value: ux_browser }
+            outputs:
+              verdict: { type: verdict }   # pass, score, score_100, findings, ratchet, regressions…
+            budget: { max_duration: 90m, scale: $params.profile.cap_multiplier }
+            retry: { max_attempts: 1 }
+            on_failure: $break
+          - id: ux_settle
+            kind: command
+            when: { eq: [$steps.ux_app.output.app.web, true] }
+            handler: pjgen.ux.settle
+            inputs:
+              verdict: { ref: $steps.ux_check.output.verdict, optional: true }
+              round: $loop.round
+            effects: workspace
+          - id: ux_fix
+            kind: agent
+            when:
+              all:
+                - { lt: [$loop.round, $loop.max_rounds] }
+                - { eq: [$steps.ux_app.output.app.web, true] }
+                - { ne: [$steps.ux_check.output.verdict.pass, true] }
+            model: { prefer: ["@sonnet"], override: $params.profile.models.polish, requires: { tools: true, agentic: long } }
+            policy: workshop
+            prompt:
+              builder: pjgen.prompts.uxFixPrompt
+              vars: { findings: $steps.ux_check.output.verdict.findings, score: $steps.ux_check.output.verdict.score_100, stack: $run.stack }
+            effects: workspace
+            evaluators: [{ use: verify_stack, with: { kinds: { value: [test, build] } } }]
+            budget: { max_turns: 80, max_duration: 30m, scale: $params.profile.cap_multiplier, on_exceeded: wrap_up }
+            retry: { max_attempts: 1 }
+            on_failure: $continue
+      - id: ux_cleanup
+        kind: command
+        when: { eq: [$steps.ux_probe.output.app.web, true] }
+        handler: pjgen.ux.appStop
 
       - id: docs
         kind: agent
