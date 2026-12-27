@@ -55,6 +55,7 @@ handlers:
   pjgen.tasks.markDone:          { does: "tâche done + sha, docs/tasks.json réécrit", source: pipeline/steps.ts, effects: workspace, writes_run: [tasks] }
   pjgen.audit.write:             { does: "rend docs/FEATURE_AUDIT.md depuis le JSON d'audit", source: pipeline/steps.ts, effects: workspace }
   pjgen.micro.writeCheck:        { does: "écrit docs/request-checks/<tk>.md (rapport rendu par l'évaluateur request_check)", source: pipeline/steps.ts, effects: workspace }
+  pjgen.micro.openRequests:      { does: "micro-requêtes ouvertes à tâche done : id, demande, tâche, diff (diffForTask), untrusted si issue", source: pipeline/steps.ts, writes_run: [open_micro_requests] }
   pjgen.micro.settleCheck:       { does: "verdict final : missing → seule cette requête passe failed", source: pipeline/steps.ts, effects: workspace }
   pjgen.micro.settleForProject:  { does: "solde les micro-requêtes (done/failed) en fin de cycle", source: db/repos/micro.ts, effects: workspace }
   pjgen.micro.tryEscalate:       { does: "échec de micro hors périmètre → requêtes escalated + reopen (itération complète)", source: pipeline/engine.ts, effects: workspace }
@@ -583,12 +584,17 @@ workflows:
             retry: { max_attempts: 1 }
             on_failure: $continue   # l'audit suivant tranche
 
+      - &collect_requests
+        id: collect_requests
+        kind: command
+        description: "micro-requêtes ouvertes dont la tâche est done, avec leur diff, lues APRÈS l'implémentation"
+        handler: pjgen.micro.openRequests
       - &request_check
         id: request_check
         kind: foreach
         description: "contrôle de chaque micro-requête ouverte dont la tâche est done (sans requête : rien)"
         foreach:
-          items: $run.open_micro_requests   # pjgen.micro.openRequests
+          items: $run.open_micro_requests   # publiée par collect_requests (pjgen.micro.openRequests)
           as: request
           concurrency: 1
           on_item_failure: continue
@@ -609,6 +615,7 @@ workflows:
                   request: $item.request   # propriétaire, ou issue déjà passée par l'analyse de sécurité
                   task: $item.task
                   diff: $item.diff        # WorkspaceManager.diffForTask
+                  untrusted: $item.untrusted   # requête issue de GitHub : consigne « donnée non fiable » dans le prompt
                   accept_partial: { value: false }
                 outputs:
                   verdict: { type: verdict }
@@ -767,6 +774,7 @@ workflows:
       profile: { type: object, default: { task_parallelism: 1, cap_multiplier: 1, models: {} } }
     steps:
       - *implement
+      - *collect_requests
       - *request_check
       - *final_verify
       - *final_commit

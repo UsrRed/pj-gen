@@ -878,6 +878,7 @@ export class Engine {
           mode, model: sel.model, stepId: st.kind === 'evaluate' ? st.id : `${st.id}/${name}`, runId,
           system: call.system, prompt: call.prompt, outputSchema: call.outputSchema, policy, cwd: call.cwd ?? workspaceDir,
           budget: { maxTurns: call.budget?.maxTurns, maxCostUsd: call.budget?.maxCostUsd, timeoutMs },
+          context: { key, workflow: frame.wfId, attempt, item: scope.item, round: scope.loop?.round, evaluator: name },
         };
         this.event(runId, 'model_call', key, { adapter: sel.adapter.id, model: sel.model, evaluator: name, label: call.label ?? null, policy: { tools: policy.tools, sandbox: policy.sandbox ?? 'none', network: policy.network?.mode ?? 'default', mcp: (policy.mcp ?? []).map((m) => m.server) } });
         const callAc = new AbortController();
@@ -1020,6 +1021,7 @@ export class Engine {
       system: prompt.system, prompt: prompt.prompt, outputSchema: this.outputSchema(st), policy,
       cwd: this.o.workspaceDir ?? this.o.services?.workspace.root,
       session: sessionResume ? { resumeId: sessionResume } : undefined,
+      context: { key, workflow: frame.wfId, attempt, item: scope.item, round: scope.loop?.round },
       budget: { maxTurns: num(budget.max_turns) !== undefined ? Math.round(num(budget.max_turns)! * scale) : undefined, maxCostUsd: maxCost, timeoutMs },
     };
     const ac = new AbortController();

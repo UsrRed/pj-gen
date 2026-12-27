@@ -33,6 +33,11 @@ export interface RunRequest {
   session?: { resumeId?: string; fork?: boolean };
   budget: { maxTurns?: number; maxTokens?: number; maxCostUsd?: number; timeoutMs: number };
   schemaRetries?: number;
+  /**
+   * Where the call comes from, for the host's bookkeeping (logs, usage, task labels).
+   * Never part of the prompt; an adapter must not change its behaviour on it.
+   */
+  context?: { key: string; workflow: string; attempt: number; item?: unknown; round?: number; evaluator?: string };
 }
 
 export interface Usage { input: number; output: number; cacheRead: number; cacheCreation: number }

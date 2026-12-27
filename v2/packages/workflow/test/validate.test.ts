@@ -20,7 +20,7 @@ test('pj-gen.workflow.yaml is valid', () => {
   const r = check(SRC);
   assert.deepEqual(r.errors, []);
   assert.equal(r.stats.workflows, 6);
-  assert.equal(r.stats.handlers, 19);
+  assert.equal(r.stats.handlers, 20);
 });
 
 const MUTATIONS: [string, string, string, RegExp][] = [

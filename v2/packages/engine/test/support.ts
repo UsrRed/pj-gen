@@ -39,7 +39,7 @@ export function pjgenReply(req: RunRequest, svc: FakeServices): FakeReply {
   }
 }
 
-/** The 19 pjgen.* handlers, faked with the same contract (inputs, outputs, $run writes). */
+/** The 20 pjgen.* handlers, faked with the same contract (inputs, outputs, $run writes). */
 export function pjgenHandlers(o: { accessComplete?: () => boolean; repliers?: string[] } = {}): Record<string, HandlerSpec['run']> {
   return {
     'pjgen.cadrage.applyReply': (c) => {
@@ -61,6 +61,7 @@ export function pjgenHandlers(o: { accessComplete?: () => boolean; repliers?: st
     },
     'pjgen.audit.write': () => ({}),
     'pjgen.micro.writeCheck': () => ({}),
+    'pjgen.micro.openRequests': (c) => ({ run: { open_micro_requests: (c.run('open_micro_requests') as any[]) ?? [] } }),
     'pjgen.micro.settleCheck': () => ({}),
     'pjgen.micro.settleForProject': () => ({}),
     'pjgen.micro.tryEscalate': () => ({}),
