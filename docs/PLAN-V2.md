@@ -147,7 +147,7 @@ Code dans `v2/` (monorepo npm workspaces, Node 22, TypeScript exécuté directem
 - [ ] Hors périmètre : vraie boucle UX (quota), brancher `request_check`/`ux_judge` dans
       `pj-gen.workflow.yaml` (migration)
 
-### Étape 5a — Migration du flux micro (branche `v2/etape-5`, 2026-12-28)
+### Étape 5a — Migration du flux micro (branche `v2/etape-5`, 2026-12-27)
 - [x] Plan par morceaux derrière un drapeau, comportement observable identique :
       `docs/v2/MIGRATION.md` (écarts connus, suite 5b–5e)
 - [x] `PJGEN_ENGINE_V2=micro` : `build_micro` exécuté par le moteur (`server/src/v2/`),

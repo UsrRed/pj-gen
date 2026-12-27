@@ -5,7 +5,7 @@ On la fait donc par morceaux (motif « figuier étrangleur »). Chaque morceau r
 partie de la boucle d'étapes codée en dur, derrière un drapeau, et garde **exactement**
 le comportement observable : step_runs, statuts, issues GitHub, transitions de projet.
 
-## Étape 5a — flux micro (branche `v2/etape-5`, 2026-12-28)
+## Étape 5a — flux micro (branche `v2/etape-5`, 2026-12-27)
 
 `PJGEN_ENGINE_V2=micro` : le cycle court d'une micro-modification (implement_task →
 request_check → final_verify) passe par le workflow `build_micro` de
