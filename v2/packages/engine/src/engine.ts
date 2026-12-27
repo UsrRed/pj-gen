@@ -13,7 +13,8 @@ import {
   validateBundle, safeDirect, safeTainted, permissionsOk, toolLess, hasSecrets, CORE_BUILTINS,
   type Bundle, type Step, type Workflow, type Policy, type Next, type ModelSel, type Budget, type Retry,
 } from '@pjgen/workflow';
-import type { ModelAdapter, RunRequest, Failure, FailureKind, Capabilities, AdapterEvent } from './adapter.ts';
+import type { ModelAdapter, RunRequest, RunOutcome, Failure, FailureKind, Capabilities, AdapterEvent } from './adapter.ts';
+import { EvalStop, findingsText, localExec, type EvalContext, type EvalResult, type EvaluatorImpl, type ExecFn } from './evaluator.ts';
 import type { HandlerCtx, HandlerResult, HandlerSpec, HandlerFn, PromptBuilder } from './handlers.ts';
 import { coreBuiltins, type CoreServices } from './builtins.ts';
 import { Store, type RunRow, type RunStatus, type StepRow, type GateRow } from './store.ts';
@@ -37,6 +38,10 @@ export interface EngineOptions {
   handlers?: Record<string, HandlerSpec | HandlerFn>;
   prompts?: Record<string, PromptBuilder>;
   services?: CoreServices;
+  /** evaluator implementations, by `impl` name (@pjgen/evaluators) */
+  evaluators?: Record<string, EvaluatorImpl>;
+  /** command runner of evaluators (default: local argv, no shell); a host may sandbox it */
+  exec?: ExecFn;
   /** cwd of agentic sessions (default: services.workspace.root) */
   workspaceDir?: string;
   config?: Record<string, unknown>;
@@ -80,6 +85,12 @@ class Suspend {
   readonly status: RunStatus;
   readonly wakeAt: number | null;
   constructor(status: RunStatus, wakeAt: number | null = null) { this.status = status; this.wakeAt = wakeAt; }
+}
+
+/** A human abandoned the run (guard gate): ends the whole run, whatever on_failure says. */
+class RunAbandoned {
+  readonly message: string;
+  constructor(message: string) { this.message = message; }
 }
 
 interface Frame {
@@ -149,6 +160,8 @@ export class Engine {
     this.prompts = o.prompts ?? {};
     const missing = [...this.referencedHandlers()].filter((h) => !this.handlers.has(h));
     if (missing.length) throw new Error(`handlers not registered: ${missing.join(', ')}`);
+    const impls = Object.values(o.bundle.evaluators ?? {}).map((e) => e.impl).filter((x): x is string => !!x && !o.evaluators?.[x]);
+    if (impls.length) throw new Error(`evaluators not registered: ${[...new Set(impls)].join(', ')}`);
     this.store.putBundle(this.latestSha, o.bundle, Date.now());
   }
 
@@ -251,6 +264,7 @@ export class Engine {
         }
         return this.finish(runId, 'failed', `transition to unknown step ${r}`);
       } catch (e) {
+        if (e instanceof RunAbandoned) return this.finish(runId, 'failed', e.message);
         if (e instanceof Suspend) {
           this.store.updateRun(runId, { status: e.status, wake_at: e.wakeAt }, this.now());
           this.event(runId, `run_${e.status}`, null, e.wakeAt ? { wake_at: e.wakeAt } : undefined);
@@ -597,12 +611,33 @@ export class Engine {
       if (st.resume?.mode === 'session' && row.session_id) resumedSession = row.session_id;
     }
     let lastFailure: Failure | null = row?.failure ?? null;
+    // a parked step waiting for a human decision (guard suspect, uncertain evaluator)
+    if (row?.status === 'parked' && row.failure?.gate?.key) {
+      const f = row.failure as Failure;
+      const g = this.store.getGateByKey(runId, f.gate!.key!);
+      if (!g || g.status === 'open') throw new Suspend('waiting');
+      const act = g.answer.action;
+      const plain: Failure = { ...f, gate: undefined };
+      this.event(runId, 'gate_resolved', key, { gate: g.id, kind: f.gate!.kind, action: act });
+      if (act === 'accept') return this.succeed(st, frame, ctx, key, runId, f.gate!.output ?? {}, 0);
+      if (act === 'reject') return this.failStep(st, frame, ctx, key, runId, plain, 0);
+      if (act === 'abandon') {
+        this.failStep(st, frame, ctx, key, runId, { ...plain, message: `abandoned by a human: ${f.message}` }, 0);
+        throw new RunAbandoned(`${st.id}: abandoned by a human after: ${f.message}`);
+      }
+      // retry / lift: one more attempt, fresh session, the failure (findings) fed back
+      attempt = row.attempt + 1;
+      lastFailure = plain;
+      resumedSession = null;
+    }
     for (;;) {
       this.putStep(runId, key, st, { status: 'running', attempt, resumes, failure: lastFailure, session_id: resumedSession ?? row?.session_id ?? null });
       this.event(runId, 'step_started', key, { attempt, kind: st.kind, ...(resumedSession ? { resume_session: resumedSession } : {}) });
       const o = await this.attempt(st, frame, ctx, key, runId, attempt, lastFailure, row, resumedSession);
       if (o.ok) return this.succeed(st, frame, ctx, key, runId, o.output, o.cost, o.target);
-      const f = o.failure;
+      let f = o.failure;
+      if (f.guard?.class === 'suspect' && !f.gate) f = { ...f, gate: { kind: 'guard_suspect', actions: ['lift', 'abandon'] } };
+      if (f.gate) return this.parkOnGate(st, frame, key, runId, attempt, resumes, f, o.cost);
       if (f.kind === 'rate_limit' && (this.bundle.defaults?.on_rate_limit ?? 'park') === 'park') {
         this.putStep(runId, key, st, { status: 'parked', attempt, resumes, failure: f, cost: o.cost });
         this.event(runId, 'step_parked', key, { reset_at: f.resetAt ?? null });
@@ -667,6 +702,8 @@ export class Engine {
       if (policy.sandbox === 'container' && !this.o.containerSandbox) return { ok: false, failure: fail('policy_violation', 'policy requires a container sandbox and none is configured'), cost };
     }
 
+    if (st.kind === 'evaluate' && st.clears_taint && !toolLess(this.evaluatorPolicy(st, st.use!)))
+      return { ok: false, failure: fail('policy_violation', 'a security analysis (clears_taint) must run without any tool'), cost };
     let output: any;
     if (isModel) {
       const r = await this.effect(st, frame, ctx, key, runId, scope, async (idemKey) => {
@@ -682,11 +719,13 @@ export class Engine {
         if (!h.ok) return { ok: false, failure: h.failure, cost };
       }
     } else if (st.kind === 'evaluate') {
-      const ev = this.bundle.evaluators?.[st.use!];
-      const h = await this.runHandler(ev!.handler!, run, frame, key, st, attempt, inputs.values, undefined, stepStart, undefined, ctx.item);
-      if (!h.ok) return { ok: false, failure: h.failure, cost };
+      const r = await this.runEvaluator(st.use!, st, frame, ctx, key, runId, attempt, undefined, stepStart, inputs.values, scope);
+      cost += r.cost;
+      if (!r.ok) return { ok: false, failure: r.failure, cost };
+      const v = r.result;
       const name = Object.keys(st.outputs ?? {})[0] ?? 'verdict';
-      output = { [name]: { pass: h.result.pass === true, detail: h.result.pass ? undefined : h.result.detail } };
+      output = { [name]: { ...(v.data ?? {}), pass: v.verdict === 'pass', verdict: v.verdict, score: v.score, findings: v.findings, detail: v.verdict === 'pass' ? undefined : v.detail } };
+      this.event(runId, 'evaluator', key, { use: st.use, verdict: v.verdict, pass: v.verdict === 'pass', score: v.score ?? null, mode: 'step' });
     } else {
       const r = await this.effect(st, frame, ctx, key, runId, scope, async (idemKey) => {
         const h = await this.runHandler(st.handler!, run, frame, key, st, attempt, inputs.values, undefined, stepStart, idemKey, ctx.item);
@@ -717,13 +756,22 @@ export class Engine {
     // evaluators: the output is visible to their bindings as $steps.<self>.output
     const evScope = this.scope({ ...frame, vars: new Map(frame.vars).set(st.id, { status: 'running', output }) }, ctx, runId);
     for (const e of st.evaluators ?? []) {
-      const ev = this.bundle.evaluators?.[e.use];
       const w = resolveBindings(e.with as any, evScope).values;
-      const h = await this.runHandler(ev!.handler!, run, frame, key, st, attempt, w, output, stepStart, undefined, ctx.item);
-      if (!h.ok) return { ok: false, failure: h.failure, cost };
-      const pass = h.result.pass === true;
-      this.event(runId, 'evaluator', key, { use: e.use, pass, mode: e.mode ?? 'block', ...(pass ? {} : { detail: h.result.detail }) });
-      if (!pass && (e.mode ?? 'block') === 'block') return { ok: false, failure: fail('evaluator_rejected' as FailureKind, `${e.use}: ${h.result.detail ?? 'rejected'}`), cost };
+      const r = await this.runEvaluator(e.use, st, frame, ctx, key, runId, attempt, output, stepStart, w, evScope);
+      cost += r.cost;
+      if (!r.ok) return { ok: false, failure: r.failure, cost };
+      const v = r.result;
+      const mode = e.mode ?? 'block';
+      const pass = v.verdict === 'pass';
+      this.event(runId, 'evaluator', key, { use: e.use, verdict: v.verdict, pass, score: v.score ?? null, mode, ...(pass ? {} : { detail: v.detail, findings: v.findings.slice(0, 20) }) });
+      if (mode === 'record' || pass) continue;
+      const onUncertain = e.on_uncertain ?? this.bundle.evaluators?.[e.use]?.on_uncertain ?? 'gate';
+      if (v.verdict === 'uncertain' && onUncertain === 'pass') continue;
+      const message = `${e.use}: ${v.detail ?? v.verdict}${v.findings.length ? `\n${findingsText(v.findings)}` : ''}`;
+      if (v.verdict === 'uncertain' && onUncertain === 'gate')
+        return { ok: false, failure: { kind: 'evaluator_rejected' as FailureKind, message, retryable: false, findings: v.findings, gate: { kind: 'evaluator_uncertain', actions: ['accept', 'retry', 'reject'], output } }, cost };
+      // fail: the attempt fails; retry (with feed_failure) re-injects the findings — a bounded correction loop
+      return { ok: false, failure: { ...fail('evaluator_rejected', message), findings: v.findings }, cost };
     }
     // security analysis: a « safe » verdict lifts the run taint (never the origin: still no secrets)
     if (st.clears_taint) {
@@ -737,6 +785,121 @@ export class Engine {
       else this.event(runId, 'taint_kept', key, trace);
     }
     return { ok: true, output, cost };
+  }
+
+  private evaluatorPolicy(st: Step, name: string): Policy {
+    const decl = this.bundle.evaluators?.[name];
+    const ref = (st.kind === 'evaluate' ? st.policy : undefined) ?? decl?.policy;
+    return ref === undefined ? { tools: 'none' } : this.policy(ref);
+  }
+
+  /** Run one evaluator (handler-based builtin or registered implementation) → verdict. */
+  private async runEvaluator(name: string, st: Step, frame: Frame, ctx: Ctx, key: string, runId: string, attempt: number, output: unknown,
+    stepStart: Record<string, unknown>, inputs: Record<string, unknown>, scope: Scope): Promise<{ ok: true; result: EvalResult; cost: number } | { ok: false; failure: Failure; cost: number }> {
+    const decl = this.bundle.evaluators?.[name];
+    if (!decl) return { ok: false, failure: fail('app_error', `unknown evaluator ${name}`, false), cost: 0 };
+    const run = this.store.getRun(runId)!;
+    if (!decl.impl) {
+      const h = await this.runHandler(decl.handler!, run, frame, key, st, attempt, inputs, output, stepStart, undefined, ctx.item);
+      if (!h.ok) return { ok: false, failure: h.failure, cost: 0 };
+      const pass = h.result.pass === true;
+      const detail = pass ? undefined : String(h.result.detail ?? 'rejected');
+      return { ok: true, cost: 0, result: { verdict: pass ? 'pass' : 'fail', findings: pass ? [] : [{ message: detail! }], detail } };
+    }
+    const impl = this.o.evaluators![decl.impl];
+    const defaults = resolveBindings(decl.with as any, scope).values;
+    const workspaceDir = this.o.workspaceDir ?? this.o.services?.workspace.root;
+    const ac = new AbortController();
+    let cost = 0;
+    const memScope = `${this.bundle.id}/${name}`;
+    const ectx: EvalContext = {
+      name, runId, stepId: st.id, key, attempt, with: { ...defaults, ...inputs }, output, workspaceDir,
+      tainted: !!run.tainted, untrustedOrigin: !!run.untrusted_origin, signal: ac.signal,
+      model: async (call) => {
+        const fresh = this.store.getRun(runId)!;
+        const tainted = !!fresh.tainted;
+        const policy = call.policy !== undefined ? this.policy(call.policy) : this.evaluatorPolicy(st, name);
+        if (!permissionsOk(policy)) throw new EvalStop(fail('policy_violation', 'permissions: bypass outside sandbox: container'));
+        if (st.clears_taint && !toolLess(policy)) throw new EvalStop(fail('policy_violation', 'a security analysis (clears_taint) must run without any tool'));
+        if (tainted && !safeTainted(policy)) throw new EvalStop(fail('policy_violation', `evaluator ${name}: tainted run reaches a tool-ful judge that is not isolated`));
+        if ((tainted || fresh.untrusted_origin) && hasSecrets(policy)) throw new EvalStop(fail('policy_violation', 'secrets are never given to a step of a run derived from untrusted text'));
+        if (policy.sandbox === 'container' && !this.o.containerSandbox) throw new EvalStop(fail('policy_violation', 'policy requires a container sandbox and none is configured'));
+        const mode = call.mode ?? 'structured';
+        const modelSel = call.model ?? (st.kind === 'evaluate' ? st.model : undefined) ?? decl.model;
+        const sel = await this.selectModel({ ...st, model: modelSel } as Step, scope, policy, mode);
+        if ('failure' in sel) throw new EvalStop(sel.failure);
+        const timeoutMs = call.budget?.timeoutMs ?? 10 * 60_000;
+        const req: RunRequest = {
+          mode, model: sel.model, stepId: st.kind === 'evaluate' ? st.id : `${st.id}/${name}`, runId,
+          system: call.system, prompt: call.prompt, outputSchema: call.outputSchema, policy, cwd: call.cwd ?? workspaceDir,
+          budget: { maxTurns: call.budget?.maxTurns, maxCostUsd: call.budget?.maxCostUsd, timeoutMs },
+        };
+        this.event(runId, 'model_call', key, { adapter: sel.adapter.id, model: sel.model, evaluator: name, label: call.label ?? null, policy: { tools: policy.tools, sandbox: policy.sandbox ?? 'none', network: policy.network?.mode ?? 'default', mcp: (policy.mcp ?? []).map((m) => m.server) } });
+        const callAc = new AbortController();
+        const timer = setTimeout(() => callAc.abort('timeout'), timeoutMs);
+        let out: RunOutcome;
+        try {
+          out = await sel.adapter.run(req, (e) => this.event(runId, `adapter_${e.type}`, key, { evaluator: name, ...(e.type === 'text' ? { type: 'text', text: e.text.slice(0, 500) } : e) }), callAc.signal);
+        } finally { clearTimeout(timer); }
+        cost += out.costUsd ?? 0;
+        if (!out.ok && ['rate_limit', 'auth_required', 'aborted', 'policy_violation', 'provider_not_found'].includes(out.failure!.kind)) throw new EvalStop(out.failure!);
+        if (out.ok && call.outputSchema && !this.ajv.validate(call.outputSchema, out.structured))
+          return { ...out, ok: false, failure: fail('schema_invalid', this.ajv.errorsText()) };
+        return out;
+      },
+      exec: (argv, eo) => {
+        // repository commands of a run that still carries untrusted text: only through a host sandbox
+        if (this.store.getRun(runId)!.tainted && !this.o.exec) throw new EvalStop(fail('policy_violation', `evaluator ${name}: command on a tainted run without a sandboxed exec`));
+        return (this.o.exec ?? localExec)(argv, { cwd: workspaceDir, ...eo });
+      },
+      memory: { get: (k) => this.store.getMemory(memScope, k), put: (k, v) => this.store.putMemory(memScope, k, v) },
+      log: (type, data) => this.event(runId, `eval_${type}`, key, { evaluator: name, ...((data as object) ?? {}) }),
+    };
+    try {
+      return { ok: true, result: await impl.run(ectx), cost };
+    } catch (e) {
+      if (e instanceof EvalStop) return { ok: false, failure: e.failure, cost };
+      return { ok: false, failure: fail('app_error', `evaluator ${name}: ${(e as Error).message}`), cost };
+    }
+  }
+
+  /** A failure that waits for a human (suspicious action stopped by the guard, uncertain evaluator). */
+  private async parkOnGate(st: Step, frame: Frame, key: string, runId: string, attempt: number, resumes: number, f: Failure, cost: number): Promise<never> {
+    const gkey = `${key}@${f.gate!.kind}#${attempt}`;
+    const failure: Failure = { ...f, gate: { ...f.gate!, key: gkey } };
+    if (!this.store.getGateByKey(runId, gkey)) {
+      const id = randomUUID();
+      const message = f.gate!.kind === 'guard_suspect'
+        ? `${st.id}: suspicious action stopped by the guard (${f.guard?.rule}): ${f.guard?.reason}`
+        : `${st.id}: uncertain evaluator verdict — ${f.message.slice(0, 400)}`;
+      this.putStep(runId, key, st, { status: 'parked', attempt, resumes, failure, cost });
+      this.store.insertGate({ id, run_id: runId, key: gkey, kind: f.gate!.kind, spec: { type: 'choice', step_id: st.id, actions: f.gate!.actions, channels: ['ui'], message }, correlate: null, deadline: null, created_at: this.now() });
+      this.event(runId, f.gate!.kind, key, { gate: id, message: f.message, ...(f.guard ? { guard: f.guard } : { findings: f.findings ?? [] }) });
+      if (f.gate!.kind === 'guard_suspect') await this.commentSuspect(runId, frame, key, f);
+    }
+    throw new Suspend('waiting');
+  }
+
+  /** One comment per run on the issue a run came from, when the guard stopped a session. */
+  private async commentSuspect(runId: string, frame: Frame, key: string, f: Failure): Promise<void> {
+    const run = this.store.getRun(runId)!;
+    if (!run.untrusted_origin) return;
+    const issue = run.params?.issue ?? frame.params.issue;
+    if (!issue || !this.o.services) { this.event(runId, 'guard_comment_skipped', key, { reason: issue ? 'no services' : 'no issue param' }); return; }
+    const idem = `guard-comment:${runId}`;
+    if (this.store.getEffect(idem)?.status === 'done') return;
+    const body = {
+      body: `Le traitement automatique de cette issue est suspendu : pendant le travail de l'agent, la garde a arrêté une action inhabituelle (règle « ${f.guard?.rule ?? '?'} »). Le propriétaire du dépôt va examiner la situation avant toute suite.`,
+    };
+    this.store.startEffect(idem, runId, key, this.now());
+    try {
+      this.o.services.github.comment(issue, body, idem);
+      this.store.finishEffect(idem, {}, this.now());
+      this.event(runId, 'guard_commented', key, { idempotency_key: idem });
+    } catch (e) {
+      this.store.failEffect(idem, this.now());
+      this.event(runId, 'guard_comment_failed', key, { message: (e as Error).message });
+    }
   }
 
   private wrapOutput(st: Step, out: unknown): unknown {
@@ -862,7 +1025,7 @@ export class Engine {
     return { ok: true, output, cost, sessionId: out.sessionId };
   }
 
-  private async selectModel(st: Step, scope: Scope, policy: Policy): Promise<{ adapter: ModelAdapter; model: string } | { failure: Failure }> {
+  private async selectModel(st: Step, scope: Scope, policy: Policy, modeOverride?: 'structured' | 'agentic'): Promise<{ adapter: ModelAdapter; model: string } | { failure: Failure }> {
     const sel: ModelSel = typeof st.model === 'string' ? { prefer: [st.model] } : (st.model ?? { prefer: [] });
     const override = sel.override ? resolveRef(sel.override, scope).value : undefined;
     const expand = (c: string): string[] => {
@@ -879,7 +1042,7 @@ export class Engine {
       const model = c.slice(i + 1);
       if (!adapter) { why.push(`${c}: no adapter`); continue; }
       const caps: Capabilities = await adapter.capabilities(model);
-      const mode = st.kind === 'agent' ? 'agentic' : 'structured';
+      const mode = modeOverride ?? (st.kind === 'agent' ? 'agentic' : 'structured');
       const r = sel.requires ?? {};
       const miss = [
         !caps.modes.includes(mode) && `mode ${mode}`,

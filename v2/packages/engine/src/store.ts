@@ -17,7 +17,7 @@ export interface StepRow {
   target: string | null; started_at: number; ended_at: number | null;
 }
 export interface GateRow {
-  id: string; run_id: string; key: string; kind: 'gate' | 'bound' | 'effect_uncertain';
+  id: string; run_id: string; key: string; kind: 'gate' | 'bound' | 'effect_uncertain' | 'guard_suspect' | 'evaluator_uncertain';
   spec: any; correlate: string | null; deadline: number | null; status: 'open' | 'answered'; answer: any; created_at: number;
 }
 export interface EventRow { seq: number; run_id: string; at: number; type: string; step_key: string | null; data: any }
@@ -66,6 +66,9 @@ export class Store {
       ) STRICT;
       CREATE TABLE IF NOT EXISTS lease (
         id INTEGER PRIMARY KEY CHECK (id = 1), owner TEXT NOT NULL, pid INTEGER NOT NULL, expires_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS eval_memory (
+        scope TEXT NOT NULL, key TEXT NOT NULL, value TEXT, PRIMARY KEY (scope, key)
       ) STRICT;
       CREATE TABLE IF NOT EXISTS events (
         seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, at INTEGER NOT NULL,
@@ -217,6 +220,15 @@ export class Store {
   getState(run: string, field: string): { value: any } | null {
     const r = this.db.prepare('SELECT value FROM run_state WHERE run_id = ? AND field = ?').get(run, field) as any;
     return r ? { value: p(r.value) } : null;
+  }
+  /** evaluator memory, kept across runs (scope = bundle id + evaluator name) */
+  getMemory(scope: string, key: string): unknown {
+    const r = this.db.prepare('SELECT value FROM eval_memory WHERE scope = ? AND key = ?').get(scope, key) as any;
+    return r ? p(r.value) : undefined;
+  }
+  putMemory(scope: string, key: string, value: unknown): void {
+    this.db.prepare('INSERT INTO eval_memory (scope, key, value) VALUES (?, ?, ?) ON CONFLICT (scope, key) DO UPDATE SET value = excluded.value')
+      .run(scope, key, j(value));
   }
   putState(run: string, field: string, value: unknown): void {
     this.db.prepare('INSERT INTO run_state (run_id, field, value) VALUES (?, ?, ?) ON CONFLICT (run_id, field) DO UPDATE SET value = excluded.value')

@@ -44,7 +44,31 @@ export type AdapterEvent =
   | { type: 'tool_result'; toolUseId: string; isError: boolean; content: string }
   | { type: 'usage'; usage: Usage }
   | { type: 'limit'; status: 'allowed' | 'warning' | 'rejected'; resetAt: number | null; window?: string }
-  | { type: 'log'; level: 'debug' | 'info' | 'warn'; message: string };
+  | { type: 'log'; level: 'debug' | 'info' | 'warn'; message: string }
+  /** a tool call refused by the per-call guard of a `guarded` session (see GuardReport) */
+  | { type: 'guard'; class: 'clumsy' | 'suspect'; rule: string; tool: string; reason: string; count: number };
+
+/** What the guard saw when it stopped a session (class suspect), or a refused call. */
+export interface GuardReport {
+  class: 'clumsy' | 'suspect';
+  /** id of the rule in the adapter's single rule table */
+  rule: string;
+  tool: string;
+  reason: string;
+  /** excerpt of the tool input (never more than 300 chars) */
+  input?: string;
+  /** clumsy refusals in this session so far */
+  clumsy: number;
+}
+
+/** Engine-internal: a failure that waits for a human decision instead of failing the step. */
+export interface FailureGate {
+  kind: 'guard_suspect' | 'evaluator_uncertain';
+  actions: string[];
+  key?: string;
+  /** step output kept for `accept` (uncertain evaluator) */
+  output?: unknown;
+}
 
 export interface Failure {
   kind: FailureKind;
@@ -52,6 +76,11 @@ export interface Failure {
   resetAt?: number;
   retryable: boolean;
   detail?: string;
+  /** set by an adapter whose guard stopped the session (class suspect) */
+  guard?: GuardReport;
+  /** structured findings of a rejecting evaluator (re-injected by feed_failure) */
+  findings?: unknown[];
+  gate?: FailureGate;
 }
 
 export interface RunOutcome {
@@ -87,6 +116,8 @@ export interface FakeReply {
   delayMs?: number;
   /** never answer: wait until aborted (used to simulate a crash mid-step) */
   hang?: boolean;
+  /** extra events emitted before the answer (guard refusals, limits…) */
+  events?: AdapterEvent[];
 }
 export type FakeScript = (req: RunRequest, call: { index: number; stepCall: number }) => FakeReply | Promise<FakeReply>;
 
@@ -124,6 +155,7 @@ export class FakeAdapter implements ModelAdapter {
     const sessionId = req.session?.resumeId ?? `fake-${req.runId.slice(0, 8)}-${req.stepId}-${stepCall}`;
     sink({ type: 'init', sessionId, model: req.model, tools: [] });
     const reply = await this.script(req, { index, stepCall });
+    for (const e of reply.events ?? []) sink(e);
     if (reply.hang || reply.delayMs) {
       const aborted = await new Promise<boolean>((res) => {
         if (signal.aborted) return res(true);

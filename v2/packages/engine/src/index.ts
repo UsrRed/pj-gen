@@ -10,3 +10,6 @@ export { coreBuiltins } from './builtins.ts';
 export type { CoreServices, Verdict } from './builtins.ts';
 export { FakeServices } from './fakes.ts';
 export type { FakeServicesOptions } from './fakes.ts';
+export { EvalStop, findingsText, localExec } from './evaluator.ts';
+export type { EvalContext, EvalResult, EvalVerdict, EvalModelCall, EvaluatorImpl, Finding, ExecFn, ExecResult } from './evaluator.ts';
+export type { GuardReport, FailureGate } from './adapter.ts';

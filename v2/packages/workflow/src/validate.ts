@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import AjvModule from 'ajv/dist/2020.js';
 import { SCHEMA } from './schema.ts';
-import { toolLess, readOnly, isolated, safeDirect, externalGate, hasSecrets } from './policy.ts';
+import { toolLess, readOnly, isolated, safeDirect, safeTainted, externalGate, hasSecrets } from './policy.ts';
 
 export const SPECIAL = new Set(['$end', '$fail', '$park', '$next', '$continue', '$break']);
 export const RUN_FIELDS = new Set(['id', 'tasks', 'stack', 'messages', 'access_inventory', 'history', 'head_sha',
@@ -39,6 +39,9 @@ function structural() {
   if (!compiled) compiled = new Ajv2020({ allErrors: true, strict: false }).compile(SCHEMA);
   return compiled;
 }
+
+/** evaluator implementations of @pjgen/evaluators (an `impl` outside this list is refused) */
+export const EVALUATOR_IMPLS = new Set(['command', 'request_check', 'output_judge', 'ux_judge', 'security_verdict']);
 
 export function validateBundle(b: any, opts: ValidateOptions): ValidationResult {
   const errors: string[] = [];
@@ -326,8 +329,10 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
   function taintStep(s, T, ctx) {
     const where = `workflows.${ctx.wid}.${s.id}`;
     const direct = stepBindings(s).some((x) => isDirect(x, ctx));
-    if (s.kind === 'agent' || s.kind === 'generate') {
-      const base = policyOf(s.policy);
+    const evDecl = s.kind === 'evaluate' ? b.evaluators?.[s.use] : null;
+    const judge = evDecl?.kind === 'model_judge';
+    if (s.kind === 'agent' || s.kind === 'generate' || judge) {
+      const base = judge ? (s.policy ?? evDecl.policy ? policyOf(s.policy ?? evDecl.policy) : { tools: 'none' }) : policyOf(s.policy);
       const tp = s.tainted_policy ? policyOf(s.tainted_policy) : null;
       if (s.tainted_policy && !(safeDirect(tp) || isolated(tp)))
         err(where, 'tainted_policy must be tool-less, read-only, or isolated (sandbox: container, network none, no secrets, no MCP)');
@@ -339,12 +344,19 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
       if ((ctx.origin || direct || T) && (hasSecrets(base) || hasSecrets(tp)))
         err(where, 'secrets are never given to a step of a run that may carry untrusted text (issue), even after clearance');
       if (s.clears_taint) {
-        if (s.kind !== 'generate' || !toolLess(base) || (tp && !toolLess(tp)))
-          err(`${where}.clears_taint`, 'a security analysis must be a tool-less generate step (tools none, no MCP) reading the raw text');
+        if (!(s.kind === 'generate' || judge) || !toolLess(base) || (tp && !toolLess(tp)))
+          err(`${where}.clears_taint`, 'a security analysis must be a tool-less generate step or model-judge evaluate step (tools none, no MCP) reading the raw text');
         if (direct || T) ctx.origin = true;
         return false;
       }
-    } else if (s.clears_taint) err(`${where}.clears_taint`, 'a security analysis must be a tool-less generate step (tools none, no MCP) reading the raw text');
+    } else if (s.clears_taint) err(`${where}.clears_taint`, 'a security analysis must be a tool-less generate step or model-judge evaluate step (tools none, no MCP) reading the raw text');
+    // judges attached to a step see the same data as the step: same contamination rules
+    for (const e of s.evaluators ?? []) {
+      const d = b.evaluators?.[e.use];
+      if (d?.kind !== 'model_judge') continue;
+      const p = d.policy ? policyOf(d.policy) : { tools: 'none' };
+      if ((direct || T) && !safeTainted(p)) err(`${where}.evaluators`, `judge '${e.use}' sees data derived from untrusted text with a tool-ful policy that is not read-only or isolated`);
+    }
     if (direct || T) ctx.origin = true;
     if (s.kind === 'gate' && s.gate.clears_taint) {
       if (s.gate.auto_when || (s.gate.channels ?? []).some((c) => c !== 'ui'))
@@ -447,6 +459,10 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
   for (const e of b.evaluators ? entries(b.evaluators) : []) {
     const [name, ev] = e;
     checkHandler(`evaluators.${name}`, ev.handler);
+    if (!ev.handler === !ev.impl) err(`evaluators.${name}`, 'an evaluator has exactly one of handler or impl');
+    if (ev.impl && !EVALUATOR_IMPLS.has(ev.impl)) err(`evaluators.${name}`, `unknown evaluator impl '${ev.impl}'`);
+    if (ev.impl && ev.kind === 'model_judge' && !ev.model) err(`evaluators.${name}`, 'a model_judge evaluator declares its model');
+    if (ev.policy !== undefined && typeof ev.policy === 'string' && !has(b.policies, ev.policy)) err(`evaluators.${name}`, `unknown policy '${ev.policy}'`);
     if (ev.model) checkModel(`evaluators.${name}`, ev.model);
     if (ev.schema && !has(b.schemas, ev.schema)) err(`evaluators.${name}`, `unknown schema '${ev.schema}'`);
   }

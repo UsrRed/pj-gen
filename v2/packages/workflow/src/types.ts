@@ -30,6 +30,8 @@ export interface Policy {
   permissions?: 'guarded' | 'bypass';
   sandbox?: 'none' | 'container' | 'host_user';
   secrets?: { env?: string[] };
+  /** guarded sessions: more than max_clumsy refused calls in one step = suspicious (default 5) */
+  guard?: { max_clumsy?: number };
   description?: string;
 }
 export type Binding = Ref | { ref?: Ref; artifact?: string; value?: unknown; optional?: boolean; max_chars?: number; last?: number; trust?: 'trusted' | 'untrusted' };
@@ -51,7 +53,12 @@ export interface GateSpec {
 export interface OutputDecl {
   schema?: string; artifact?: string; type?: string; write?: Record<string, string>; publish?: Record<string, string>;
 }
-export interface EvaluatorUse { use: string; with?: Record<string, Binding>; mode?: 'block' | 'record'; threshold?: number }
+/** `handler`: a builtin/host handler returning { pass, detail } ; `impl`: a registered implementation (@pjgen/evaluators) */
+export interface EvaluatorDecl {
+  kind: 'builtin' | 'model_judge' | 'command'; handler?: string; impl?: string; model?: ModelSel; policy?: string | Policy; schema?: string;
+  with?: Record<string, Binding>; on_uncertain?: 'gate' | 'pass' | 'fail'; description?: string;
+}
+export interface EvaluatorUse { use: string; with?: Record<string, Binding>; mode?: 'block' | 'record'; threshold?: number; on_uncertain?: 'gate' | 'pass' | 'fail' }
 export interface Step {
   id: string;
   kind: 'generate' | 'agent' | 'command' | 'gate' | 'evaluate' | 'loop' | 'foreach' | 'call';
@@ -94,7 +101,7 @@ export interface Bundle {
   handlers?: Record<string, { does: string; source?: string; effects?: string; writes_run?: string[] }>;
   policies?: Record<string, Policy>;
   schemas?: Record<string, { file?: string; pointer?: string; inline?: Record<string, unknown> }>;
-  evaluators?: Record<string, { kind: string; handler?: string; model?: ModelSel; policy?: string | Policy; schema?: string }>;
+  evaluators?: Record<string, EvaluatorDecl>;
   artifacts?: Record<string, { path: string; format?: string; schema?: string; trust?: 'trusted' | 'untrusted' }>;
   defaults?: { budget?: Budget; retry?: Retry; policy?: string | Policy; on_rate_limit?: 'park' };
   workflows: Record<string, Workflow>;

@@ -621,6 +621,17 @@
         },
         "description": {
           "type": "string"
+        },
+        "guard": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_clumsy": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "description": "guarded sessions: beyond max_clumsy refused calls in one step, the step is stopped as suspicious (default 5)"
         }
       }
     },
@@ -1065,6 +1076,14 @@
         },
         "threshold": {
           "type": "number"
+        },
+        "on_uncertain": {
+          "enum": [
+            "gate",
+            "pass",
+            "fail"
+          ],
+          "description": "verdict uncertain: human gate (accept / retry / reject, default), pass, or fail"
         }
       }
     },
@@ -1096,6 +1115,26 @@
         },
         "description": {
           "type": "string"
+        },
+        "impl": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "registered implementation (@pjgen/evaluators: command, request_check, output_judge, ux_judge, security_verdict)"
+        },
+        "with": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/binding"
+          },
+          "description": "default parameters, overridden by the step's with/inputs"
+        },
+        "on_uncertain": {
+          "enum": [
+            "gate",
+            "pass",
+            "fail"
+          ],
+          "description": "verdict uncertain: human gate (accept / retry / reject, default), pass, or fail"
         }
       }
     },
@@ -1626,13 +1665,24 @@
         "clears_taint": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["when"],
+          "required": [
+            "when"
+          ],
           "description": "security analysis by a model: a TOOL-LESS generate step reads the raw untrusted text; when `when` holds on its verdict, the run taint is cleared (traced with verdict and reasons). Distinct from a human clearance (gate.clears_taint). Never gives secrets back.",
           "properties": {
-            "when": { "$ref": "#/$defs/cond" },
-            "verdict": { "$ref": "#/$defs/ref" },
-            "reasons": { "$ref": "#/$defs/ref" },
-            "if_clean": { "$ref": "#/$defs/target", "description": "run not tainted: nothing to analyse, go to this step without calling the model" }
+            "when": {
+              "$ref": "#/$defs/cond"
+            },
+            "verdict": {
+              "$ref": "#/$defs/ref"
+            },
+            "reasons": {
+              "$ref": "#/$defs/ref"
+            },
+            "if_clean": {
+              "$ref": "#/$defs/target",
+              "description": "run not tainted: nothing to analyse, go to this step without calling the model"
+            }
           }
         }
       },
