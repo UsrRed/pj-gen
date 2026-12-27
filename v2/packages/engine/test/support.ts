@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadBundle } from '@pjgen/workflow';
+import { EVALUATORS } from '@pjgen/evaluators';
 import { Engine, Store, FakeAdapter, FakeServices, FULL_CAPS, type FakeReply, type RunRequest, type EngineOptions, type FakeServicesOptions, type HandlerSpec } from '../src/index.ts';
 
 export const BUNDLE_PATH = fileURLToPath(new URL('../../../../docs/v2/pj-gen.workflow.yaml', import.meta.url));
@@ -99,7 +100,7 @@ export function pjgenEngine(o: {
   const engine = new Engine({
     bundle, bundleSha: sha256, bundlePath: BUNDLE_PATH, buildersFile: BUILDERS, store,
     adapters: [claude, local], handlers: o.handlers ?? pjgenHandlers(), services: svc,
-    config: o.config, now: () => clock.t, containerSandbox: true, ...o.engine,
+    config: o.config, now: () => clock.t, containerSandbox: true, evaluators: EVALUATORS, ...o.engine,
   });
   return { engine, store, svc, claude, local, clock, dir };
 }

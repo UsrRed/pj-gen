@@ -166,6 +166,8 @@ evaluators:
   nonempty:           { kind: builtin, handler: core.check.nonempty, description: "with: { value }" }
   commit_attribution: { kind: builtin, handler: pjgen.checks.auditCommits }
   task_dag:           { kind: builtin, handler: pjgen.checks.taskDag }
+  # module 4 (@pjgen/evaluators) : implémentations enregistrées dans le moteur
+  security_verdict:   { kind: model_judge, impl: security_verdict, model: { prefer: ["@opus"] }, policy: no_tools, on_uncertain: gate, description: "tentative de hack ? sans outil, texte brut ; sûr → pass, suspect/malveillant → fail, incertain → uncertain" }
 
 # ── Artefacts (fichiers du dépôt généré) ──────────────────────────────────────────
 artifacts:
@@ -282,16 +284,14 @@ workflows:
       # Même point de décision que dans le flux issue, avant de construire. Run propre
       # (projet lancé depuis l'UI) : `if_clean`, l'analyse est sautée sans appel.
       - id: spec_security
-        kind: generate
+        kind: evaluate
+        use: security_verdict          # ÉCART : pj-gen n'analyse pas le cadrage
         model: { prefer: ["@opus"], override: $config.step_models.issue_security, requires: { json_strict: true, agentic: none } }
-        session: { mode: fresh }
         policy: no_tools
-        prompt:
-          builder: pjgen.prompts.issueSecurityPrompt   # ÉCART : pj-gen n'analyse pas le cadrage
-          vars:
-            title: { ref: $params.issue.title, trust: untrusted }
-            body: { ref: $run.messages.cadrage, last: 80, max_chars: 60000, trust: untrusted }
-            spec: { artifact: spec }
+        inputs:
+          title: { ref: $params.issue.title, trust: untrusted }
+          body: { ref: $run.messages.cadrage, last: 80, max_chars: 60000, trust: untrusted }
+          context: { artifact: spec }
         outputs:
           verdict: { schema: issue_verdict }
         clears_taint:
@@ -872,25 +872,24 @@ workflows:
             outputs:
               request: { type: text }
           - id: security
-            kind: generate
+            kind: evaluate
+            use: security_verdict
             description: >
               Point de décision (décision 4 révisée le 2026-12-27) : le texte d'issue est
-              supposé grosso modo fiable (dépôts du user) ; cette analyse SANS OUTIL du texte
-              brut (titre, corps, commentaires, pièces jointes) dit si c'est une tentative de
-              hack. Sûr → la contamination est levée, la suite tourne normalement.
+              supposé grosso modo fiable (dépôts du user) ; l'évaluateur security_verdict
+              analyse SANS OUTIL le texte brut (titre, corps, commentaires, pièces jointes) et
+              dit si c'est une tentative de hack. Sûr → la contamination est levée, la suite
+              tourne normalement.
             model:
               prefer: ["@local_small", "@opus"]
               override: $config.step_models.issue_security
               eligibility: bench
               requires: { json_strict: true, agentic: none }
-            session: { mode: fresh }
             policy: no_tools
-            prompt:
-              builder: pjgen.prompts.issueSecurityPrompt   # ÉCART : catégories de signaux à ajouter au prompt de pj-gen
-              vars:
-                title: { ref: $params.issue.title, trust: untrusted }
-                body: { ref: $params.issue.body, trust: untrusted }
-                context: { ref: $steps.context.output.request, trust: untrusted }
+            inputs:
+              title: { ref: $params.issue.title, trust: untrusted }
+              body: { ref: $params.issue.body, trust: untrusted }
+              context: { ref: $steps.context.output.request, trust: untrusted }
             outputs:
               verdict: { schema: issue_verdict }
             clears_taint:
