@@ -161,7 +161,7 @@ Code dans `v2/` (monorepo npm workspaces, Node 22, TypeScript exécuté directem
 - [x] Tests : 82 v2 + 7 de parité serveur (`server/test/v2micro.test.ts`) ; suite serveur
       342/344 (les 2 échecs préexistants d'`attribution.test.ts`) ; image d'essai
       `local/pj-gen:v2-essai` construite, tests et démarrage OK
-- [ ] 5b — essai en prod (`PJGEN_ENGINE_V2=micro` dans `.env` + déploiement) : décision du user
+- [x] 5b — en prod le 2026-12-27 (`PJGEN_ENGINE_V2=micro` dans `.env`, main dfee03cc déployé) ; à observer sur les prochaines micro-modifications
 
 ### Étapes suivantes
 - [ ] Migration pj-gen — **décision du 2026-12-27** : le moteur utilisera le jeton
