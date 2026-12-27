@@ -125,6 +125,22 @@ export class Engine {
     const order = isMicro ? MICRO_PIPELINE_ORDER : PIPELINE_ORDER;
     const startIdx = project.current_step_key ? Math.max(0, order.indexOf(project.current_step_key)) : 0;
 
+    // Étape 5a (PLAN-V2): the micro step loop runs on the v2 workflow engine (build_micro).
+    if (isMicro && this.deps.v2?.enabled('micro')) {
+      if (signal.aborted) return this.finishHalted(projectId, haltMode(signal));
+      repos.projects.patch(projectId, { current_step_key: 'implement_task' });
+      this.emitProject(projectId);
+      const { flow, stepKey } = await this.deps.v2.runBuildMicro(ctx);
+      if (flow.status === 'parked') {
+        this.sm.tryTransition(projectId, ['building'], 'paused_limit');
+        this.emitProject(projectId);
+        return 'parked';
+      }
+      if (flow.status === 'halted') return this.finishHalted(projectId, flow.mode);
+      if (flow.status === 'failed') return this.failCycle(projectId, stepKey, flow.message, isMicro);
+      return this.completeMicro(projectId, cycleRequestIds);
+    }
+
     for (let i = startIdx; i < order.length; i++) {
       const stepKey = order[i] as Exclude<StepKey, 'deploy' | 'micro'>;
       if (skip.has(stepKey)) continue;
@@ -145,32 +161,12 @@ export class Engine {
         return 'parked';
       }
       if (flow.status === 'halted') return this.finishHalted(projectId, flow.mode);
-      this.sm.tryTransition(projectId, ['building'], 'failed', { error_message: `${stepKey}: ${flow.message}` });
-      // A failed cycle never settles its requests as done, even when their task is done:
-      // otherwise a fix rejected by request_check/final_verify would still close its issue.
-      const settled = this.settleMicroRequests(projectId, `${stepKey}: ${flow.message}`);
-      if (isMicro && (await this.tryEscalateMicro(projectId, stepKey, settled, flow.message))) return 'escalated';
-      this.emitProject(projectId);
-      return 'failed';
+      return this.failCycle(projectId, stepKey, flow.message, isMicro);
     }
 
+    if (isMicro) return this.completeMicro(projectId, cycleRequestIds);
     // Settle micro requests riding this cycle (their tasks are done or not by now).
-    const settled = this.settleMicroRequests(projectId);
-    if (isMicro) {
-      // Manual micro-mods go back through the deploy gate; issue fixes on an
-      // auto-mode project (private repo) return straight to deployed.
-      const finalRow = repos.projects.byId(projectId)!;
-      const ridden = [...new Set([...cycleRequestIds, ...settled.map((r) => r.id)])].map((rid) => repos.micro.byId(rid)!);
-      const autoIssueOnly = ridden.length > 0 && ridden.every((r) => r.source === 'issue') && finalRow.github_auto_mode === 1;
-      this.sm.tryTransition(projectId, ['building'], autoIssueOnly ? 'deployed' : 'awaiting_deploy_approval', {
-        current_step_key: null,
-        current_task_key: null,
-        error_message: null,
-        pipeline_mode: 'full',
-      });
-      this.emitProject(projectId);
-      return 'completed';
-    }
+    this.settleMicroRequests(projectId);
 
     // An iteration driven by a GitHub issue on an auto-mode project skips the deploy gate,
     // like issue micro-fixes: IssuePoller pushes it and closes the issue from 'deployed'.
@@ -182,6 +178,35 @@ export class Engine {
       current_step_key: null,
       current_task_key: null,
       error_message: null,
+    });
+    this.emitProject(projectId);
+    return 'completed';
+  }
+
+  private async failCycle(projectId: string, stepKey: StepKey, message: string, isMicro: boolean): Promise<EngineOutcome> {
+    this.sm.tryTransition(projectId, ['building'], 'failed', { error_message: `${stepKey}: ${message}` });
+    // A failed cycle never settles its requests as done, even when their task is done:
+    // otherwise a fix rejected by request_check/final_verify would still close its issue.
+    const settled = this.settleMicroRequests(projectId, `${stepKey}: ${message}`);
+    if (isMicro && (await this.tryEscalateMicro(projectId, stepKey, settled, message))) return 'escalated';
+    this.emitProject(projectId);
+    return 'failed';
+  }
+
+  /** End of a successful micro cycle: settle its requests, back to the deploy gate (or deployed). */
+  private completeMicro(projectId: string, cycleRequestIds: number[]): EngineOutcome {
+    const { repos } = this.deps;
+    const settled = this.settleMicroRequests(projectId);
+    // Manual micro-mods go back through the deploy gate; issue fixes on an
+    // auto-mode project (private repo) return straight to deployed.
+    const finalRow = repos.projects.byId(projectId)!;
+    const ridden = [...new Set([...cycleRequestIds, ...settled.map((r) => r.id)])].map((rid) => repos.micro.byId(rid)!);
+    const autoIssueOnly = ridden.length > 0 && ridden.every((r) => r.source === 'issue') && finalRow.github_auto_mode === 1;
+    this.sm.tryTransition(projectId, ['building'], autoIssueOnly ? 'deployed' : 'awaiting_deploy_approval', {
+      current_step_key: null,
+      current_task_key: null,
+      error_message: null,
+      pipeline_mode: 'full',
     });
     this.emitProject(projectId);
     return 'completed';

@@ -3,7 +3,8 @@
   "compilerOptions": {
     "baseUrl": "..",
     "types": ["node"],
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
   "include": ["src/**/*.ts", "test/**/*.ts", "../shared/src/**/*.ts", "../scripts/**/*.ts"]
 }

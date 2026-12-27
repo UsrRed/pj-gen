@@ -1,0 +1,9 @@
+{
+  "name": "@pjgen/workflow",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "pjgen.workflow/v0: types, JSON schema, loader and validator",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "ajv": "8.17.1", "yaml": "2.8.1" }
+}

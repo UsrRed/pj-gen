@@ -1,0 +1,1915 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pjgen.local/schema/workflow/v0.json",
+  "title": "pjgen workflow bundle, format v0",
+  "description": "Structural schema. Cross-reference checks (step ids, refs, aliases, policies, schemas, evaluators, bounded loops, idempotency of external effects) are done by validate.mjs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "id",
+    "version",
+    "entry",
+    "workflows"
+  ],
+  "properties": {
+    "format": {
+      "const": "pjgen.workflow/v0"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
+    },
+    "description": {
+      "type": "string"
+    },
+    "entry": {
+      "$ref": "#/$defs/id"
+    },
+    "models": {
+      "description": "Model aliases (@name). Concrete binding of provider ids to endpoints/credentials is deployment config, never here.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^@[a-z][a-z0-9_-]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/modelAlias"
+      }
+    },
+    "config": {
+      "description": "Non-secret runtime settings the host injects (operator settings, per-project flags). Read as $config.<name>.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/param"
+      }
+    },
+    "handlers": {
+      "description": "Inventory of named TypeScript handlers the bundle relies on (imperative code the format does not express). Every handler used must be declared here.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$",
+        "not": {
+          "pattern": "^core\\."
+        }
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "does"
+        ],
+        "properties": {
+          "does": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "effects": {
+            "enum": [
+              "none",
+              "workspace",
+              "external"
+            ]
+          },
+          "writes_run": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "$run fields this handler updates (taint analysis)"
+          }
+        }
+      }
+    },
+    "policies": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/policy"
+      }
+    },
+    "schemas": {
+      "description": "Named output/input schemas: inline JSON Schema or a file reference.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "file"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "pointer": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "inline"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "inline": {
+                "type": "object"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "evaluators": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/evaluatorDef"
+      }
+    },
+    "artifacts": {
+      "description": "Named artifacts shared by all workflows of the bundle (files in the run workspace).",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/artifact"
+      }
+    },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "budget": {
+          "$ref": "#/$defs/budget"
+        },
+        "retry": {
+          "$ref": "#/$defs/retry"
+        },
+        "policy": {
+          "$ref": "#/$defs/policyRef"
+        },
+        "on_rate_limit": {
+          "enum": [
+            "park"
+          ],
+          "description": "v0: rate limits always park the run until resetAt."
+        }
+      }
+    },
+    "workflows": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/workflow"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "duration": {
+      "type": "string",
+      "pattern": "^[0-9]+(ms|s|m|h|d)$"
+    },
+    "ref": {
+      "type": "string",
+      "pattern": "^\\$(params|steps|artifacts|item|loop|run|config)(\\.[A-Za-z0-9_\\[\\]*-]+)*$"
+    },
+    "handler": {
+      "type": "string",
+      "pattern": "^(core|[a-z][a-z0-9_]*)(\\.[a-zA-Z][a-zA-Z0-9_]*)+$",
+      "description": "core.* = builtin provided by the engine (see WORKFLOW-FORMAT.md § Builtins); other namespaces = TypeScript handler registered by the host and declared in `handlers`."
+    },
+    "modelRef": {
+      "type": "string",
+      "pattern": "^(@[a-z][a-z0-9_-]*|[a-z][a-z0-9-]*/[A-Za-z0-9._:-]+)$",
+      "description": "@alias or provider/model, provider being an adapter instance id (claude-cli, anthropic, openai-compat-...)."
+    },
+    "literal": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "null"
+      ]
+    },
+    "operand": {
+      "description": "A ref ($...) or a literal. Use {lit: ...} for a string that starts with $ or for a list.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/literal"
+        },
+        {
+          "type": "object",
+          "required": [
+            "lit"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "lit": {}
+          }
+        }
+      ]
+    },
+    "cond": {
+      "description": "Structured, side-effect-free condition. No expression language in v0.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "all"
+          ],
+          "properties": {
+            "all": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/cond"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "any"
+          ],
+          "properties": {
+            "any": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/cond"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "not"
+          ],
+          "properties": {
+            "not": {
+              "$ref": "#/$defs/cond"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "exists"
+          ],
+          "properties": {
+            "exists": {
+              "$ref": "#/$defs/ref"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "maxProperties": 1,
+          "patternProperties": {
+            "^(eq|ne|lt|lte|gt|gte)$": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/operand"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "in"
+          ],
+          "properties": {
+            "in": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/operand"
+                },
+                {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/literal"
+                      }
+                    },
+                    {
+                      "$ref": "#/$defs/ref"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "matches"
+          ],
+          "description": "Regex test (RE2 subset, case-insensitive). Operand first, pattern list second; true if any matches.",
+          "properties": {
+            "matches": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/operand"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "maxProperties": 1,
+          "description": "Quantifier over a list; $item is bound inside where.",
+          "patternProperties": {
+            "^(some|every|none)$": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "in",
+                "where"
+              ],
+              "properties": {
+                "in": {
+                  "$ref": "#/$defs/ref"
+                },
+                "where": {
+                  "$ref": "#/$defs/cond"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tools": {
+          "type": "boolean",
+          "description": "model must drive tool calls"
+        },
+        "json_strict": {
+          "type": "boolean",
+          "description": "constrained decoding against the output schema (not just 'JSON mode')"
+        },
+        "vision": {
+          "type": "boolean"
+        },
+        "web": {
+          "type": "boolean",
+          "description": "web search/fetch tools available through the adapter"
+        },
+        "min_context_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "agentic": {
+          "enum": [
+            "none",
+            "short",
+            "long"
+          ],
+          "description": "none = single call; short = <=~10 tool turns; long = tens of turns, multi-tool, self-correcting"
+        },
+        "session_resume": {
+          "type": "boolean",
+          "description": "adapter can continue a previous session (cadrage, deploy)"
+        }
+      }
+    },
+    "modelAlias": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prefer"
+      ],
+      "properties": {
+        "prefer": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/modelRef"
+          }
+        },
+        "fallback": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/modelRef"
+          }
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "modelSel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prefer"
+      ],
+      "properties": {
+        "prefer": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/modelRef"
+          }
+        },
+        "fallback": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/modelRef"
+          }
+        },
+        "override": {
+          "$ref": "#/$defs/ref",
+          "description": "runtime override (operator setting / per-project), resolved before prefer"
+        },
+        "eligibility": {
+          "enum": [
+            "any",
+            "bench"
+          ],
+          "default": "any",
+          "description": "bench: a candidate is used only if the bench registry admits it for this step id (Claude candidates are admitted by default)"
+        },
+        "requires": {
+          "$ref": "#/$defs/capabilities"
+        }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tools"
+      ],
+      "properties": {
+        "tools": {
+          "oneOf": [
+            {
+              "enum": [
+                "none",
+                "read_only",
+                "workshop"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "allow"
+              ],
+              "properties": {
+                "allow": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "bash": {
+          "type": "boolean",
+          "default": false
+        },
+        "fs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "root": {
+              "enum": [
+                "workspace",
+                "worktree",
+                "none"
+              ]
+            },
+            "write": {
+              "type": "boolean"
+            }
+          }
+        },
+        "network": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "none",
+                "allowlist",
+                "default"
+              ]
+            },
+            "allow": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "mcp": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "server"
+            ],
+            "properties": {
+              "server": {
+                "type": "string"
+              },
+              "when": {
+                "$ref": "#/$defs/cond"
+              }
+            }
+          }
+        },
+        "permissions": {
+          "enum": [
+            "guarded",
+            "bypass"
+          ],
+          "default": "guarded",
+          "description": "bypass = no per-call confirmation (claude --dangerously-skip-permissions); requires sandbox != none"
+        },
+        "sandbox": {
+          "enum": [
+            "none",
+            "container",
+            "host_user"
+          ],
+          "description": "isolation boundary the engine guarantees for the session process"
+        },
+        "secrets": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "env": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]*$"
+              },
+              "description": "names only, values never in the workflow"
+            }
+          }
+        },
+        "description": {
+          "type": "string"
+        },
+        "guard": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_clumsy": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "description": "guarded sessions: beyond max_clumsy refused calls in one step, the step is stopped as suspicious (default 5)"
+        }
+      }
+    },
+    "policyRef": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/id"
+        },
+        {
+          "$ref": "#/$defs/policy"
+        }
+      ]
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_turns": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "$ref": "#/$defs/ref"
+            }
+          ]
+        },
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_cost_usd": {
+          "oneOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "$ref": "#/$defs/ref"
+            }
+          ]
+        },
+        "max_duration": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "$ref": "#/$defs/ref"
+            }
+          ]
+        },
+        "scale": {
+          "$ref": "#/$defs/ref",
+          "description": "multiplier applied to turns/duration (pj-gen capMultiplier)"
+        },
+        "on_exceeded": {
+          "enum": [
+            "fail",
+            "wrap_up",
+            "gate"
+          ],
+          "default": "fail",
+          "description": "wrap_up = resume the same session once with a wrap-up prompt and reduced caps"
+        }
+      }
+    },
+    "retry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "on": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/failureKind"
+          }
+        },
+        "backoff": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "initial": {
+              "$ref": "#/$defs/duration"
+            },
+            "max": {
+              "$ref": "#/$defs/duration"
+            },
+            "factor": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "session": {
+          "enum": [
+            "fresh",
+            "resume",
+            "fork_after_2"
+          ],
+          "default": "fresh"
+        },
+        "feed_failure": {
+          "type": "boolean",
+          "default": true,
+          "description": "append the failure tail (redacted) to the next attempt's prompt"
+        }
+      }
+    },
+    "failureKind": {
+      "enum": [
+        "rate_limit",
+        "auth_required",
+        "session_not_found",
+        "overloaded",
+        "budget_exceeded",
+        "policy_violation",
+        "timeout",
+        "aborted",
+        "schema_invalid",
+        "output_limit",
+        "provider_not_found",
+        "app_error",
+        "verify_failed",
+        "evaluator_rejected"
+      ]
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "markdown",
+            "json",
+            "html",
+            "text",
+            "dir",
+            "git"
+          ]
+        },
+        "schema": {
+          "$ref": "#/$defs/id"
+        },
+        "trust": {
+          "enum": [
+            "trusted",
+            "untrusted"
+          ],
+          "default": "trusted"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "param": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "string",
+            "boolean",
+            "integer",
+            "number",
+            "object",
+            "array"
+          ]
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/literal"
+          }
+        },
+        "schema": {
+          "$ref": "#/$defs/id"
+        },
+        "default": {},
+        "required": {
+          "type": "boolean",
+          "default": false
+        },
+        "trust": {
+          "enum": [
+            "trusted",
+            "untrusted",
+            "caller"
+          ],
+          "default": "trusted",
+          "description": "caller = as trusted as the value the caller passes (manual start: trusted; call with an untrusted binding: untrusted)"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "trigger": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "on"
+          ],
+          "properties": {
+            "on": {
+              "const": "manual"
+            },
+            "description": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "on",
+            "event"
+          ],
+          "properties": {
+            "on": {
+              "const": "event"
+            },
+            "event": {
+              "type": "string"
+            },
+            "filter": {
+              "$ref": "#/$defs/cond"
+            },
+            "description": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "on",
+            "every",
+            "source"
+          ],
+          "properties": {
+            "on": {
+              "const": "poll"
+            },
+            "every": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/duration"
+                },
+                {
+                  "$ref": "#/$defs/ref"
+                }
+              ]
+            },
+            "source": {
+              "$ref": "#/$defs/handler"
+            },
+            "dedupe_key": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "on",
+            "workflow"
+          ],
+          "properties": {
+            "on": {
+              "const": "call"
+            },
+            "workflow": {
+              "$ref": "#/$defs/id"
+            },
+            "description": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "binding": {
+      "description": "Input binding: a ref, an artifact, or a literal value, with optional trust/size bounds.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ref"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/ref"
+            },
+            "artifact": {
+              "$ref": "#/$defs/id"
+            },
+            "value": {},
+            "optional": {
+              "type": "boolean"
+            },
+            "max_chars": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "last": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "keep only the last N items of a list"
+            },
+            "trust": {
+              "enum": [
+                "trusted",
+                "untrusted"
+              ]
+            }
+          },
+          "minProperties": 1
+        }
+      ]
+    },
+    "outputDecl": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "$ref": "#/$defs/id"
+        },
+        "artifact": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "enum": [
+            "json",
+            "text",
+            "file",
+            "commit",
+            "verdict"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "write": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(\\.|[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*)$"
+          },
+          "description": "artifact name → field path inside this output ('.' = whole output as text). The engine writes the file after the step succeeds (empty values skipped)."
+        },
+        "publish": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "$run field → field path inside this output (e.g. stack: stack)"
+        }
+      }
+    },
+    "next": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/target"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "to"
+            ],
+            "properties": {
+              "when": {
+                "$ref": "#/$defs/cond"
+              },
+              "to": {
+                "$ref": "#/$defs/target"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "target": {
+      "type": "string",
+      "pattern": "^([a-z][a-z0-9_]*|\\$end|\\$fail|\\$park|\\$next|\\$continue|\\$break)$",
+      "description": "step id (forward only, same list), $next = following step (ignore failure), $continue = next loop round, $break = leave the loop (success), $end = workflow done, $fail = workflow failed, $park = sleep until resume"
+    },
+    "evaluatorUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "use"
+      ],
+      "properties": {
+        "use": {
+          "$ref": "#/$defs/id"
+        },
+        "with": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/binding"
+          }
+        },
+        "mode": {
+          "enum": [
+            "block",
+            "record"
+          ],
+          "default": "block",
+          "description": "block: a rejection fails the attempt (verify_failed / evaluator_rejected, subject to retry); record: score stored for the bench only"
+        },
+        "threshold": {
+          "type": "number"
+        },
+        "on_uncertain": {
+          "enum": [
+            "gate",
+            "pass",
+            "fail"
+          ],
+          "description": "verdict uncertain: human gate (accept / retry / reject, default), pass, or fail"
+        }
+      }
+    },
+    "evaluatorDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "builtin",
+            "model_judge",
+            "command"
+          ]
+        },
+        "handler": {
+          "$ref": "#/$defs/handler"
+        },
+        "model": {
+          "$ref": "#/$defs/modelSel"
+        },
+        "policy": {
+          "$ref": "#/$defs/policyRef"
+        },
+        "schema": {
+          "$ref": "#/$defs/id"
+        },
+        "description": {
+          "type": "string"
+        },
+        "impl": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "registered implementation (@pjgen/evaluators: command, request_check, output_judge, ux_judge, security_verdict)"
+        },
+        "with": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/binding"
+          },
+          "description": "default parameters, overridden by the step's with/inputs"
+        },
+        "on_uncertain": {
+          "enum": [
+            "gate",
+            "pass",
+            "fail"
+          ],
+          "description": "verdict uncertain: human gate (accept / retry / reject, default), pass, or fail"
+        }
+      }
+    },
+    "prompt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "template": {
+          "type": "string",
+          "description": "path of a prompt template (Markdown with {{var}})"
+        },
+        "builder": {
+          "$ref": "#/$defs/handler",
+          "description": "transitional: TS prompt builder (pj-gen prompts/steps.ts)"
+        },
+        "system": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "vars": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/binding"
+          }
+        }
+      },
+      "minProperties": 1
+    },
+    "gateSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "approval",
+            "input",
+            "choice"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "choice/input: allowed action names"
+        },
+        "input_schema": {
+          "$ref": "#/$defs/id"
+        },
+        "channels": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "ui",
+              "github_issue",
+              "ntfy"
+            ]
+          }
+        },
+        "correlate": {
+          "$ref": "#/$defs/ref",
+          "description": "event correlation key (e.g. issue id) so an answer resumes this run only"
+        },
+        "accept_from": {
+          "$ref": "#/$defs/handler",
+          "description": "who may answer (e.g. issue author, owner, trusted users)"
+        },
+        "auto_when": {
+          "$ref": "#/$defs/cond",
+          "description": "gate passes without a human when true"
+        },
+        "auto_action": {
+          "$ref": "#/$defs/id"
+        },
+        "precheck": {
+          "$ref": "#/$defs/handler",
+          "description": "hard check before the gate can be passed (e.g. missing accesses → 409)"
+        },
+        "timeout": {
+          "$ref": "#/$defs/duration"
+        },
+        "on_timeout": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "to": {
+              "$ref": "#/$defs/target"
+            },
+            "action": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        "clears_taint": {
+          "type": "boolean",
+          "default": false,
+          "description": "a HUMAN answer on this gate (channels [ui] only, no auto_when) clears the run taint for the steps after it"
+        }
+      }
+    },
+    "pollSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "every",
+        "until",
+        "timeout"
+      ],
+      "properties": {
+        "every": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "$ref": "#/$defs/ref"
+            }
+          ]
+        },
+        "until": {
+          "$ref": "#/$defs/cond"
+        },
+        "timeout": {
+          "$ref": "#/$defs/duration"
+        },
+        "on_timeout": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "to": {
+              "$ref": "#/$defs/target"
+            }
+          }
+        },
+        "bound": {
+          "$ref": "#/$defs/boundSpec"
+        }
+      }
+    },
+    "foreachSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "as"
+      ],
+      "properties": {
+        "items": {
+          "$ref": "#/$defs/ref"
+        },
+        "as": {
+          "$ref": "#/$defs/id"
+        },
+        "live": {
+          "type": "boolean",
+          "description": "re-read the list before each pick (items appended while running are picked up)"
+        },
+        "skip_when": {
+          "$ref": "#/$defs/cond"
+        },
+        "order": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "sequential",
+                "dag"
+              ]
+            },
+            "depends_on": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "item fields holding predecessor keys"
+            },
+            "barrier": {
+              "type": "string",
+              "description": "item field: only the lowest open value runs (phase barrier)"
+            },
+            "key": {
+              "type": "string"
+            }
+          }
+        },
+        "concurrency": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "$ref": "#/$defs/ref"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "min_of"
+              ],
+              "properties": {
+                "min_of": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      {
+                        "$ref": "#/$defs/ref"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "isolation": {
+          "enum": [
+            "none",
+            "worktree"
+          ]
+        },
+        "conflicts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "writes": {
+              "type": "string",
+              "description": "item field listing written paths; overlapping items never run together"
+            },
+            "solo_when_empty": {
+              "type": "boolean"
+            },
+            "hot_paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "merge": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mutex": {
+              "type": "string"
+            },
+            "verify": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/evaluatorUse"
+              }
+            },
+            "on_conflict": {
+              "enum": [
+                "requeue_serial",
+                "fail"
+              ]
+            },
+            "on_regression": {
+              "enum": [
+                "reset_and_requeue",
+                "fail"
+              ]
+            }
+          }
+        },
+        "on_item_failure": {
+          "enum": [
+            "fail_step",
+            "continue"
+          ]
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "generate",
+            "agent",
+            "command",
+            "gate",
+            "evaluate",
+            "loop",
+            "foreach",
+            "call"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "when": {
+          "$ref": "#/$defs/cond",
+          "description": "false → step skipped (status skipped), flow continues"
+        },
+        "inputs": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/binding"
+          }
+        },
+        "outputs": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/outputDecl"
+          }
+        },
+        "model": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/modelRef"
+            },
+            {
+              "$ref": "#/$defs/modelSel"
+            }
+          ]
+        },
+        "prompt": {
+          "$ref": "#/$defs/prompt"
+        },
+        "policy": {
+          "$ref": "#/$defs/policyRef"
+        },
+        "session": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "type": "string",
+              "description": "named conversation reused across runs (cadrage, deploy)"
+            },
+            "mode": {
+              "enum": [
+                "fresh",
+                "continue"
+              ]
+            },
+            "on_lost": {
+              "enum": [
+                "fresh_once",
+                "fail"
+              ]
+            }
+          }
+        },
+        "budget": {
+          "$ref": "#/$defs/budget"
+        },
+        "retry": {
+          "$ref": "#/$defs/retry"
+        },
+        "timeout": {
+          "$ref": "#/$defs/duration"
+        },
+        "effects": {
+          "enum": [
+            "none",
+            "workspace",
+            "external"
+          ],
+          "default": "none"
+        },
+        "idempotency": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key"
+          ],
+          "properties": {
+            "key": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/ref"
+              }
+            }
+          }
+        },
+        "resume": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "rerun",
+                "session"
+              ],
+              "default": "rerun",
+              "description": "after a crash/park mid-step: rerun from scratch, or resume the interrupted model session"
+            },
+            "skip_if": {
+              "$ref": "#/$defs/cond",
+              "description": "already-done check (e.g. design mockup present)"
+            }
+          }
+        },
+        "evaluators": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evaluatorUse"
+          }
+        },
+        "handler": {
+          "$ref": "#/$defs/handler",
+          "description": "command: the action; generate/agent: post-apply hook (write files, commit, DB)"
+        },
+        "exec": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "description": "command: argv, no shell"
+        },
+        "poll": {
+          "$ref": "#/$defs/pollSpec"
+        },
+        "gate": {
+          "$ref": "#/$defs/gateSpec"
+        },
+        "use": {
+          "$ref": "#/$defs/id",
+          "description": "evaluate: evaluator id"
+        },
+        "workflow": {
+          "$ref": "#/$defs/id",
+          "description": "call: sub-workflow id"
+        },
+        "max_rounds": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            {
+              "$ref": "#/$defs/ref"
+            }
+          ]
+        },
+        "until": {
+          "$ref": "#/$defs/cond"
+        },
+        "on_exhausted": {
+          "$ref": "#/$defs/next"
+        },
+        "foreach": {
+          "$ref": "#/$defs/foreachSpec"
+        },
+        "body": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        },
+        "next": {
+          "$ref": "#/$defs/next"
+        },
+        "on_failure": {
+          "$ref": "#/$defs/next"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "bound": {
+          "$ref": "#/$defs/boundSpec"
+        },
+        "commit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "message"
+          ],
+          "properties": {
+            "message": {
+              "type": "string",
+              "description": "may contain {name} placeholders"
+            },
+            "vars": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/binding"
+              }
+            },
+            "allow_empty": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "description": "core.git.commit after the step succeeds and its writes are applied (requires effects: workspace)"
+        },
+        "tainted_policy": {
+          "$ref": "#/$defs/policyRef",
+          "description": "policy used instead of `policy` when the run is tainted (data derived from untrusted text). Must be tool-less, read-only, or isolated (sandbox: container, network none, no secrets, no MCP)."
+        },
+        "clears_taint": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "when"
+          ],
+          "description": "security analysis by a model: a TOOL-LESS generate step reads the raw untrusted text; when `when` holds on its verdict, the run taint is cleared (traced with verdict and reasons). Distinct from a human clearance (gate.clears_taint). Never gives secrets back.",
+          "properties": {
+            "when": {
+              "$ref": "#/$defs/cond"
+            },
+            "verdict": {
+              "$ref": "#/$defs/ref"
+            },
+            "reasons": {
+              "$ref": "#/$defs/ref"
+            },
+            "if_clean": {
+              "$ref": "#/$defs/target",
+              "description": "run not tainted: nothing to analyse, go to this step without calling the model"
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "generate"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "model",
+              "prompt",
+              "outputs"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "agent"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "model",
+              "prompt",
+              "policy"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "command"
+              }
+            }
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "handler"
+                ]
+              },
+              {
+                "required": [
+                  "exec"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "gate"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "gate"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "evaluate"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "use"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "loop"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "max_rounds",
+              "body"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "foreach"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "foreach",
+              "body"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "call"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "workflow"
+            ]
+          }
+        }
+      ]
+    },
+    "workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "steps"
+      ],
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "params": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/param"
+          }
+        },
+        "triggers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/trigger"
+          }
+        },
+        "concurrency": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "limit"
+          ],
+          "properties": {
+            "key": {
+              "$ref": "#/$defs/ref"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "budget": {
+          "$ref": "#/$defs/budget"
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        },
+        "outputs": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/binding"
+          }
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "boundSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Implicit 'bound_reached' gate opened when a loop exhausts max_rounds without on_exhausted, or a poll times out without on_timeout: the run waits for a human (extend by N / stop) instead of failing.",
+      "properties": {
+        "extend_by": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "rounds added per 'extend' (loop; default = max_rounds) — for a poll, timeouts added"
+        },
+        "channels": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "ui",
+              "github_issue",
+              "ntfy"
+            ]
+          }
+        },
+        "on_stop": {
+          "$ref": "#/$defs/target",
+          "description": "where 'stop' goes (default $fail)"
+        },
+        "max_extensions": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "after this many extensions, stop is the only action"
+        }
+      }
+    }
+  }
+}

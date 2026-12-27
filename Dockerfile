@@ -12,6 +12,14 @@ COPY shared/package.json shared/package.json
 COPY server/package.json server/package.json
 COPY web/package.json web/package.json
 RUN npm ci
+# Moteur v2 (docs/v2, v2/packages) : monorepo séparé, chargé par server/src/v2 seulement
+# si PJGEN_ENGINE_V2 est posé. Ses deux dépendances (yaml, ajv) sont pures JS.
+COPY v2/package.json v2/package-lock.json v2/
+COPY v2/packages/workflow/package.json v2/packages/workflow/package.json
+COPY v2/packages/engine/package.json v2/packages/engine/package.json
+COPY v2/packages/adapter-claude/package.json v2/packages/adapter-claude/package.json
+COPY v2/packages/evaluators/package.json v2/packages/evaluators/package.json
+RUN npm ci --prefix v2 --ignore-scripts --omit=dev
 COPY . .
 RUN npm run build
 

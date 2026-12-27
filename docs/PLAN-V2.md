@@ -75,11 +75,97 @@ Outillage : `ux/` (voir `ux/README.md`), une commande : `ux/boucle.sh [--tours N
 - [ ] Plus tard : en faire une étape `ux_check` des projets générés (via le
       relais preview) = premier évaluateur du module 4
 
-### Étape 1 — Format de workflow
-- [ ] Doc 2 pages : vision, modules, contrat du format v0, contrat des adaptateurs
-- [ ] Exprimer le pipeline actuel de pj-gen dans ce format (preuve d'expressivité)
+### Étape 1 — Format de workflow (branche `v2/etape-1`, 2026-12-26)
+Livrables dans `docs/v2/`.
+- [x] Mini-étude LangGraph / Temporal / Dify-n8n / Inngest / Restate : `ETUDE.md`.
+      Conclusion : pas de dépendance d'orchestration, moteur maison sur SQLite qui
+      reprend le contrat d'Inngest et Restate ; Restate en repli si besoin.
+- [x] Doc 2 pages : vision, modules, frontières, hors périmètre (`VISION.md`) ;
+      contrat du format v0 (`WORKFLOW-FORMAT.md` + schéma, déplacé à l'étape 2 dans
+      `v2/packages/workflow/schema/`) ;
+      contrat des adaptateurs (`ADAPTERS.md`)
+- [x] Exprimer le pipeline actuel de pj-gen dans ce format (preuve d'expressivité) :
+      `pj-gen.workflow.yaml`, 6 workflows et 74 étapes, validé par `schema/validate.sh`
+      (conteneur jetable). 14 lacunes sont
+      listées dans `WORKFLOW-FORMAT.md` § Lacunes.
+- [x] Décisions du user (2026-12-26) intégrées : borne atteinte = décision humaine
+      (`bound`) ; conditions structurées (pas de CEL) ; builtins `core.*` + `write`/
+      `commit` (37 → 19 handlers) ; contamination propagée ; `guarded` par défaut,
+      `bypass` seulement en conteneur. 16 mutations rejetées.
+- [x] Décision 4 révisée par le user (2026-12-27) : plus d'isolation réseau
+      systématique. Une analyse de sécurité sans outil (`issue.security`,
+      `project.spec_security`) lève la contamination quand le verdict est « sûr ».
+      « Suspect » ou « malveillant » → blocage, commentaire unique, porte humaine ;
+      « incertain » → porte humaine. Jamais de secret pour un run issu d'une issue.
+
+### Étape 2 — Moteur (branche `v2/etape-2`, 2026-12-27)
+Code dans `v2/` (monorepo npm workspaces, Node 22, TypeScript exécuté directement).
+- [x] `v2/packages/workflow` : types, schéma, chargeur YAML, validateur réutilisable
+      (16 mutations testées) ; prédicats de politique partagés avec le moteur
+- [x] `v2/packages/engine` : rejeu déterministe sur checkpoints SQLite (`node:sqlite`,
+      WAL) ; une étape réussie n'est jamais rejouée ; reprise à la première étape non
+      terminée ; boucles bornées + porte « borne atteinte » ; portes durables avec
+      délai ; budgets ; effets externes à clé d'idempotence + réconciliation après
+      crash ; contamination et politiques revérifiées à l'exécution ; journal
+      d'événements ; adaptateur faux déterministe ; registre de handlers ; builtins
+      `core.*` sur services injectés
+- [x] Preuve : `pj-gen.workflow.yaml` de bout en bout (flux projet par l'UI, flux issue
+      en mode auto), `kill -9` en pleine étape (reprise de session, aucun effet
+      externe doublé), bornes, portes, contamination refusée : 45 tests, conteneur
+      jetable (`v2/run.sh npm test`). Doc : `v2/packages/engine/README.md`
+- [ ] Hors périmètre : brancher pj-gen dessus (migration), vrais adaptateurs, UI
+
+### Étape 3 — Adaptateur Claude (branche `v2/etape-3`, 2026-12-27)
+- [x] `v2/packages/adapter-claude` (`claude-cli`), repris de claude-core : appel
+      structuré (`--tools ''` + `--json-schema`, répertoire vide) et session agentique
+      (stream-json, reprise/fork de session, annulation par groupe de processus)
+- [x] Politique `guarded` = liste blanche + mode sans question + garde `PreToolUse` par
+      appel d'outil ; `bypass` seulement dans un conteneur ; MCP strict ; environnement
+      reconstruit, secrets seulement déclarés
+- [x] Échecs classés (`rate_limit` + `resetAt`, `auth_required`, `session_not_found`,
+      `overloaded`, `budget_exceeded`, `timeout`, `aborted`, `schema_invalid`), usage, coût
+- [x] Le moteur passe l'espace de travail (`cwd`) aux appels de modèle
+- [x] Tests avec un faux binaire `claude` (11 tests, aucun appel réel) ; essai réel
+      opt-in `demo/essai-reel.sh` réussi le 2026-12-27 (Haiku, ~0,002 USD)
+- [ ] Hors périmètre : profils isolés + registre d'usage, migration de pj-gen
+
+### Étape 4 — Évaluateurs (branche `v2/etape-4`, 2026-12-27)
+- [x] Garde en deux classes (une seule table, `guard-rules.mjs`) : maladresse → refus et
+      compteur au journal ; geste suspect (ou plus de 5 maladresses) → arrêt immédiat de
+      l'étape, porte humaine lever/abandonner, commentaire unique sur l'issue d'origine
+- [x] Compte Claude configurable (`auth` : jeton `setup-token` ou profil) ; défaut =
+      connexion de l'hôte
+- [x] Contrat d'évaluateur (`EvalContext` → `{ verdict pass|fail|uncertain, score?,
+      findings[], data }`), exécuté par le moteur : `impl` déclaré dans le bundle,
+      appels de modèle par le moteur (sélection, politiques, journal, coût), mémoire
+      entre runs ; routage : passer, échec → nouvelle tentative avec les constats
+      réinjectés (bornée par `retry`), incertain → porte `accept / retry / reject`
+- [x] `v2/packages/evaluators` : `command`, `request_check` (logique de pj-gen),
+      `output_judge` (grille 0/0.5/1, score par code), `ux_judge` (boucle UX de pj-gen :
+      testeur navigateur, juge sans le code, médiane de 3, comparatif, cliquet),
+      `security_verdict` (utilisé par le flux issue et `spec_security`)
+- [x] Tests : 79 au total (faux adaptateur, faux binaire, vraies commandes) ; essai réel
+      opt-in `evaluators/demo/essai-reel.sh` : 1 appel Haiku, ~0,001 USD (2026-12-27)
+- [ ] Hors périmètre : vraie boucle UX (quota), brancher `request_check`/`ux_judge` dans
+      `pj-gen.workflow.yaml` (migration)
+
+### Étape 5a — Migration du flux micro (branche `v2/etape-5`, 2026-12-27)
+- [x] Plan par morceaux derrière un drapeau, comportement observable identique :
+      `docs/v2/MIGRATION.md` (écarts connus, suite 5b–5e)
+- [x] `PJGEN_ENGINE_V2=micro` : `build_micro` exécuté par le moteur (`server/src/v2/`),
+      l'`Engine` historique garde le cycle de vie ; appels de modèle via
+      `executeClaudeRun` (step_runs, journaux, quota inchangés)
+- [x] Moteur : `halt()`/`stop()` (pause, annulation), services asynchrones, reprise de
+      session après parcage ou pause, `RunRequest.context`
+- [x] Workflow : `request_check` en évaluateur, `collect_requests`, `ux_judge` déclaré
+- [x] Tests : 82 v2 + 7 de parité serveur (`server/test/v2micro.test.ts`) ; suite serveur
+      342/344 (les 2 échecs préexistants d'`attribution.test.ts`) ; image d'essai
+      `local/pj-gen:v2-essai` construite, tests et démarrage OK
+- [ ] 5b — essai en prod (`PJGEN_ENGINE_V2=micro` dans `.env` + déploiement) : décision du user
 
 ### Étapes suivantes
-- [ ] 2 Moteur (extrait de pj-gen) · [ ] 3 Adaptateur Claude (claude-core)
-- [ ] 4 Évaluateurs · [ ] migration pj-gen · [ ] 3 qwen + 5 banc · [ ] 6 UI
+- [ ] Migration pj-gen — **décision du 2026-12-27** : le moteur utilisera le jeton
+      Claude partagé de l'infra (`infra claude jeton`, `CLAUDE_CODE_OAUTH_TOKEN`), via
+      l'option `auth` de l'adaptateur
+- [ ] 3 qwen + 5 banc · [ ] 6 UI · [ ] ARCHITECTURE.md à la fusion · [ ] 3 qwen + 5 banc · [ ] 6 UI
 - [ ] Monorepo, un paquet par module ; claude-core = base de l'adaptateur Claude

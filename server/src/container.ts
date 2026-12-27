@@ -12,6 +12,7 @@ import { createRealRunner } from './claude/runner.js';
 import { createFakeRunner } from './claude/fakeRunner.js';
 import type { RunnerFn } from './claude/types.js';
 import { Engine } from './pipeline/engine.js';
+import { V2Bridge } from './v2/bridge.js';
 import { Scheduler } from './pipeline/scheduler.js';
 import { ChatService } from './cadrage/chatService.js';
 import { SpecService } from './cadrage/specService.js';
@@ -81,6 +82,8 @@ export async function buildContainer(config: Config, overrides: ContainerOverrid
   );
 
   const deps: CoreDeps = { config, repos, bus, runner, mutex, ws, wt, sched: schedProxy, pool };
+  // Only built when a pipeline is switched to the v2 engine: otherwise nothing of v2 runs.
+  if (config.engineV2.length) deps.v2 = new V2Bridge(deps);
   const engine = new Engine(deps);
   scheduler = new Scheduler(deps, engine, pool);
   const chat = new ChatService(deps);
@@ -129,6 +132,7 @@ export async function buildContainer(config: Config, overrides: ContainerOverrid
       scheduler?.stop();
       appRunner.stopAll();
       void lan.disable();
+      deps.v2?.close();
       db.close();
     },
   };

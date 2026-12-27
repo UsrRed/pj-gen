@@ -1,0 +1,362 @@
+// Étape 5a of PLAN-V2: the micro pipeline (implement_task → request_check → final_verify)
+// runs on the v2 workflow engine, behind PJGEN_ENGINE_V2=micro. Strangler pattern: the
+// legacy Engine keeps the project lifecycle (status transitions, settling requests,
+// escalation, deploy gate); only its step loop is replaced by `build_micro` of
+// docs/v2/pj-gen.workflow.yaml. Model calls still go through executeClaudeRun
+// (runnerAdapter.ts), so step_runs, logs, usage and quota stay what the UI knows.
+//
+// One engine, one SQLite database per project (`<dataDir>/v2/<projectId>.db`): the engine
+// lease allows one engine per database, and two projects may build at the same time.
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { phaseRank, type StackInfo, type StepKey } from '@pjgen/shared';
+import type { CoreDeps } from '../core/deps.js';
+import type { StepCtx, StepFlow } from '../pipeline/steps.js';
+import { writeTasksJson } from '../pipeline/steps.js';
+import { verifyStack, type VerifyKind } from '../pipeline/verify.js';
+import { auditCommits } from '../pipeline/attribution.js';
+import { profileFor } from '../pipeline/sizing.js';
+import { fixVerifyPrompt, implementTaskPrompt, requestFixPrompt } from '../prompts/steps.js';
+import { toMicroDto, toTaskDto } from '../db/repos/index.js';
+import { PjgenRunnerAdapter, type CallLabel } from './runnerAdapter.js';
+import { Engine, Store, HandlerError, type CoreServices, type HandlerSpec, type PromptBuilder, type RunRow } from '../../../v2/packages/engine/src/index.ts';
+import { EVALUATORS } from '../../../v2/packages/evaluators/src/index.ts';
+import { loadBundle } from '../../../v2/packages/workflow/src/index.ts';
+
+const pexec = promisify(execFile);
+
+export const BUNDLE_PATH = path.resolve(import.meta.dirname, '../../../docs/v2/pj-gen.workflow.yaml');
+const BUILDERS_FILE = path.resolve(import.meta.dirname, '../prompts/steps.ts');
+
+/** Handlers of the bundle that build_micro does not use yet: registered, but refuse to run. */
+const NOT_MIGRATED = [
+  'pjgen.cadrage.applyReply', 'pjgen.spec.recordAccess', 'pjgen.spec.freeze', 'pjgen.sizing.resolveProfile',
+  'pjgen.access.requireComplete', 'pjgen.project.markDeployed', 'pjgen.tasks.apply', 'pjgen.audit.write',
+  'pjgen.micro.tryEscalate', 'pjgen.micro.appendTask', 'pjgen.micro.markNeedsClarification',
+  'pjgen.github.listOpenIssues', 'pjgen.github.issueRepliers', 'pjgen.checks.taskDag',
+];
+
+/** `$run.tasks` items: what the foreach orders on (dag, phase barrier — a number — , skip done). */
+function taskItems(deps: CoreDeps, projectId: string) {
+  return deps.repos.tasks.list(projectId).map(toTaskDto).map((t) => ({
+    task_key: t.taskKey, title: t.title, depends_on: t.dependsOn, after: t.after, phase: phaseRank(t.phase), status: t.status,
+  }));
+}
+
+/** Loop round of a step key such as `build_micro/request_check[3]/request_rounds#2/request_audit`. */
+function roundOf(stepKey: string): number {
+  const m = /request_rounds#(\d+)/.exec(stepKey);
+  return m ? Number(m[1]) : 1;
+}
+
+interface ProjectEngine {
+  engine: Engine;
+  store: Store;
+  /** run currently driven, for halt() */
+  active: string | null;
+  /** model calls of agentic sessions in fake mode (the fake CLI never commits) */
+  fakeSessions: number;
+}
+
+export class V2Bridge {
+  private engines = new Map<string, ProjectEngine>();
+
+  constructor(private deps: CoreDeps) {}
+
+  enabled(pipeline: 'micro'): boolean {
+    return this.deps.config.engineV2.includes(pipeline);
+  }
+
+  close(): void {
+    for (const pe of this.engines.values()) {
+      pe.engine.close();
+      pe.store.close();
+    }
+    this.engines.clear();
+  }
+
+  /** A task was appended while build_micro runs: the live foreach must see it. */
+  syncTasks(projectId: string): void {
+    const pe = this.engines.get(projectId);
+    if (pe?.active) pe.store.putState(pe.active, 'tasks', taskItems(this.deps, projectId));
+  }
+
+  /**
+   * Run (or resume) build_micro for a project already in `building`. Returns the legacy
+   * StepFlow plus the step that decided it, as the legacy loop reports `${stepKey}: …`.
+   */
+  async runBuildMicro(ctx: StepCtx): Promise<{ flow: StepFlow; stepKey: StepKey }> {
+    const { repos } = this.deps;
+    const stack = ctx.getStack();
+    if (!stack) return { flow: { status: 'failed', message: 'stack inconnue' }, stepKey: 'implement_task' };
+    if (!repos.tasks.list(ctx.projectId).length) return { flow: { status: 'failed', message: 'aucune tâche définie' }, stepKey: 'implement_task' };
+
+    const pe = this.engineFor(ctx.projectId, ctx.workspace);
+    const project = repos.projects.byId(ctx.projectId)!;
+    // a paused/parked/crashed run of this project is resumed, never started twice
+    const pending = pe.store.listRuns(['running', 'paused', 'sleeping', 'queued', 'waiting']).filter((r: RunRow) => r.workflow === 'build_micro').reverse(); // newest first
+    for (const old of pending.slice(1)) pe.engine.stop(old.id, 'remplacé par un run plus récent');
+    let runId = pending[0]?.id;
+    if (runId) {
+      pe.store.putState(runId, 'tasks', taskItems(this.deps, ctx.projectId));
+      pe.store.putState(runId, 'stack', stack);
+    } else {
+      const profile = profileFor(repos, project);
+      runId = pe.engine.startRun({
+        workflow: 'build_micro',
+        params: { profile: { task_parallelism: 1, cap_multiplier: profile.capMultiplier, models: {} } },
+        state: { tasks: taskItems(this.deps, ctx.projectId), stack },
+      });
+    }
+
+    pe.active = runId;
+    const onAbort = () => pe.engine.halt(runId!);
+    ctx.signal.addEventListener('abort', onAbort, { once: true });
+    let status;
+    try {
+      status = ctx.signal.aborted ? 'paused' : await pe.engine.drive(runId);
+    } finally {
+      ctx.signal.removeEventListener('abort', onAbort);
+      pe.active = null;
+    }
+    repos.projects.patch(ctx.projectId, { current_task_key: null });
+
+    const lastStep = (): StepKey => {
+      const steps = pe.engine.steps(runId!);
+      const bad = [...steps].reverse().find((s) => s.status === 'failed' || s.status === 'parked' || s.status === 'running');
+      const key = bad?.key ?? '';
+      if (key.includes('/final_verify')) return 'final_verify';
+      if (key.includes('/request_check')) return 'request_check';
+      return 'implement_task';
+    };
+
+    if (ctx.signal.aborted) {
+      const mode = ctx.signal.reason === 'pause' ? 'pause' : 'cancel';
+      if (mode === 'cancel') pe.engine.stop(runId, 'annulé');
+      return { flow: { status: 'halted', mode }, stepKey: lastStep() };
+    }
+    if (status === 'succeeded') return { flow: { status: 'ok' }, stepKey: 'final_verify' };
+    if (status === 'paused' || status === 'sleeping') return { flow: { status: 'parked' }, stepKey: lastStep() };
+    if (status === 'waiting') {
+      // ÉCART 5a: engine gates (suspect action, uncertain verdict, uncertain effect) have no
+      // UI yet; the cycle fails with the reason, a retry starts a fresh run.
+      const gates = pe.engine.openGates(runId).map((g) => g.kind).join(', ');
+      pe.engine.stop(runId, 'porte humaine sans interface (5a)');
+      this.failInProgressTasks(ctx.projectId);
+      return { flow: { status: 'failed', message: `décision humaine requise (${gates || 'porte'}) — non gérée par l'interface en 5a` }, stepKey: lastStep() };
+    }
+    const run = pe.engine.getRun(runId);
+    this.failInProgressTasks(ctx.projectId);
+    return { flow: { status: 'failed', message: run?.error ?? `run ${status}` }, stepKey: lastStep() };
+  }
+
+  private failInProgressTasks(projectId: string): void {
+    for (const t of this.deps.repos.tasks.list(projectId)) {
+      if (t.status !== 'in_progress') continue;
+      const row = this.deps.repos.tasks.setStatus(projectId, t.task_key, 'failed');
+      this.deps.bus.emit('task.updated', projectId, { task: toTaskDto(row) });
+    }
+  }
+
+  private emitProject(projectId: string): void {
+    const row = this.deps.repos.projects.byId(projectId);
+    if (row) this.deps.bus.emit('project.updated', projectId, { project: this.deps.repos.projects.summary(row) });
+  }
+
+  private engineFor(projectId: string, workspace: string): ProjectEngine {
+    const have = this.engines.get(projectId);
+    if (have) return have;
+    const { config } = this.deps;
+    const dir = path.join(config.dataDir, 'v2');
+    fs.mkdirSync(dir, { recursive: true });
+    const store = new Store(path.join(dir, `${projectId}.db`));
+    const pe: ProjectEngine = { engine: null as unknown as Engine, store, active: null, fakeSessions: 0 };
+    const onCall = (label: CallLabel) => {
+      if (config.fakeCli && label.stepKey !== 'request_check') pe.fakeSessions++;
+      this.deps.repos.projects.patch(projectId, { current_step_key: label.stepKey, ...(label.task ? { current_task_key: label.task } : {}) });
+      if (label.task) {
+        const row = this.deps.repos.tasks.setStatus(projectId, label.task, 'in_progress');
+        this.deps.bus.emit('task.updated', projectId, { task: toTaskDto(row) });
+      }
+      this.emitProject(projectId);
+    };
+    const { bundle, sha256 } = loadBundle(BUNDLE_PATH);
+    pe.engine = new Engine({
+      bundle, bundleSha: sha256, bundlePath: BUNDLE_PATH, buildersFile: BUILDERS_FILE, store,
+      adapters: [new PjgenRunnerAdapter(this.deps, projectId, workspace, { onCall })],
+      services: this.services(projectId, workspace, pe),
+      handlers: this.handlers(projectId, workspace),
+      prompts: this.prompts(projectId),
+      evaluators: EVALUATORS,
+      workspaceDir: workspace,
+      config: { task_parallelism: 1 },
+    });
+    this.engines.set(projectId, pe);
+    return pe;
+  }
+
+  private prompts(projectId: string): Record<string, PromptBuilder> {
+    const { repos } = this.deps;
+    const taskDto = (key: unknown) => {
+      const row = repos.tasks.get(projectId, String(key));
+      if (!row) throw new HandlerError('app_error', `tâche ${String(key)} introuvable`);
+      return toTaskDto(row);
+    };
+    const microGithubAuto = (taskKey: string) => {
+      const project = repos.projects.byId(projectId);
+      if (!project || project.github_auto_mode !== 1) return false;
+      return repos.micro.open(projectId).some((r) => r.task_key === taskKey && r.source === 'issue');
+    };
+    return {
+      implementTaskPrompt: (v) => {
+        const t = taskDto((v.task as { task_key: string }).task_key);
+        const interfaces = typeof v.interfaces === 'string' ? v.interfaces : undefined;
+        return implementTaskPrompt(t, v.stack as StackInfo, undefined, interfaces, microGithubAuto(t.taskKey));
+      },
+      requestFixPrompt: (v) => {
+        const task = v.task as { key: string; title: string };
+        return requestFixPrompt({ key: task.key, title: task.title }, v.gaps as never, v.stack as StackInfo);
+      },
+      fixVerifyPrompt: (v) => fixVerifyPrompt(String(v.tail ?? ''), v.stack as StackInfo),
+    };
+  }
+
+  private services(projectId: string, workspace: string, pe: ProjectEngine): CoreServices {
+    const { ws, config } = this.deps;
+    const notMigrated = (what: string) => () => {
+      throw new HandlerError('app_error', `${what} : non migré vers le moteur v2 (étape 5a)`);
+    };
+    const stackNow = () => this.deps.repos.projects.stackOf(this.deps.repos.projects.byId(projectId)!);
+    return {
+      workspace: {
+        root: workspace,
+        read: (p) => ws.readFile(workspace, p)?.content,
+        write: (p, content) => {
+          ws.writeFile(workspace, p, content);
+        },
+      },
+      git: {
+        commit: (message) => ws.commitAll(workspace, message),
+        commitCount: async () => {
+          let n = 0;
+          try {
+            n = Number((await pexec('git', ['rev-list', '--count', 'HEAD'], { cwd: workspace })).stdout.trim()) || 0;
+          } catch {
+            n = 0;
+          }
+          // fake mode: the fake CLI never commits — each session counts as one, like the
+          // legacy loop skipping requireNewCommit when fakeCli is set
+          return n + (config.fakeCli ? pe.fakeSessions : 0);
+        },
+        // a rewrite of published history is undone by the adapter before any evaluator runs
+        historyIntact: () => true,
+        push: notMigrated('git push'),
+        saveBranch: notMigrated('git save_branch'),
+        fastForwardPush: notMigrated('git fast_forward_push'),
+        remoteHasCommit: notMigrated('git remote_has_commit'),
+      },
+      github: {
+        comment: notMigrated('github comment'),
+        close: notMigrated('github close'),
+        ciState: notMigrated('github ci_state'),
+        issueContext: notMigrated('github issue_context'),
+        effectDone: () => ({ done: false }),
+      },
+      verify: async (kinds, opts) => {
+        const v = await verifyStack(config, workspace, stackNow(), kinds as VerifyKind[], { ensureInstall: true, forceInstall: opts.forceInstall });
+        return v.ok ? { pass: true } : { pass: false, detail: `${v.label}\n${v.tail}`.slice(-1800) };
+      },
+    };
+  }
+
+  private handlers(projectId: string, workspace: string): Record<string, HandlerSpec['run']> {
+    const { repos, ws, bus, config } = this.deps;
+    const refuse = (name: string) => () => {
+      throw new HandlerError('app_error', `${name} : non migré vers le moteur v2 (étape 5a)`);
+    };
+    const out: Record<string, HandlerSpec['run']> = Object.fromEntries(NOT_MIGRATED.map((n) => [n, refuse(n)]));
+
+    out['pjgen.tasks.markDone'] = async (c) => {
+      const key = String((c.item as { task_key?: string })?.task_key ?? '');
+      const task = repos.tasks.get(projectId, key);
+      if (!task) throw new HandlerError('app_error', `tâche ${key} introuvable`);
+      const sha = config.fakeCli ? null : await ws.headSha(workspace);
+      const done = repos.tasks.setStatus(projectId, key, 'done', sha);
+      repos.tasks.setWorktree(projectId, key, null);
+      bus.emit('task.updated', projectId, { task: toTaskDto(done) });
+      writeTasksJson(this.deps, projectId, workspace);
+      ws.appendProgress(workspace, `${key} terminé (${task.title})`);
+      this.emitProject(projectId);
+      // the bookkeeping commit is the step's `commit:` (chore: track <tk> done)
+      return { run: { tasks: taskItems(this.deps, projectId) } };
+    };
+
+    out['pjgen.micro.openRequests'] = async () => {
+      const items = [];
+      for (const mr of repos.micro.open(projectId)) {
+        if (!mr.task_key) continue;
+        const row = repos.tasks.get(projectId, mr.task_key);
+        // an unfinished task already settles its request as failed — nothing to judge
+        if (!row || row.status !== 'done') continue;
+        const t = toTaskDto(row);
+        items.push({
+          id: mr.id,
+          request: mr.request,
+          untrusted: mr.source === 'issue',
+          task: { key: t.taskKey, title: t.title, description: t.description, acceptance: t.acceptance },
+          diff: await ws.diffForTask(workspace, t.taskKey),
+        });
+      }
+      return { run: { open_micro_requests: items } };
+    };
+
+    out['pjgen.micro.writeCheck'] = async (c) => {
+      const item = c.item as { task: { key: string } };
+      const tk = item.task.key.toLowerCase();
+      const report = String(c.inputs.report ?? '');
+      if (!report) return {};
+      const rel = `docs/request-checks/${tk}.md`;
+      ws.writeFile(workspace, rel, report.replace(/^# Contrôle de la demande — /, `# Contrôle de la demande — ${item.task.key}, `));
+      await ws.commitAll(workspace, `docs: request check ${tk} pass ${roundOf(c.stepKey)}`);
+      bus.emit('artifact.updated', projectId, { path: rel });
+      return {};
+    };
+
+    out['pjgen.micro.settleCheck'] = (c) => {
+      const item = c.item as { id: number; task: { key: string } };
+      const v = c.inputs.verdict as { needs?: { need: string; status: string; fix_hint?: string }[] } | undefined;
+      const rel = `docs/request-checks/${item.task.key.toLowerCase()}.md`;
+      let message: string | null = null;
+      if (!v?.needs?.length) message = `contrôle de la demande impossible (${item.task.key})`;
+      else {
+        // residual `partial` = a reviewer's reservation once the rounds are spent; only `missing` rejects
+        const missing = v.needs.filter((n) => n.status === 'missing');
+        if (missing.length) {
+          const list = v.needs.filter((n) => n.status !== 'ok').map((g) => `[${g.status}] ${g.need}${g.fix_hint ? ` — ${g.fix_hint}` : ''}`).join(' ; ');
+          message = `demande non satisfaite (${item.task.key}, voir ${rel}): ${list}`.slice(0, 1500);
+        } else if (v.needs.some((n) => n.status !== 'ok')) {
+          bus.emitTransient('app.log', projectId, { lines: [`[request_check] ${item.task.key}: réserves restantes acceptées (aucun besoin absent) — voir ${rel}`] });
+        }
+      }
+      if (message) {
+        const patched = repos.micro.patch(item.id, { status: 'failed', error_message: `request_check: ${message}` });
+        bus.emit('micro.updated', projectId, { request: toMicroDto(patched) });
+      }
+      return {};
+    };
+
+    // ÉCART 5a: the host (legacy Engine.settleMicroRequests) settles after the run, as today
+    out['pjgen.micro.settleForProject'] = () => ({});
+
+    out['pjgen.checks.auditCommits'] = async () => {
+      if (config.fakeCli) return { pass: true };
+      const audit = await auditCommits(workspace);
+      if (audit.ok) return { pass: true };
+      const detail = `audit d'attribution en échec: ${audit.issues.filter((i) => i.level === 'error').map((i) => `${i.sha.slice(0, 8)}: ${i.reason}`).join('; ')}`;
+      return { pass: false, detail };
+    };
+    return out;
+  }
+}
