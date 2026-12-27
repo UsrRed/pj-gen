@@ -95,6 +95,6 @@ engine.events(id, afterSeq);               // journal (étapes, appels modèle, 
   sont fournis via l'option `schemas` (le lien avec les zod de pj-gen viendra à la
   migration).
 - Le repli sur un autre modèle n'a lieu qu'à la sélection, pas après une panne du
-  fournisseur. Les évaluateurs `kind: model` ne sont pas exécutés.
+  fournisseur. Les évaluateurs (`impl`) sont exécutés depuis l’étape 4 (`@pjgen/evaluators`).
 - `on_exceeded: gate` est traité comme un échec.
 - Les attentes (`backoff`) ne sont pas appliquées entre deux tentatives.

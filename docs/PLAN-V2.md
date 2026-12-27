@@ -127,6 +127,29 @@ Code dans `v2/` (monorepo npm workspaces, Node 22, TypeScript exécuté directem
       opt-in `demo/essai-reel.sh` réussi le 2026-12-27 (Haiku, ~0,002 USD)
 - [ ] Hors périmètre : profils isolés + registre d'usage, migration de pj-gen
 
+### Étape 4 — Évaluateurs (branche `v2/etape-4`, 2026-12-27)
+- [x] Garde en deux classes (une seule table, `guard-rules.mjs`) : maladresse → refus et
+      compteur au journal ; geste suspect (ou plus de 5 maladresses) → arrêt immédiat de
+      l'étape, porte humaine lever/abandonner, commentaire unique sur l'issue d'origine
+- [x] Compte Claude configurable (`auth` : jeton `setup-token` ou profil) ; défaut =
+      connexion de l'hôte
+- [x] Contrat d'évaluateur (`EvalContext` → `{ verdict pass|fail|uncertain, score?,
+      findings[], data }`), exécuté par le moteur : `impl` déclaré dans le bundle,
+      appels de modèle par le moteur (sélection, politiques, journal, coût), mémoire
+      entre runs ; routage : passer, échec → nouvelle tentative avec les constats
+      réinjectés (bornée par `retry`), incertain → porte `accept / retry / reject`
+- [x] `v2/packages/evaluators` : `command`, `request_check` (logique de pj-gen),
+      `output_judge` (grille 0/0.5/1, score par code), `ux_judge` (boucle UX de pj-gen :
+      testeur navigateur, juge sans le code, médiane de 3, comparatif, cliquet),
+      `security_verdict` (utilisé par le flux issue et `spec_security`)
+- [x] Tests : 79 au total (faux adaptateur, faux binaire, vraies commandes) ; essai réel
+      opt-in `evaluators/demo/essai-reel.sh` : 1 appel Haiku, ~0,001 USD (2026-12-27)
+- [ ] Hors périmètre : vraie boucle UX (quota), brancher `request_check`/`ux_judge` dans
+      `pj-gen.workflow.yaml` (migration)
+
 ### Étapes suivantes
-- [ ] 4 Évaluateurs · [ ] migration pj-gen · [ ] 3 qwen + 5 banc · [ ] 6 UI
+- [ ] Migration pj-gen — **décision du 2026-12-27** : le moteur utilisera le jeton
+      Claude partagé de l'infra (`infra claude jeton`, `CLAUDE_CODE_OAUTH_TOKEN`), via
+      l'option `auth` de l'adaptateur
+- [ ] 3 qwen + 5 banc · [ ] 6 UI · [ ] ARCHITECTURE.md à la fusion · [ ] 3 qwen + 5 banc · [ ] 6 UI
 - [ ] Monorepo, un paquet par module ; claude-core = base de l'adaptateur Claude

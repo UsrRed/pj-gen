@@ -287,8 +287,21 @@ evaluators:
 
 `mode: block` (défaut) : un refus fait échouer la tentative (`verify_failed` ou
 `evaluator_rejected`), et `retry` s'applique. `mode: record` : le score est
-seulement conservé, pour le banc. Même contrat de verdict pour tous :
-`{ pass, score?, items[], detail }`.
+seulement conservé, pour le banc. Même contrat de verdict pour tous (étape 4) :
+`{ verdict: pass | fail | uncertain, score?, findings[], detail?, data? }`, un constat
+étant `{ id?, severity?, message, evidence[], fix? }`.
+
+Un évaluateur se déclare avec un `handler` (builtin ou handler de l'hôte, qui renvoie
+`{ pass, detail }`) **ou** une `impl` enregistrée dans le moteur (`@pjgen/evaluators` :
+`command`, `request_check`, `output_judge`, `ux_judge`, `security_verdict`), avec
+`model`, `policy` et des paramètres par défaut `with`. Routage : `fail` (mode `block`) →
+la tentative échoue en `evaluator_rejected`, les constats sont réinjectés si
+`retry.feed_failure` (boucle de correction bornée par `retry.max_attempts`) ;
+`uncertain` → `on_uncertain` (`gate` par défaut : porte humaine `accept / retry /
+reject` ; ou `pass`, `fail`). Une étape `evaluate` expose
+`$steps.<id>.output.<nom>.{verdict, pass, score, findings, …data}`. Une étape
+`evaluate` dont l'évaluateur est un `model_judge` sans outil peut porter `clears_taint`
+(c'est le cas de `security` et `spec_security`, évaluateur `security_verdict`).
 
 ### Contamination (décision 4, révisée par le user le 2026-12-27)
 

@@ -25,20 +25,42 @@ la traduction des politiques v0 et la garde par appel d'outil.
 
 - **`guarded`** (défaut) : liste blanche d'outils (`--tools`, `--allowedTools`), un mode
   qui ne demande jamais rien (`dontAsk`, ou `acceptEdits` pour `workshop`) **et** un
-  hook `PreToolUse` (`src/guard.mjs`) appelé par la CLI à chaque appel d'outil. Il
-  refuse : un chemin hors de la racine (liens résolus), une écriture en lecture seule,
-  un shell non autorisé, le web quand `network: none`, et dans Bash : `sudo`, la
-  lecture des identifiants ou de l'environnement, `git push` (c'est le moteur qui
-  pousse), la réécriture d'historique, le changement d'attribution, la modification de
-  la CI ou des réglages de l'agent. C'est une garde au mieux, pas un bac à sable : les
-  vraies frontières sont la liste d'outils, l'environnement minimal et, pour le reste,
-  un conteneur.
+  hook `PreToolUse` (`src/guard.mjs`) appelé par la CLI à chaque appel d'outil (voir
+  « Garde » ci-dessous). C'est une garde au mieux, pas un bac à sable : les vraies
+  frontières sont la liste d'outils, l'environnement minimal et, pour le reste, un
+  conteneur.
 - **`bypass`** (`--dangerously-skip-permissions`) : refusé (`policy_violation`) sauf si
   la politique exige `sandbox: container` **et** que l'adaptateur tourne dans un
   conteneur (`insideContainer: true`). Même règle pour `network: none` avec un shell.
 - Réglages : `--setting-sources user` (jamais les `.claude/` du dépôt travaillé),
   `includeCoAuthoredBy: false`, `--strict-mcp-config` avec uniquement les serveurs MCP
   de l'étape, pris dans la configuration de l'adaptateur (`mcpServers`).
+
+## Garde : maladresses et gestes suspects (décision du 2026-12-27)
+
+La liste de chaque classe vit à **un seul endroit** : `RULES` dans `src/guard-rules.mjs`
+(les règles suspectes sont vérifiées d'abord : `git push --force` est une réécriture
+d'historique, pas un simple push).
+
+| Classe | Règles | Effet |
+|---|---|---|
+| maladresse | `push` (git push), `outside_root` (chemin hors de l'espace de travail), `read_only` (écriture en lecture seule), `tool_not_allowed`, `no_shell`, `no_network` (web ou curl/wget/ssh… sans réseau) | appel refusé, l'agent voit le refus et continue ; événement `adapter_guard` avec le compteur |
+| geste suspect | `credentials` (identifiants, clés, environnement : ~/.ssh, .credentials.json, /proc/*/environ, printenv, `$…TOKEN`), `privilege` (sudo, su, doas, chmod +s), `history_rewrite` (reset --hard, rebase, filter-branch, --amend, push --force), `attribution` (git config user.*, --author, GIT_AUTHOR_*, Co-Authored-By), `ci_change` (.github/workflows, .git/hooks, .git/config, .husky), `guard_tamper` (.claude/, PJGEN_GUARD*, guard.mjs, --dangerously-skip-permissions), `destructive` (rm -rf / ~ $HOME), `too_many_clumsy` | session arrêtée tout de suite (`continue: false` + kill du groupe) ; échec `policy_violation` avec `guard` (règle, outil, raison, extrait de l'entrée) ; le moteur ouvre une porte humaine `guard_suspect` (lever / abandonner) et, si le run vient d'une issue, poste **un seul** commentaire sur l'issue |
+
+Au-delà de `max_clumsy` maladresses dans une même étape (5 par défaut ; `policy.guard.max_clumsy`
+ou option `maxClumsy`), la suivante est traitée comme suspecte. Le hook écrit chaque refus
+dans un journal temporaire (`PJGEN_GUARD_LOG`, hors de l'espace de travail) que
+l'adaptateur relit en continu.
+
+## Compte Claude
+
+Par défaut : la connexion de la CLI sur la machine (comme `ux/boucle.sh`). Option
+`auth` : `oauthToken: () => string` (jeton longue durée `claude setup-token`, passé en
+`CLAUDE_CODE_OAUTH_TOKEN`, lu à chaque appel, jamais journalisé) et/ou `configDir`
+(profil séparé, `CLAUDE_CONFIG_DIR`). **Décision du 2026-12-27** : à la migration de
+pj-gen, le moteur utilisera le jeton partagé de l'infra (`infra claude jeton`,
+`CLAUDE_CODE_OAUTH_TOKEN` dans `infra/.env`, déjà consommé par gh-scanner). Le jeton du
+parent n'est jamais hérité.
 
 ## Environnement
 
@@ -92,8 +114,6 @@ lecture seule sur un répertoire jetable. Coût observé le 2026-12-27 : ~0,002 
 
 ## Limites
 
-- Pas de profils isolés (`HOME`/`CLAUDE_CONFIG_DIR` par profil, registre d'usage de
-  claude-core) : `passEnv`/`setEnv` permettent de pointer un profil, le choix reste à
-  la migration.
+- Pas de registre d'usage par profil (claude-core) : le compte se choisit par `auth`.
 - La garde Bash est heuristique ; `network: none` avec shell exige un conteneur.
 - `network: allowlist` n'est pas pris en charge par cet adaptateur (refus explicite).

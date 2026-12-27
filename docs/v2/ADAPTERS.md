@@ -189,6 +189,17 @@ refus) au lieu de faire échouer l'étape ; `--json-schema` est utilisé, la rev
 ajv est faite par le moteur ; la session agentique reçoit l'espace de travail en `cwd`
 (`EngineOptions.workspaceDir`, sinon `services.workspace.root`).
 
+Compte Claude (**décision du 2026-12-27**) : par défaut la connexion de la CLI de
+l'hôte ; option `auth` (jeton `setup-token` en `CLAUDE_CODE_OAUTH_TOKEN`, ou profil
+`CLAUDE_CONFIG_DIR`). À la migration de pj-gen : le jeton partagé de l'infra
+(`infra claude jeton`).
+
+Garde (même date) : deux classes dans une seule table (`adapter-claude/src/guard-rules.mjs`).
+Une **maladresse** est refusée et la session continue (événement `guard`, avec le
+compteur) ; un **geste suspect** arrête la session : `Failure.guard` = `GuardReport`
+(`class`, `rule`, `tool`, `reason`, `input`, `clumsy`), que le moteur transforme en porte
+humaine. Nouveau type d'événement : `{ type: 'guard', class, rule, tool, reason, count }`.
+
 ## Ce que l'adaptateur ne fait pas
 
 - Il ne choisit pas le modèle (c'est le moteur : format + banc).
