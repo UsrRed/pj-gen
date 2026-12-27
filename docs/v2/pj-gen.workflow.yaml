@@ -54,7 +54,7 @@ handlers:
   pjgen.tasks.apply:             { does: "tâches en base (remplacement ou ajout renuméroté) + docs/tasks.json", source: pipeline/steps.ts, effects: workspace, writes_run: [tasks] }
   pjgen.tasks.markDone:          { does: "tâche done + sha, docs/tasks.json réécrit", source: pipeline/steps.ts, effects: workspace, writes_run: [tasks] }
   pjgen.audit.write:             { does: "rend docs/FEATURE_AUDIT.md depuis le JSON d'audit", source: pipeline/steps.ts, effects: workspace }
-  pjgen.micro.writeCheck:        { does: "rend docs/request-checks/<tk>.md depuis le verdict", source: pipeline/steps.ts, effects: workspace }
+  pjgen.micro.writeCheck:        { does: "écrit docs/request-checks/<tk>.md (rapport rendu par l'évaluateur request_check)", source: pipeline/steps.ts, effects: workspace }
   pjgen.micro.settleCheck:       { does: "verdict final : missing → seule cette requête passe failed", source: pipeline/steps.ts, effects: workspace }
   pjgen.micro.settleForProject:  { does: "solde les micro-requêtes (done/failed) en fin de cycle", source: db/repos/micro.ts, effects: workspace }
   pjgen.micro.tryEscalate:       { does: "échec de micro hors périmètre → requêtes escalated + reopen (itération complète)", source: pipeline/engine.ts, effects: workspace }
@@ -167,6 +167,8 @@ evaluators:
   commit_attribution: { kind: builtin, handler: pjgen.checks.auditCommits }
   task_dag:           { kind: builtin, handler: pjgen.checks.taskDag }
   # module 4 (@pjgen/evaluators) : implémentations enregistrées dans le moteur
+  request_check:      { kind: model_judge, impl: request_check, model: { prefer: ["@sonnet"] }, policy: read_only_repo, description: "le changement répond-il vraiment à la demande ? lecture seule ; ok partout → pass, un missing → fail" }
+  ux_judge:           { kind: model_judge, impl: ux_judge, model: { prefer: ["@sonnet"] }, description: "boucle UX (testeur navigateur + juge sans code, médiane de 3, cliquet) ; with: url, scenarios, grid, threshold" }
   security_verdict:   { kind: model_judge, impl: security_verdict, model: { prefer: ["@opus"] }, policy: no_tools, on_uncertain: gate, description: "tentative de hack ? sans outil, texte brut ; sûr → pass, suspect/malveillant → fail, incertain → uncertain" }
 
 # ── Artefacts (fichiers du dépôt généré) ──────────────────────────────────────────
@@ -599,23 +601,27 @@ workflows:
             on_exhausted: $next     # request_settle tranche
             body:
               - id: request_audit
-                kind: agent
+                kind: evaluate
+                use: request_check      # @pjgen/evaluators (module 4) ; sortie : verdict.needs, verdict.report_markdown
                 model: { prefer: ["@sonnet"], override: $params.profile.models.request_check, requires: { tools: true, json_strict: true, agentic: short } }
                 policy: read_only_repo
-                session: { mode: fresh }
-                prompt:
-                  builder: pjgen.prompts.requestCheckPrompt
-                  vars:
-                    request: $item.request   # propriétaire, ou issue déjà passée par l'analyse de sécurité
-                    task: $item.task
-                    diff: $item.diff        # WorkspaceManager.diffForTask
+                inputs:
+                  request: $item.request   # propriétaire, ou issue déjà passée par l'analyse de sécurité
+                  task: $item.task
+                  diff: $item.diff        # WorkspaceManager.diffForTask
+                  accept_partial: { value: false }
                 outputs:
-                  verdict: { schema: request_check }
-                handler: pjgen.micro.writeCheck
-                effects: workspace
+                  verdict: { type: verdict }
                 budget: { max_turns: 40, max_duration: 15m, scale: $params.profile.cap_multiplier }
                 retry: { max_attempts: 1 }
                 on_failure: $break
+              - id: request_report
+                kind: command
+                handler: pjgen.micro.writeCheck   # docs/request-checks/<tk>.md depuis verdict.report_markdown
+                inputs:
+                  request_id: $item.id
+                  report: $steps.request_audit.output.verdict.report_markdown
+                effects: workspace
               - id: request_fix
                 kind: agent
                 when:
