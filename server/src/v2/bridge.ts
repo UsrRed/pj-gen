@@ -23,12 +23,17 @@ import { toMicroDto, toTaskDto } from '../db/repos/index.js';
 import { PjgenRunnerAdapter, type CallLabel } from './runnerAdapter.js';
 import { Engine, Store, HandlerError, type CoreServices, type HandlerSpec, type PromptBuilder, type RunRow } from '../../../v2/packages/engine/src/index.ts';
 import { EVALUATORS } from '../../../v2/packages/evaluators/src/index.ts';
-import { loadBundle } from '../../../v2/packages/workflow/src/index.ts';
+import { WorkflowStore, BUNDLE_PATH, BUILDERS_FILE } from './workflows.js';
 
 const pexec = promisify(execFile);
 
-export const BUNDLE_PATH = path.resolve(import.meta.dirname, '../../../docs/v2/pj-gen.workflow.yaml');
-const BUILDERS_FILE = path.resolve(import.meta.dirname, '../prompts/steps.ts');
+export { BUNDLE_PATH };
+
+/** pjgen.* handlers the host implements (build_micro); the others are registered but refuse. */
+const MIGRATED = [
+  'pjgen.tasks.markDone', 'pjgen.micro.openRequests', 'pjgen.micro.writeCheck', 'pjgen.micro.settleCheck',
+  'pjgen.micro.settleForProject', 'pjgen.checks.auditCommits',
+];
 
 /** Handlers of the bundle that build_micro does not use yet: registered, but refuse to run. */
 const NOT_MIGRATED = [
@@ -56,14 +61,116 @@ interface ProjectEngine {
   store: Store;
   /** run currently driven, for halt() */
   active: string | null;
+  /** built on a bundle that is no longer the active one: rebuilt once idle */
+  stale: boolean;
   /** model calls of agentic sessions in fake mode (the fake CLI never commits) */
   fakeSessions: number;
 }
 
+/** What the cycle needs from the host after a run of build_micro. */
+export type BridgeFlow = StepFlow | { status: 'waiting'; message: string };
+
+/** A run as the Atelier lists it. */
+export interface RunInfo {
+  projectId: string;
+  projectTitle: string;
+  id: string;
+  workflow: string;
+  status: string;
+  error: string | null;
+  createdAt: number;
+  updatedAt: number;
+  costUsd: number;
+  openGates: number;
+  bundleSha: string;
+}
+
 export class V2Bridge {
   private engines = new Map<string, ProjectEngine>();
+  readonly workflows: WorkflowStore;
 
-  constructor(private deps: CoreDeps) {}
+  constructor(private deps: CoreDeps) {
+    this.workflows = new WorkflowStore(deps.config, [...NOT_MIGRATED, ...MIGRATED]);
+  }
+
+  /** A new bundle was activated: idle engines are dropped, busy ones rebuilt when their run ends. */
+  reload(): void {
+    for (const [id, pe] of this.engines) {
+      if (pe.active) pe.stale = true;
+      else this.dropEngine(id);
+    }
+  }
+
+  private dropEngine(projectId: string): void {
+    const pe = this.engines.get(projectId);
+    if (!pe) return;
+    pe.engine.close();
+    pe.store.close();
+    this.engines.delete(projectId);
+  }
+
+  private dbDir(): string {
+    return path.join(this.deps.config.dataDir, 'v2');
+  }
+
+  /** Engine of a project that already has a database (never creates one just to look). */
+  private existing(projectId: string): ProjectEngine | null {
+    const have = this.engines.get(projectId);
+    if (have) return have;
+    if (!fs.existsSync(path.join(this.dbDir(), `${projectId}.db`))) return null;
+    const row = this.deps.repos.projects.byId(projectId);
+    if (!row) return null;
+    return this.engineFor(projectId, row.workspace_path);
+  }
+
+  listRuns(limit = 100): RunInfo[] {
+    const out: RunInfo[] = [];
+    if (!fs.existsSync(this.dbDir())) return out;
+    for (const f of fs.readdirSync(this.dbDir())) {
+      if (!f.endsWith('.db')) continue;
+      const projectId = f.slice(0, -3);
+      const pe = this.existing(projectId);
+      if (!pe) continue;
+      const title = this.deps.repos.projects.byId(projectId)?.title ?? projectId;
+      for (const r of pe.store.listRuns()) {
+        out.push({
+          projectId, projectTitle: title, id: r.id, workflow: r.workflow, status: r.status, error: r.error,
+          createdAt: r.created_at, updatedAt: r.updated_at, costUsd: pe.store.runCost(r.id),
+          openGates: pe.engine.openGates(r.id).length, bundleSha: r.bundle_sha,
+        });
+      }
+    }
+    return out.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit);
+  }
+
+  runDetail(projectId: string, runId: string, afterSeq = 0) {
+    const pe = this.existing(projectId);
+    const run = pe?.engine.getRun(runId);
+    if (!pe || !run) return null;
+    return {
+      run: { ...run, costUsd: pe.store.runCost(runId) },
+      projectTitle: this.deps.repos.projects.byId(projectId)?.title ?? projectId,
+      steps: pe.engine.steps(runId),
+      events: pe.engine.events(runId, afterSeq).slice(-800),
+      gates: pe.store.openGates(runId),
+    };
+  }
+
+  openGates() {
+    return this.listRuns(500)
+      .filter((r) => r.openGates > 0)
+      .flatMap((r) => this.existing(r.projectId)!.engine.openGates(r.id).map((g) => ({ ...g, projectId: r.projectId, projectTitle: r.projectTitle, workflow: r.workflow })));
+  }
+
+  /**
+   * Answer a gate from the Atelier. The answer is only recorded: the run goes on when the
+   * project is driven again (the caller re-queues it), inside the scheduler like any build.
+   */
+  async answerGate(projectId: string, gateId: string, a: { action: string; text?: string; actor: string }): Promise<void> {
+    const pe = this.existing(projectId);
+    if (!pe) throw new Error('projet sans moteur v2');
+    await pe.engine.answer(gateId, { action: a.action, text: a.text, channel: 'ui', actor: a.actor }, { drive: false });
+  }
 
   enabled(pipeline: 'micro'): boolean {
     return this.deps.config.engineV2.includes(pipeline);
@@ -87,7 +194,7 @@ export class V2Bridge {
    * Run (or resume) build_micro for a project already in `building`. Returns the legacy
    * StepFlow plus the step that decided it, as the legacy loop reports `${stepKey}: …`.
    */
-  async runBuildMicro(ctx: StepCtx): Promise<{ flow: StepFlow; stepKey: StepKey }> {
+  async runBuildMicro(ctx: StepCtx): Promise<{ flow: BridgeFlow; stepKey: StepKey }> {
     const { repos } = this.deps;
     const stack = ctx.getStack();
     if (!stack) return { flow: { status: 'failed', message: 'stack inconnue' }, stepKey: 'implement_task' };
@@ -120,6 +227,7 @@ export class V2Bridge {
     } finally {
       ctx.signal.removeEventListener('abort', onAbort);
       pe.active = null;
+      if (pe.stale) this.dropEngine(ctx.projectId);
     }
     repos.projects.patch(ctx.projectId, { current_task_key: null });
 
@@ -140,12 +248,10 @@ export class V2Bridge {
     if (status === 'succeeded') return { flow: { status: 'ok' }, stepKey: 'final_verify' };
     if (status === 'paused' || status === 'sleeping') return { flow: { status: 'parked' }, stepKey: lastStep() };
     if (status === 'waiting') {
-      // ÉCART 5a: engine gates (suspect action, uncertain verdict, uncertain effect) have no
-      // UI yet; the cycle fails with the reason, a retry starts a fresh run.
-      const gates = pe.engine.openGates(runId).map((g) => g.kind).join(', ');
-      pe.engine.stop(runId, 'porte humaine sans interface (5a)');
-      this.failInProgressTasks(ctx.projectId);
-      return { flow: { status: 'failed', message: `décision humaine requise (${gates || 'porte'}) — non gérée par l'interface en 5a` }, stepKey: lastStep() };
+      // A gate (suspect action, uncertain verdict, uncertain effect…) waits for the user in
+      // the Atelier; the run stays as it is and resumes once the project is re-queued.
+      const msgs = pe.engine.openGates(runId).map((g) => String(g.spec?.message ?? g.kind));
+      return { flow: { status: 'waiting', message: `décision requise dans l'Atelier : ${msgs.join(' ; ').slice(0, 400) || 'porte ouverte'}` }, stepKey: lastStep() };
     }
     const run = pe.engine.getRun(runId);
     this.failInProgressTasks(ctx.projectId);
@@ -172,7 +278,7 @@ export class V2Bridge {
     const dir = path.join(config.dataDir, 'v2');
     fs.mkdirSync(dir, { recursive: true });
     const store = new Store(path.join(dir, `${projectId}.db`));
-    const pe: ProjectEngine = { engine: null as unknown as Engine, store, active: null, fakeSessions: 0 };
+    const pe: ProjectEngine = { engine: null as unknown as Engine, store, active: null, stale: false, fakeSessions: 0 };
     const onCall = (label: CallLabel) => {
       if (config.fakeCli && label.stepKey !== 'request_check') pe.fakeSessions++;
       this.deps.repos.projects.patch(projectId, { current_step_key: label.stepKey, ...(label.task ? { current_task_key: label.task } : {}) });
@@ -182,7 +288,9 @@ export class V2Bridge {
       }
       this.emitProject(projectId);
     };
-    const { bundle, sha256 } = loadBundle(BUNDLE_PATH);
+    const cur = this.workflows.current();
+    if (cur.fallback) this.deps.bus.emitTransient('app.log', projectId, { lines: [`[v2] workflow modifié invalide, version d'origine utilisée : ${cur.fallback}`] });
+    const { bundle, sha256 } = cur;
     pe.engine = new Engine({
       bundle, bundleSha: sha256, bundlePath: BUNDLE_PATH, buildersFile: BUILDERS_FILE, store,
       adapters: [new PjgenRunnerAdapter(this.deps, projectId, workspace, { onCall })],

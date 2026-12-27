@@ -19,10 +19,10 @@ const HEARTBEAT_MS = 15_000;
  * Sec-Fetch-Site / Origin are set by the browser itself and cannot be forged by page scripts.
  * Requests with neither header are not from a browser page (curl, tests) and pass.
  */
-export function assertSameOrigin(req: FastifyRequest): void {
+export function assertSameOrigin(req: FastifyRequest, what = 'Console'): void {
   const site = req.headers['sec-fetch-site'];
   if (typeof site === 'string' && site !== 'same-origin' && site !== 'none') {
-    throw new HttpError(403, 'Console : requête inter-origine refusée');
+    throw new HttpError(403, `${what} : requête inter-origine refusée`);
   }
   const origin = req.headers.origin;
   if (typeof origin === 'string' && origin !== 'null') {
@@ -30,12 +30,12 @@ export function assertSameOrigin(req: FastifyRequest): void {
     try {
       host = new URL(origin).host;
     } catch {
-      throw new HttpError(403, 'Console : origine invalide');
+      throw new HttpError(403, `${what} : origine invalide`);
     }
     const allowed = [req.headers.host, req.headers['x-forwarded-host']].filter((h): h is string => typeof h === 'string');
-    if (!allowed.includes(host)) throw new HttpError(403, 'Console : requête inter-origine refusée');
+    if (!allowed.includes(host)) throw new HttpError(403, `${what} : requête inter-origine refusée`);
   } else if (origin === 'null') {
-    throw new HttpError(403, 'Console : origine opaque refusée');
+    throw new HttpError(403, `${what} : origine opaque refusée`);
   }
 }
 

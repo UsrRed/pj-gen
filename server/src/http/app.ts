@@ -14,6 +14,7 @@ import { registerGithubRoutes } from './routes/github.js';
 import { registerAccessRoutes } from './routes/access.js';
 import { registerConsoleRoutes } from './routes/console.js';
 import { registerUpdateRoutes } from './routes/update.js';
+import { registerAtelierRoutes } from './routes/atelier.js';
 
 export async function createApp(c: Container): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, bodyLimit: 2_000_000 });
@@ -41,6 +42,7 @@ export async function createApp(c: Container): Promise<FastifyInstance> {
   registerAccessRoutes(app, c);
   registerConsoleRoutes(app, c);
   registerUpdateRoutes(app, c);
+  registerAtelierRoutes(app, c);
 
   const webDist = c.config.webDist;
   const hasWeb = fs.existsSync(path.join(webDist, 'index.html'));

@@ -137,6 +137,13 @@ export class Engine {
         return 'parked';
       }
       if (flow.status === 'halted') return this.finishHalted(projectId, flow.mode);
+      if (flow.status === 'waiting') {
+        // A human decision of the engine (Atelier): the project waits like a user pause —
+        // its requests are NOT settled; answering the gate re-queues it.
+        this.sm.tryTransition(projectId, ['building'], 'paused_user', { error_message: flow.message });
+        this.emitProject(projectId);
+        return 'paused_user';
+      }
       if (flow.status === 'failed') return this.failCycle(projectId, stepKey, flow.message, isMicro);
       return this.completeMicro(projectId, cycleRequestIds);
     }

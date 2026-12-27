@@ -314,14 +314,17 @@ export class Engine {
     else h.signal.addEventListener('abort', () => ac.abort('halt'), { once: true });
   }
 
-  /** Record a human/external answer to an open gate, then drive the run. */
-  async answer(gateId: string, a: GateAnswer): Promise<RunStatus> {
+  /**
+   * Record a human/external answer to an open gate, then drive the run. `drive: false`
+   * only records it: a host that drives runs from its own scheduler resumes it later.
+   */
+  async answer(gateId: string, a: GateAnswer, o: { drive?: boolean } = {}): Promise<RunStatus> {
     const g0 = this.store.getGate(gateId);
     if (!g0) throw new Error(`unknown gate ${gateId}`);
-    return this.withRunBundle(this.store.getRun(g0.run_id)!, () => this.answerIn(gateId, a));
+    return this.withRunBundle(this.store.getRun(g0.run_id)!, () => this.answerIn(gateId, a, o.drive !== false));
   }
 
-  private async answerIn(gateId: string, a: GateAnswer): Promise<RunStatus> {
+  private async answerIn(gateId: string, a: GateAnswer, drive: boolean): Promise<RunStatus> {
     const g = this.store.getGate(gateId)!;
     if (g.status !== 'open') throw new Error(`gate ${gateId} already answered`);
     const spec = g.spec;
@@ -345,7 +348,7 @@ export class Engine {
     }
     this.store.answerGate(gateId, { ...a, at: this.now() });
     this.event(g.run_id, 'gate_answered', g.key, { gate: gateId, action: a.action, channel: a.channel, actor: a.actor });
-    return this.drive(g.run_id);
+    return drive ? this.drive(g.run_id) : run.status;
   }
 
   /** Wake sleeping/parked runs, expire gate timeouts, start queued runs. */
