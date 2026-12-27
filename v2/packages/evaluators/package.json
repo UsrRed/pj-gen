@@ -1,0 +1,9 @@
+{
+  "name": "@pjgen/evaluators",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Evaluators (module 4): command, request_check, output_judge, ux_judge, security_verdict",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@pjgen/engine": "0.1.0", "@pjgen/workflow": "0.1.0" }
+}

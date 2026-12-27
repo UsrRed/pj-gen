@@ -59,6 +59,8 @@ export interface EvalContext {
   /** output of the judged step (attached evaluator) — undefined for an evaluate step */
   output: unknown;
   workspaceDir?: string;
+  /** resolved policy of the evaluator (default for ctx.model) */
+  policy: Policy;
   /** the run carries (or came from) untrusted text */
   tainted: boolean;
   untrustedOrigin: boolean;

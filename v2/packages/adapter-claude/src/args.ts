@@ -15,8 +15,9 @@ export interface McpServerConfig { command: string; args?: string[]; env?: Recor
 export interface ArgsOptions {
   /** the adapter process itself runs in a disposable container (allows bypass, enforces network none) */
   insideContainer?: boolean;
-  /** MCP servers the deployment knows, by name; a policy may only enable these */
-  mcpServers?: Record<string, McpServerConfig>;
+  /** MCP servers the deployment knows, by name; a policy may only enable these. A function
+   *  gets the request (e.g. a browser server that writes its screenshots into req.cwd). */
+  mcpServers?: Record<string, McpServerConfig | ((req: RunRequest) => McpServerConfig)>;
   /** value of a declared secret (policy.secrets.env), never read from the parent env */
   secrets?: (name: string) => string | undefined;
   /** extra env names passed through (e.g. CLAUDE_CONFIG_DIR, CLAUDE_CODE_OAUTH_TOKEN) */
@@ -90,7 +91,7 @@ export function buildArgs(req: RunRequest, model: string, newSessionId: string, 
     for (const s of mcp) {
       const def = o.mcpServers?.[s];
       if (!def) throw deny(`MCP server '${s}' is not configured for this adapter`);
-      servers[s] = def;
+      servers[s] = typeof def === 'function' ? def(req) : def;
     }
     mcpConfigPath = join(tmpdir(), `pjgen-mcp-${sessionId}-${Date.now()}.json`);
     writeFileSync(mcpConfigPath, JSON.stringify({ mcpServers: servers }), { mode: 0o600 });

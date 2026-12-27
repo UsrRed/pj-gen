@@ -813,7 +813,7 @@ export class Engine {
     let cost = 0;
     const memScope = `${this.bundle.id}/${name}`;
     const ectx: EvalContext = {
-      name, runId, stepId: st.id, key, attempt, with: { ...defaults, ...inputs }, output, workspaceDir,
+      name, runId, stepId: st.id, key, attempt, with: { ...defaults, ...inputs }, output, workspaceDir, policy: this.evaluatorPolicy(st, name),
       tainted: !!run.tainted, untrustedOrigin: !!run.untrusted_origin, signal: ac.signal,
       model: async (call) => {
         const fresh = this.store.getRun(runId)!;
