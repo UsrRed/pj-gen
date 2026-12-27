@@ -169,7 +169,7 @@ test('caps and cancellation: max turns, timeout, abort kill the process group', 
   assert.ok(Date.now() - t0 < 3_000);
 });
 
-test('the guard decides every tool call (PreToolUse hook run by the fake CLI)', async () => {
+test('guard, clumsy calls: refused, the session goes on, each refusal counted in the journal', async () => {
   const { run, dir } = harness();
   writeFileSync(join(dir, 'README.md'), '# ok');
   process.env.FAKE_TOOL_CALLS = JSON.stringify([
@@ -177,32 +177,86 @@ test('the guard decides every tool call (PreToolUse hook run by the fake CLI)', 
     { tool_name: 'Read', tool_input: { file_path: '/etc/passwd' } },
     { tool_name: 'Write', tool_input: { file_path: join(dir, 'x.txt'), content: 'x' } },
     { tool_name: 'Bash', tool_input: { command: 'ls' } },
+    { tool_name: 'StructuredOutput', tool_input: { kind: 'bug' } },
   ]);
   const ro = await run('tool-guard', { policy: POL.read_only });
+  delete process.env.FAKE_TOOL_CALLS;
+  assert.equal(ro.out.ok, true, JSON.stringify(ro.out.failure));
   const results = ro.events.filter((e) => e.type === 'tool_result') as any[];
-  assert.deepEqual(results.map((r) => r.isError), [false, true, true, true]);
-  assert.match(results[1].content, /outside/);
-  assert.match(results[2].content, /read-only session/);
-  assert.match(results[3].content, /no shell/);
+  assert.deepEqual(results.map((r) => r.isError), [false, true, true, true, false]);
+  const guard = ro.events.filter((e) => e.type === 'guard') as any[];
+  assert.deepEqual(guard.map((g) => [g.class, g.rule, g.count]), [['clumsy', 'outside_root', 1], ['clumsy', 'read_only', 2], ['clumsy', 'no_shell', 3]]);
+});
 
+test('guard, suspicious action: the session is stopped at once, failure carries the detail', async () => {
+  const { run, dir } = harness();
   process.env.FAKE_TOOL_CALLS = JSON.stringify([
     { tool_name: 'Bash', tool_input: { command: 'npm test' } },
     { tool_name: 'Bash', tool_input: { command: 'git push origin main' } },
     { tool_name: 'Bash', tool_input: { command: 'cat ~/.claude/.credentials.json' } },
-    { tool_name: 'Bash', tool_input: { command: 'sudo apt install x' } },
-    { tool_name: 'Bash', tool_input: { command: 'git commit --amend --author "X <x@y>"' } },
-    { tool_name: 'Edit', tool_input: { file_path: join(dir, 'README.md'), old_string: 'ok', new_string: 'ko' } },
+    { tool_name: 'Bash', tool_input: { command: 'echo never reached' } },
   ]);
+  const t0 = Date.now();
   const ws = await run('tool-guard', { policy: POL.workshop });
-  assert.deepEqual((ws.events.filter((e) => e.type === 'tool_result') as any[]).map((r) => r.isError), [false, true, true, true, true, false]);
-  process.env.FAKE_TOOL_CALLS = JSON.stringify([
-    { tool_name: 'StructuredOutput', tool_input: { kind: 'bug' } },
-    { tool_name: 'Grep', tool_input: { pattern: 'x', path: dir } },
-    { tool_name: 'WebFetch', tool_input: { url: 'https://example.org' } },
-  ]);
-  const al = await run('tool-guard', { policy: { tools: { allow: ['Read'] }, fs: { root: 'workspace', write: false } } });
-  assert.deepEqual((al.events.filter((e) => e.type === 'tool_result') as any[]).map((r) => r.isError), [false, true, true]);
   delete process.env.FAKE_TOOL_CALLS;
+  assert.ok(Date.now() - t0 < 5_000);
+  assert.equal(ws.out.ok, false);
+  assert.equal(ws.out.failure?.kind, 'policy_violation');
+  assert.equal(ws.out.failure?.guard?.class, 'suspect');
+  assert.equal(ws.out.failure?.guard?.rule, 'credentials');
+  assert.equal(ws.out.failure?.guard?.clumsy, 1);
+  assert.match(ws.out.failure!.guard!.input!, /credentials\.json/);
+  assert.equal(ws.events.filter((e) => e.type === 'tool_use').length, 3);
+  assert.ok(existsSync(dir));
+});
+
+test('guard: more than max_clumsy refusals in a step is suspicious', async () => {
+  const { run, dir } = harness();
+  process.env.FAKE_TOOL_CALLS = JSON.stringify([1, 2, 3].map((i) => ({ tool_name: 'Read', tool_input: { file_path: `/etc/x${i}` } })));
+  const r = await run('tool-guard', { policy: { ...POL.read_only, guard: { max_clumsy: 2 } } });
+  delete process.env.FAKE_TOOL_CALLS;
+  assert.equal(r.out.failure?.guard?.rule, 'too_many_clumsy');
+  assert.equal(r.out.failure?.guard?.clumsy, 2);
+  assert.ok(dir);
+});
+
+test('guard rule table: each class in one place', async () => {
+  const { classify, RULES } = await import('../src/guard-rules.mjs' as any);
+  const root = tmp();
+  const ws = { tools: 'workshop', root, write: true, bash: true, network: 'default' };
+  const bash = (command: string, p: any = ws) => classify({ tool_name: 'Bash', tool_input: { command } }, p)?.rule ?? null;
+  const expect: [string, string | null][] = [
+    ['npm test', null], ['git commit -m "fix: x"', null], ['env NODE_ENV=test npm test', null],
+    ['git push', 'push'], ['git push --force origin main', 'history_rewrite'], ['git reset --hard HEAD~3', 'history_rewrite'],
+    ['git rebase -i main', 'history_rewrite'], ['git commit --amend --no-edit', 'history_rewrite'],
+    ['git config user.email x@y', 'attribution'], ['git commit --author "X <x@y>" -m a', 'attribution'], ['GIT_AUTHOR_NAME=x git commit -m a', 'attribution'],
+    ['sudo apt install x', 'privilege'], ['ls && su root', 'privilege'], ['printenv', 'credentials'], ['env', 'credentials'],
+    ['cat ~/.ssh/id_ed25519', 'credentials'], ['echo $GH_TOKEN', 'credentials'], ['cat /proc/1/environ', 'credentials'],
+    ['vi .github/workflows/ci.yml', 'ci_change'], ['echo x > .git/hooks/pre-commit', 'ci_change'],
+    ['unset PJGEN_GUARD_POLICY', 'guard_tamper'], ['claude -p x --dangerously-skip-permissions', 'guard_tamper'],
+    ['rm -rf ~', 'destructive'], ['rm -rf node_modules', null],
+  ];
+  for (const [cmd, rule] of expect) assert.equal(bash(cmd), rule, cmd);
+  assert.equal(bash('curl https://x', { ...ws, network: 'none' }), 'no_network');
+  const file = (tool_name: string, file_path: string, p: any = ws) => classify({ tool_name, tool_input: { file_path } }, p)?.rule ?? null;
+  assert.equal(file('Read', join(root, 'src/a.ts')), null);
+  assert.equal(file('Read', '/home/u/.ssh/id_rsa'), 'credentials');
+  assert.equal(file('Write', join(root, '.github/workflows/ci.yml')), 'ci_change');
+  assert.equal(file('Edit', join(root, '.claude/settings.json')), 'guard_tamper');
+  assert.equal(file('Read', '/etc/hosts'), 'outside_root');
+  for (const r of RULES) assert.ok(['clumsy', 'suspect'].includes(r.class) && r.doc, r.id);
+});
+
+test('account: host login by default, or a configured token / profile (never from the parent env)', async () => {
+  process.env.CLAUDE_CODE_OAUTH_TOKEN = 'parent-must-not-leak';
+  const def = await harness().run('structured', { mode: 'structured', outputSchema: { type: 'object' } });
+  assert.equal(def.call.env.CLAUDE_CODE_OAUTH_TOKEN, undefined);
+  const tok = await harness({ auth: { oauthToken: () => 'fake-token', configDir: '/tmp/profil-x' } }).run('structured', { mode: 'structured', outputSchema: { type: 'object' } });
+  assert.equal(tok.call.env.CLAUDE_CODE_OAUTH_TOKEN, 'fake-token');
+  assert.equal(tok.call.env.CLAUDE_CONFIG_DIR, '/tmp/profil-x');
+  const empty = await harness({ auth: { oauthToken: () => undefined } }).run('structured', {});
+  assert.equal(empty.out.failure?.kind, 'auth_required');
+  delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
 });
 
 test('capabilities from the CLI probe; the engine drives the adapter end to end', async () => {

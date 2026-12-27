@@ -25,6 +25,13 @@ export interface ArgsOptions {
   /** settings sources the CLI loads; default "user": never the project's own .claude/ */
   settingSources?: string;
   git?: { name: string; email: string };
+  /**
+   * Claude account. Default (nothing): the CLI's own login on this machine (HOME).
+   * oauthToken: a long-lived token from `claude setup-token` — the infra's shared token
+   * (`infra claude jeton`, CLAUDE_CODE_OAUTH_TOKEN in infra/.env) at the pj-gen migration;
+   * read at each call, never logged. configDir: a separate profile (CLAUDE_CONFIG_DIR).
+   */
+  auth?: { oauthToken?: () => string | undefined; configDir?: string };
   nodeBin?: string;
   guardPath?: string;
 }
@@ -113,6 +120,12 @@ export function buildArgs(req: RunRequest, model: string, newSessionId: string, 
     env[name] = v;
   }
   Object.assign(env, o.setEnv ?? {});
+  if (o.auth?.configDir) env.CLAUDE_CONFIG_DIR = o.auth.configDir;
+  if (o.auth?.oauthToken) {
+    const t = o.auth.oauthToken();
+    if (!t) throw { kind: 'auth_required', message: 'configured Claude token is empty or unreadable', retryable: false } satisfies Failure;
+    env.CLAUDE_CODE_OAUTH_TOKEN = t;
+  }
   if (o.git) Object.assign(env, { GIT_AUTHOR_NAME: o.git.name, GIT_AUTHOR_EMAIL: o.git.email, GIT_COMMITTER_NAME: o.git.name, GIT_COMMITTER_EMAIL: o.git.email });
   env.DISABLE_AUTOUPDATER = '1';
   env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1';

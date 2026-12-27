@@ -17,7 +17,7 @@ const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1
 const session = opt('--resume') ?? opt('--session-id') ?? 'none';
 const stdin = readFileSync(0, 'utf8');
 if (process.env.FAKE_CLAUDE_LOG) {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(PJGEN_|GH_TOKEN|ANTHROPIC_|GIT_|HOME$|SECRET)/.test(k)));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(PJGEN_|GH_TOKEN|ANTHROPIC_|CLAUDE_|GIT_|HOME$|SECRET)/.test(k)));
   appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ argv, stdin, cwd: process.cwd(), env }) + '\n');
 }
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
@@ -40,12 +40,15 @@ else if (scenario === 'many-turns') {
   for (const [i, c] of calls.entries()) {
     out({ type: 'assistant', message: { id: `msg_${i}`, content: [{ type: 'tool_use', id: `tu_${i}`, name: c.tool_name, input: c.tool_input }] }, session_id: session });
     let denied = null;
+    let halt = false;
     if (hook) {
       const r = spawnSync('/bin/sh', ['-c', hook], { input: JSON.stringify({ session_id: session, cwd: process.cwd(), hook_event_name: 'PreToolUse', ...c }), encoding: 'utf8', env: process.env });
       const d = r.stdout.trim() ? JSON.parse(r.stdout) : null;
       if (d?.hookSpecificOutput?.permissionDecision === 'deny') denied = d.hookSpecificOutput.permissionDecisionReason;
+      halt = d?.continue === false; // like the real CLI: a hook with continue:false ends the session
     }
     out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `tu_${i}`, is_error: !!denied, content: denied ?? 'ok' }] }, session_id: session });
+    if (halt) { await sleep(50); setInterval(() => {}, 1000); await new Promise(() => {}); }
   }
   out({ type: 'result', subtype: 'success', is_error: false, result: 'done', session_id: session, num_turns: calls.length, total_cost_usd: 0.002, usage: { input_tokens: 10, output_tokens: 5 } });
 } else {

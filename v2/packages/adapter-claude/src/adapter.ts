@@ -2,12 +2,12 @@
 // Runner taken from claude-core runner.ts (detached process group, prompt on stdin,
 // self-imposed turn and time caps), mapped to normalized AdapterEvents and Failures.
 import { spawn, execFile } from 'node:child_process';
-import { unlinkSync, mkdtempSync, rmSync } from 'node:fs';
+import { unlinkSync, mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
-import type { ModelAdapter, RunRequest, RunOutcome, AdapterEvent, Capabilities, Usage, Failure } from '@pjgen/engine';
+import type { ModelAdapter, RunRequest, RunOutcome, AdapterEvent, Capabilities, Usage, Failure, GuardReport } from '@pjgen/engine';
 import { NdjsonSplitter, decodeEvent, blocksOf, textOf, structuredOf, type ClaudeEvent } from './ndjson.ts';
 import { classifyFailure } from './failure.ts';
 import { buildArgs, type ArgsOptions } from './args.ts';
@@ -22,6 +22,8 @@ export interface ClaudeAdapterOptions extends ArgsOptions {
   id?: string;
   killGraceMs?: number;
   now?: () => number;
+  /** clumsy refusals tolerated in one step before it is treated as suspect (policy.guard.max_clumsy wins) */
+  maxClumsy?: number;
 }
 
 interface Probe { version: string; jsonSchema: boolean; maxBudget: boolean; forkSession: boolean; settingSources: boolean }
@@ -100,7 +102,6 @@ export class ClaudeCliAdapter implements ModelAdapter {
 
   private async spawnRun(req: RunRequest, model: string, sink: (e: AdapterEvent) => void, signal: AbortSignal,
     failed: (f: Failure, extra?: Partial<RunOutcome>) => RunOutcome, started: number): Promise<RunOutcome> {
-    const zero: Usage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
     let built;
     try {
       built = buildArgs(req, model, randomUUID(), this.o);
@@ -109,16 +110,51 @@ export class ClaudeCliAdapter implements ModelAdapter {
       throw e;
     }
     if (signal.aborted) return failed({ kind: 'aborted', message: 'aborted before start', retryable: false });
+    // guard journal: one JSON line per refused call, written by the hook, read here
+    const guardDir = mkdtempSync(join(tmpdir(), 'pjgen-guard-'));
+    const guardLog = join(guardDir, 'guard.log');
+    built.env.PJGEN_GUARD_LOG = guardLog;
+    built.env.PJGEN_GUARD_MAX_CLUMSY = String(req.policy.guard?.max_clumsy ?? this.o.maxClumsy ?? 5);
+    try {
+      return await this.spawnGuarded(req, model, sink, signal, started, built, guardLog);
+    } finally {
+      rmSync(guardDir, { recursive: true, force: true });
+    }
+  }
+
+  private async spawnGuarded(req: RunRequest, model: string, sink: (e: AdapterEvent) => void, signal: AbortSignal, started: number,
+    built: ReturnType<typeof buildArgs>, guardLog: string): Promise<RunOutcome> {
 
     const child = spawn(this.bin(), built.argv, { cwd: req.cwd, env: built.env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
     const pid = child.pid ?? null;
-    let killed: 'timeout' | 'aborted' | 'max_turns' | null = null;
+    let killed: 'timeout' | 'aborted' | 'max_turns' | 'guard' | null = null;
+    let guardOffset = 0;
+    let clumsy = 0;
+    let suspect: GuardReport | null = null;
+    const drainGuard = () => {
+      if (!existsSync(guardLog)) return;
+      const all = readFileSync(guardLog, 'utf8');
+      const fresh = all.slice(guardOffset);
+      const end = fresh.lastIndexOf('\n');
+      if (end < 0) return;
+      guardOffset += end + 1;
+      for (const l of fresh.slice(0, end).split('\n').filter(Boolean)) {
+        let d: any;
+        try { d = JSON.parse(l); } catch { continue; }
+        if (d.class === 'clumsy') clumsy++;
+        sink({ type: 'guard', class: d.class, rule: d.rule, tool: d.tool ?? '', reason: d.reason ?? '', count: clumsy });
+        if (d.class === 'suspect' && !suspect) {
+          suspect = { class: 'suspect', rule: d.rule, tool: d.tool ?? '', reason: d.reason ?? '', input: d.input, clumsy };
+          stop('guard');
+        }
+      }
+    };
     let spawnError: string | null = null;
     let killTimer: NodeJS.Timeout | null = null;
     const killGroup = (sig: NodeJS.Signals) => {
       try { if (pid) process.kill(-pid, sig); else child.kill(sig); } catch { try { child.kill(sig); } catch { /* gone */ } }
     };
-    const stop = (why: 'timeout' | 'aborted' | 'max_turns') => {
+    const stop = (why: 'timeout' | 'aborted' | 'max_turns' | 'guard') => {
       if (killed) return;
       killed = why;
       killGroup('SIGTERM');
@@ -140,9 +176,10 @@ export class ClaudeCliAdapter implements ModelAdapter {
     let stderr = '';
     let rateLimit: ClaudeEvent['rate_limit_info'] | null = null;
     const seen = new Set<string>();
-    const usage: Usage = { ...zero };
+    const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
 
     const handle = (line: string) => {
+      drainGuard();
       const evt = decodeEvent(line);
       if (!evt) { sink({ type: 'log', level: 'debug', message: line.slice(0, 300) }); return; }
       if (evt.type === 'system' && evt.subtype === 'init') {
@@ -190,6 +227,12 @@ export class ClaudeCliAdapter implements ModelAdapter {
     signal.removeEventListener('abort', onAbort);
     if (built.mcpConfigPath) { try { unlinkSync(built.mcpConfigPath); } catch { /* best effort */ } }
     for (const l of splitter.flush()) handle(l);
+    drainGuard();
+    if (suspect) {
+      const g = suspect as GuardReport;
+      return { ok: false, text: lastText, sessionId, usage, costUsd: (resultEvt as ClaudeEvent | null)?.total_cost_usd ?? null, turns, durationMs: this.now() - started, attempts: 1,
+        failure: { kind: 'policy_violation', message: `guard stopped the session: ${g.reason}`, retryable: false, guard: g } };
+    }
 
     const r = resultEvt as ClaudeEvent | null;
     const text = String(r?.result ?? lastText ?? '');
@@ -202,7 +245,7 @@ export class ClaudeCliAdapter implements ModelAdapter {
     }
     const failure = classifyFailure({
       resultText: text, resultIsError: !!r?.is_error, resultSubtype: r?.subtype, hasResultEvent: !!r, stderr, lastAssistantText: lastText,
-      exitCode, killedReason: killed, spawnError, rateLimit,
+      exitCode, killedReason: killed === 'guard' ? 'aborted' : killed, spawnError, rateLimit,
     }, this.now());
     return { ok: false, text, ...base, failure };
   }
