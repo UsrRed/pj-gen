@@ -129,6 +129,8 @@ export class Engine {
   private readonly prompts: Record<string, PromptBuilder>;
   private readonly ajv = new Ajv2020({ allErrors: true, strict: false });
   private readonly driving = new Set<string>();
+  /** runs being driven by this process: halt() aborts their model calls (pause/cancel by the host) */
+  private readonly halts = new Map<string, AbortController>();
   private readonly leaseOwner = randomUUID();
   private leaseTimer: NodeJS.Timeout | null = null;
   private leaseLost = false;
@@ -250,6 +252,7 @@ export class Engine {
       return 'queued';
     }
     this.driving.add(runId);
+    this.halts.set(runId, new AbortController());
     try {
       if (run.status !== 'running') this.event(runId, run.status === 'queued' && !this.store.listSteps(runId).length ? 'run_started' : 'run_resumed', null);
       this.store.updateRun(runId, { status: 'running', wake_at: null }, this.now());
@@ -275,7 +278,40 @@ export class Engine {
       }
     } finally {
       this.driving.delete(runId);
+      this.halts.delete(runId);
     }
+  }
+
+  /**
+   * Host pause/cancel: abort the model call in progress and suspend the run as `paused`
+   * (no wake time: only a new drive() resumes it). The interrupted step is parked and
+   * restarts with the same attempt number, so a halt never consumes a retry. For a
+   * cancel, the host then calls stop(). Returns false if this process is not driving it.
+   */
+  halt(runId: string): boolean {
+    const h = this.halts.get(runId);
+    if (!h) return false;
+    h.abort('halt');
+    return true;
+  }
+
+  /** End a run for good (host cancel). A run being driven must be halted first. */
+  stop(runId: string, reason = 'stopped by the host'): void {
+    const run = this.store.getRun(runId);
+    if (!run || ['succeeded', 'failed', 'stopped'].includes(run.status)) return;
+    if (this.driving.has(runId)) throw new Error(`run ${runId} is being driven: halt() it first`);
+    this.store.updateRun(runId, { status: 'stopped', wake_at: null }, this.now());
+    this.event(runId, 'run_stopped', null, { reason });
+  }
+
+  private halted(runId: string): boolean { return this.halts.get(runId)?.signal.aborted ?? false; }
+
+  /** abort `ac` when the run is halted */
+  private linkHalt(runId: string, ac: AbortController): void {
+    const h = this.halts.get(runId);
+    if (!h) return;
+    if (h.signal.aborted) ac.abort('halt');
+    else h.signal.addEventListener('abort', () => ac.abort('halt'), { once: true });
   }
 
   /** Record a human/external answer to an open gate, then drive the run. */
@@ -356,6 +392,10 @@ export class Engine {
 
   private async execStep(st: Step, frame: Frame, ctx: Ctx, key: string, runId: string): Promise<string> {
     const row = this.store.getStep(runId, key);
+    if (this.halted(runId) && !(row && TERMINAL_STEP.has(row.status))) {
+      this.event(runId, 'run_halted', key);
+      throw new Suspend('paused');
+    }
     if (row && TERMINAL_STEP.has(row.status) && st.kind !== 'loop' && st.kind !== 'foreach') {
       frame.vars.set(st.id, { status: row.status, output: row.output, taintedOut: st.kind === 'gate' && !!row.tainted });
       if (row.status !== 'skipped') frame.terminal = st.id;
@@ -634,6 +674,11 @@ export class Engine {
       this.putStep(runId, key, st, { status: 'running', attempt, resumes, failure: lastFailure, session_id: resumedSession ?? row?.session_id ?? null });
       this.event(runId, 'step_started', key, { attempt, kind: st.kind, ...(resumedSession ? { resume_session: resumedSession } : {}) });
       const o = await this.attempt(st, frame, ctx, key, runId, attempt, lastFailure, row, resumedSession);
+      if (!o.ok && this.halted(runId)) {
+        this.putStep(runId, key, st, { status: 'parked', attempt, resumes, failure: lastFailure, cost: o.cost });
+        this.event(runId, 'run_halted', key, { attempt });
+        throw new Suspend('paused');
+      }
       if (o.ok) return this.succeed(st, frame, ctx, key, runId, o.output, o.cost, o.target);
       let f = o.failure;
       if (f.guard?.class === 'suspect' && !f.gate) f = { ...f, gate: { kind: 'guard_suspect', actions: ['lift', 'abandon'] } };
@@ -684,7 +729,7 @@ export class Engine {
     const commitVars = resolveBindings(st.commit?.vars as any, scope);
     const direct = [...inputs.tainted, ...vars.tainted, ...commitVars.tainted];
     const isModel = st.kind === 'generate' || st.kind === 'agent';
-    const stepStart = { commitCount: this.o.services ? this.o.services.git.commitCount() : 0 };
+    const stepStart = { commitCount: this.o.services ? await this.o.services.git.commitCount() : 0 };
     let cost = 0;
 
     // contamination (defense in depth: same rules as the validator, on the real values)
@@ -836,6 +881,7 @@ export class Engine {
         };
         this.event(runId, 'model_call', key, { adapter: sel.adapter.id, model: sel.model, evaluator: name, label: call.label ?? null, policy: { tools: policy.tools, sandbox: policy.sandbox ?? 'none', network: policy.network?.mode ?? 'default', mcp: (policy.mcp ?? []).map((m) => m.server) } });
         const callAc = new AbortController();
+        this.linkHalt(runId, callAc);
         const timer = setTimeout(() => callAc.abort('timeout'), timeoutMs);
         let out: RunOutcome;
         try {
@@ -977,6 +1023,7 @@ export class Engine {
       budget: { maxTurns: num(budget.max_turns) !== undefined ? Math.round(num(budget.max_turns)! * scale) : undefined, maxCostUsd: maxCost, timeoutMs },
     };
     const ac = new AbortController();
+    this.linkHalt(runId, ac);
     const timer = setTimeout(() => ac.abort('timeout'), timeoutMs);
     let sessionId: string | null = null;
     const sink = (e: AdapterEvent) => {
