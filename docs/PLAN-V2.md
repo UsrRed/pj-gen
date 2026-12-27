@@ -147,6 +147,20 @@ Code dans `v2/` (monorepo npm workspaces, Node 22, TypeScript exécuté directem
 - [ ] Hors périmètre : vraie boucle UX (quota), brancher `request_check`/`ux_judge` dans
       `pj-gen.workflow.yaml` (migration)
 
+### Étape 5a — Migration du flux micro (branche `v2/etape-5`, 2026-12-28)
+- [x] Plan par morceaux derrière un drapeau, comportement observable identique :
+      `docs/v2/MIGRATION.md` (écarts connus, suite 5b–5e)
+- [x] `PJGEN_ENGINE_V2=micro` : `build_micro` exécuté par le moteur (`server/src/v2/`),
+      l'`Engine` historique garde le cycle de vie ; appels de modèle via
+      `executeClaudeRun` (step_runs, journaux, quota inchangés)
+- [x] Moteur : `halt()`/`stop()` (pause, annulation), services asynchrones, reprise de
+      session après parcage ou pause, `RunRequest.context`
+- [x] Workflow : `request_check` en évaluateur, `collect_requests`, `ux_judge` déclaré
+- [x] Tests : 82 v2 + 7 de parité serveur (`server/test/v2micro.test.ts`) ; suite serveur
+      342/344 (les 2 échecs préexistants d'`attribution.test.ts`) ; image d'essai
+      `local/pj-gen:v2-essai` construite, tests et démarrage OK
+- [ ] 5b — essai en prod (`PJGEN_ENGINE_V2=micro` dans `.env` + déploiement) : décision du user
+
 ### Étapes suivantes
 - [ ] Migration pj-gen — **décision du 2026-12-27** : le moteur utilisera le jeton
       Claude partagé de l'infra (`infra claude jeton`, `CLAUDE_CODE_OAUTH_TOKEN`), via

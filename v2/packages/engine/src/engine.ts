@@ -650,6 +650,8 @@ export class Engine {
       }
       if (st.resume?.mode === 'session' && row.session_id) resumedSession = row.session_id;
     }
+    // parked on a usage limit or halted by the host: the session interrupted mid-work is resumed
+    if (row?.status === 'parked' && !row.failure?.gate && st.resume?.mode === 'session' && row.session_id) resumedSession = row.session_id;
     let lastFailure: Failure | null = row?.failure ?? null;
     // a parked step waiting for a human decision (guard suspect, uncertain evaluator)
     if (row?.status === 'parked' && row.failure?.gate?.key) {
@@ -675,7 +677,7 @@ export class Engine {
       this.event(runId, 'step_started', key, { attempt, kind: st.kind, ...(resumedSession ? { resume_session: resumedSession } : {}) });
       const o = await this.attempt(st, frame, ctx, key, runId, attempt, lastFailure, row, resumedSession);
       if (!o.ok && this.halted(runId)) {
-        this.putStep(runId, key, st, { status: 'parked', attempt, resumes, failure: lastFailure, cost: o.cost });
+        this.putStep(runId, key, st, { status: 'parked', attempt, resumes, failure: lastFailure, cost: o.cost, session_id: o.sessionId ?? undefined });
         this.event(runId, 'run_halted', key, { attempt });
         throw new Suspend('paused');
       }
@@ -684,7 +686,7 @@ export class Engine {
       if (f.guard?.class === 'suspect' && !f.gate) f = { ...f, gate: { kind: 'guard_suspect', actions: ['lift', 'abandon'] } };
       if (f.gate) return this.parkOnGate(st, frame, key, runId, attempt, resumes, f, o.cost);
       if (f.kind === 'rate_limit' && (this.bundle.defaults?.on_rate_limit ?? 'park') === 'park') {
-        this.putStep(runId, key, st, { status: 'parked', attempt, resumes, failure: f, cost: o.cost });
+        this.putStep(runId, key, st, { status: 'parked', attempt, resumes, failure: f, cost: o.cost, session_id: o.sessionId ?? undefined });
         this.event(runId, 'step_parked', key, { reset_at: f.resetAt ?? null });
         throw new Suspend('paused', f.resetAt ?? this.now() + 5 * 60_000);
       }

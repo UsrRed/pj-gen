@@ -60,7 +60,7 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
     return finish();
   }
 
-  const has = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
+  const has = (o: any, k: any) => o != null && Object.prototype.hasOwnProperty.call(o, k);
   const handlers = b.handlers ?? {};
   const usedHandlers = new Set();
   let builderExports: Set<string> | null = null;
@@ -82,24 +82,24 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
   }
   // policies
   for (const [name, p] of entries(b.policies ?? {})) checkPolicy(`policies.${name}`, p);
-  function checkPolicy(where, p) {
+  function checkPolicy(where: any, p: any) {
     if (typeof p === 'string') { if (!has(b.policies, p)) err(where, `unknown policy '${p}'`); return; }
     if (p.permissions === 'bypass' && p.sandbox !== 'container')
       err(where, 'permissions: bypass is only allowed with sandbox: container');
     for (const m of p.mcp ?? []) if (m.when) walkRefs(m.when, `${where}.mcp`, { wf: null, params: {}, steps: new Map() });
   }
-  function policyOf(p) { return typeof p === 'string' ? b.policies?.[p] : p; }
-  function checkModel(where, m) {
+  function policyOf(p: any) { return typeof p === 'string' ? b.policies?.[p] : p; }
+  function checkModel(where: any, m: any) {
     const refs = typeof m === 'string' ? [m] : [...(m.prefer ?? []), ...(m.fallback ?? [])];
     for (const r of refs) if (r.startsWith('@') && !has(b.models, r)) err(where, `unknown model alias '${r}'`);
   }
-  function checkHandler(where, h) {
+  function checkHandler(where: any, h: any) {
     if (!h) return;
     if (h.startsWith('core.')) { if (!CORE_BUILTINS.has(h)) err(where, `unknown builtin '${h}'`); return; }
     usedHandlers.add(h);
     if (!has(handlers, h)) err(where, `handler '${h}' not declared in handlers`);
   }
-  function checkBuilder(where, h) {
+  function checkBuilder(where: any, h: any) {
     if (!h) return;
     const m = /^pjgen\.prompts\.([A-Za-z0-9_]+)$/.exec(h);
     if (m && builderExports) { if (!builderExports.has(m[1])) err(where, `prompt builder ${m[1]} not exported by ${buildersFile}`); }
@@ -119,7 +119,7 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
     if (wf.outputs) walkRefs(wf.outputs, `workflows.${wid}.outputs`, ctx);
     checkList(wf.steps, `workflows.${wid}`, ctx, []);
   }
-  function collect(list, where, map, silent = false) {
+  function collect(list: any, where: any, map: any, silent: any = false) {
     for (const s of list ?? []) {
       if (map.has(s.id) && !silent) err(`${where}.${s.id}`, 'duplicate step id in workflow');
       map.set(s.id, s);
@@ -128,27 +128,27 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
   }
 
   // later: ids reachable forward from position i of this list, plus forward ids of ancestors
-  function checkList(list, where, ctx, ancestorsForward) {
-    list.forEach((s, i) => {
-      const forward = new Set([...list.slice(i + 1).map((x) => x.id), ...ancestorsForward]);
+  function checkList(list: any, where: any, ctx: any, ancestorsForward: any) {
+    list.forEach((s: any, i: number) => {
+      const forward = new Set([...list.slice(i + 1).map((x: any) => x.id), ...ancestorsForward]);
       checkStep(s, `${where}.${s.id}`, ctx, forward);
     });
   }
 
-  function checkTarget(where, t, ctx, forward) {
+  function checkTarget(where: any, t: any, ctx: any, forward: any) {
     if (SPECIAL.has(t)) {
       if ((t === '$continue' || t === '$break') && !ctx.inLoop) err(where, `${t} outside a loop body`);
       return;
     }
     if (!forward.has(t)) err(where, `target '${t}' is not a later step (transitions are forward-only; use a loop)`);
   }
-  function checkNext(where, n, ctx, forward) {
+  function checkNext(where: any, n: any, ctx: any, forward: any) {
     if (n == null) return;
     if (typeof n === 'string') return checkTarget(where, n, ctx, forward);
     for (const br of n) { checkTarget(where, br.to, ctx, forward); if (br.when) walkRefs(br.when, where, ctx); }
   }
 
-  function checkStep(s, where, ctx, forward) {
+  function checkStep(s: any, where: any, ctx: any, forward: any) {
     if (s.model) checkModel(where, s.model);
     if (s.policy) checkPolicy(`${where}.policy`, s.policy);
     checkHandler(where, s.handler);
@@ -238,7 +238,7 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
   //    revised 2026-12-27) from a TOOL-LESS generate step that read the raw text.
   //  - ORIGIN: a run that may carry untrusted text never gets secrets, cleared or not.
 
-  function isDirect(binding, ctx) {
+  function isDirect(binding: any, ctx: any): boolean {
     if (binding == null) return false;
     if (Array.isArray(binding)) return binding.some((x) => isDirect(x, ctx));
     if (typeof binding === 'object') {
@@ -258,11 +258,11 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
     if (m) return b.artifacts?.[m[1]]?.trust === 'untrusted';
     return false;
   }
-  function stepBindings(s) {
-    return [s.inputs, s.prompt?.vars, ...(s.evaluators ?? []).map((e) => e.with)].filter(Boolean);
+  function stepBindings(s: any) {
+    return [s.inputs, s.prompt?.vars, ...(s.evaluators ?? []).map((e: any) => e.with)].filter(Boolean);
   }
   const taintMemo = new Map<string, boolean>();
-  function analyzeWorkflow(wid, entryT, paramTaint, origin = false) {
+  function analyzeWorkflow(wid: any, entryT: any, paramTaint: any, origin: any = false) {
     const key = `${wid}|${entryT}|${origin}|${JSON.stringify(paramTaint)}`;
     if (taintMemo.has(key)) return taintMemo.get(key);
     taintMemo.set(key, true); // recursion guard (conservative)
@@ -278,25 +278,25 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
   // on_timeout, bound.on_stop, on_exhausted, skipped `when`): the taint entering a step
   // is the OR of every path that reaches it. Returns the taint leaving the list
   // normally (fall-through, $continue, $break) and the jumps to enclosing steps.
-  function taintList(list, T, ctx) {
+  function taintList(list: any, T: any, ctx: any) {
     const inT = new Array(list.length).fill(undefined);
     if (list.length) inT[0] = T;
-    let exit;
+    let exit: any;
     const outer = new Map();
-    const or = (a, x) => (a === undefined ? x : a || x);
-    const send = (target, v, i) => {
+    const or = (a: any, x: any) => (a === undefined ? x : a || x);
+    const send = (target: any, v: any, i: any) => {
       if (target === undefined || target === '$fail') return;
       if (target === '$next') { if (i + 1 < list.length) inT[i + 1] = or(inT[i + 1], v); else exit = or(exit, v); return; }
       if (target === '$end') { ctx.wfExit = ctx.wfExit || v; return; }
       if (target.startsWith('$')) { exit = or(exit, v); return; }
-      const j = list.findIndex((x) => x.id === target);
+      const j = list.findIndex((x: any) => x.id === target);
       if (j > i) inT[j] = or(inT[j], v);
       else outer.set(target, or(outer.get(target), v));
     };
-    const targetsOf = (n) => {
+    const targetsOf = (n: any) => {
       if (n === undefined) return ['$next'];
       if (typeof n === 'string') return [n];
-      const t = n.map((x) => x.to);
+      const t = n.map((x: any) => x.to);
       if (!n.length || n[n.length - 1].when !== undefined) t.push('$next');
       return t;
     };
@@ -319,14 +319,14 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
     }
     return { exit: !!exit, outer };
   }
-  function taintBody(body, T, ctx) {
+  function taintBody(body: any, T: any, ctx: any) {
     const a = taintList(body, T, ctx);
     const b2 = taintList(body, T || a.exit, ctx); // second round: entry = what a round can leave behind
     const outer = new Map(a.outer);
     for (const [k, v] of b2.outer) outer.set(k, (outer.get(k) ?? false) || v);
     return { exit: a.exit || b2.exit, outer };
   }
-  function taintStep(s, T, ctx) {
+  function taintStep(s: any, T: any, ctx: any) {
     const where = `workflows.${ctx.wid}.${s.id}`;
     const direct = stepBindings(s).some((x) => isDirect(x, ctx));
     const evDecl = s.kind === 'evaluate' ? b.evaluators?.[s.use] : null;
@@ -359,13 +359,13 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
     }
     if (direct || T) ctx.origin = true;
     if (s.kind === 'gate' && s.gate.clears_taint) {
-      if (s.gate.auto_when || (s.gate.channels ?? []).some((c) => c !== 'ui'))
+      if (s.gate.auto_when || (s.gate.channels ?? []).some((c: any) => c !== 'ui'))
         err(`${where}.gate`, 'clears_taint requires a human answer: channels [ui] only and no auto_when');
       return false;
     }
     if (s.kind === 'call' && b.workflows[s.workflow]) {
       const callee = b.workflows[s.workflow].params ?? {};
-      const pt = {};
+      const pt: Record<string, boolean> = {};
       for (const [k, p] of entries(callee)) pt[k] = p.trust === 'untrusted' || (p.trust === 'caller' && isDirect(s.inputs?.[k], ctx));
       // the callee's exit taint is the run's taint (a clearance inside it counts)
       // an untrusted value bound to an untrusted/caller param travels as param taint
@@ -380,7 +380,7 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
     return T || direct;
   }
 
-  function checkCallTrust(where, s, ctx) {
+  function checkCallTrust(where: any, s: any, ctx: any) {
     const callee = b.workflows[s.workflow].params ?? {};
     for (const [k, v] of entries(s.inputs ?? {})) {
       if (!has(callee, k)) { err(`${where}.inputs.${k}`, `workflow '${s.workflow}' has no param '${k}'`); continue; }
@@ -391,7 +391,7 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
   }
 
   // ── refs ─────────────────────────────────────────────────────────────────────────
-  function walkRefs(node, where, ctx) {
+  function walkRefs(node: any, where: any, ctx: any) {
     if (node == null) return;
     if (typeof node === 'string') { if (node.startsWith('$') && !SPECIAL.has(node)) checkRef(node, where, ctx); return; }
     if (Array.isArray(node)) { for (const x of node) walkRefs(x, where, ctx); return; }
@@ -405,7 +405,7 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
     if (has(node, 'matches')) { walkRefs(node.matches[0], where, ctx); return; }
     for (const [k, v] of entries(node)) if (k !== 'value' && k !== 'description') walkRefs(v, where, ctx);
   }
-  function checkRef(r, where, ctx) {
+  function checkRef(r: any, where: any, ctx: any) {
     const parts = r.slice(1).split('.');
     const [root, a, b2, c] = parts;
     switch (root) {
@@ -450,7 +450,7 @@ export function validateBundle(b: any, opts: ValidateOptions): ValidationResult 
 
   // taint analysis from every workflow that can start on its own (non-call trigger)
   for (const [wid, wf] of entries(b.workflows ?? {})) {
-    const own = (wf.triggers ?? []).some((t) => t.on !== 'call') || wid === b.entry;
+    const own = (wf.triggers ?? []).some((t: any) => t.on !== 'call') || wid === b.entry;
     if (!own) continue;
     const pt = Object.fromEntries(entries(wf.params ?? {}).map(([k, p]) => [k, p.trust === 'untrusted']));
     analyzeWorkflow(wid, false, pt);

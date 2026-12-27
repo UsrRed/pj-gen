@@ -31,6 +31,11 @@ export interface Config {
   logFlushMs: number;
   /** Random extra delay added to quota-resume timers (spreads load at reset time). */
   resumeJitterMaxMs: number;
+  /**
+   * Pipelines run by the v2 workflow engine (docs/v2, server/src/v2) instead of the
+   * hard-coded step loop: PJGEN_ENGINE_V2=micro. Empty (default) = legacy loop only.
+   */
+  engineV2: ('micro')[];
 }
 
 function optionalPort(v: string | undefined): number | null {
@@ -60,6 +65,10 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     previewPublicPort: optionalPort(process.env.PJGEN_PREVIEW_PUBLIC_PORT ?? process.env.PJGEN_PREVIEW_PORT),
     logFlushMs: 250,
     resumeJitterMaxMs: 90_000,
+    engineV2: (process.env.PJGEN_ENGINE_V2 ?? '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter((x): x is 'micro' => x === 'micro'),
     ...overrides,
   };
   // Both derive from dataDir, which `overrides` may have replaced after the defaults were computed.

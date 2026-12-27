@@ -6,6 +6,7 @@ import type { RunnerFn } from '../claude/types.js';
 import type { WorkspaceManager } from '../pipeline/workspace.js';
 import type { WorktreeManager } from '../pipeline/worktree.js';
 import type { SessionPool } from './sessionPool.js';
+import type { V2Bridge } from '../v2/bridge.js';
 
 export interface SchedulerHooks {
   /** Wake the scheduler (something became runnable). */
@@ -30,4 +31,6 @@ export interface CoreDeps {
   sched: SchedulerHooks;
   /** Global ceiling on concurrent build sessions; parallel task batches borrow from it. */
   pool: SessionPool;
+  /** v2 workflow engine for the pipelines listed in config.engineV2 (set by the container) */
+  v2?: V2Bridge;
 }

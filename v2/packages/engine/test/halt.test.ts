@@ -6,13 +6,14 @@ import { mini, miniEngine } from './mini.ts';
 
 const bundle = () => mini({ main: { steps: [
   { id: 'before', kind: 'command', handler: 't.count' },
-  { id: 'work', kind: 'agent', model: { prefer: ['@m'] }, policy: 'workshop', prompt: { template: 'travaille' }, retry: { max_attempts: 1 } },
+  { id: 'work', kind: 'agent', model: { prefer: ['@m'] }, policy: 'workshop', prompt: { template: 'travaille' }, resume: { mode: 'session' }, retry: { max_attempts: 1 } },
   { id: 'after', kind: 'command', handler: 't.count' },
 ] } });
 
 test('halt during a model call: run paused, attempt not consumed, resumed by a later drive', async () => {
   let n = 0;
-  const h = miniEngine(bundle(), { reply: () => (++n === 1 ? { hang: true } : { text: 'fait' }) });
+  const resumed: (string | null)[] = [];
+  const h = miniEngine(bundle(), { reply: (r) => { resumed.push(r.session?.resumeId ?? null); return ++n === 1 ? { hang: true } : { text: 'fait' }; } });
   const id = h.engine.startRun();
   const driving = h.engine.drive(id);
   await new Promise((r) => setTimeout(r, 20));
@@ -30,6 +31,24 @@ test('halt during a model call: run paused, attempt not consumed, resumed by a l
   assert.equal(h.calls.before, 1, 'the step before the halt is not replayed');
   assert.equal(h.calls.after, 1);
   assert.equal(n, 2);
+  assert.equal(resumed[0], null);
+  assert.ok(resumed[1], 'the interrupted session is resumed');
+});
+
+test('parked on a usage limit: the next drive resumes the same session', async () => {
+  let n = 0;
+  const resumed: (string | null)[] = [];
+  const h = miniEngine(bundle(), {
+    reply: (r) => {
+      resumed.push(r.session?.resumeId ?? null);
+      return ++n === 1 ? { failure: { kind: 'rate_limit', message: 'limite', resetAt: Date.UTC(2026, 11, 27, 10) } } : { text: 'fait' };
+    },
+  });
+  const id = h.engine.startRun();
+  assert.equal(await h.engine.drive(id), 'paused');
+  assert.equal(await h.engine.drive(id), 'succeeded');
+  assert.equal(resumed.length, 2);
+  assert.ok(resumed[1]);
 });
 
 test('halt then stop: the run ends as stopped and drive() no longer runs it', async () => {

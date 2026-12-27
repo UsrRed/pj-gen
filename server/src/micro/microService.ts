@@ -100,6 +100,8 @@ export class MicroService {
       if (fresh.status === 'building') {
         // The running implement loop re-reads the task list — no commit here (a
         // commitAll would sweep the in-flight session's WIP into an orchestrator commit).
+        // On the v2 engine the loop reads $run.tasks: hand it the new list.
+        this.deps.v2?.syncTasks(projectId);
         bus.emit('project.updated', projectId, { project: repos.projects.summary(fresh) });
         return { status: 'appended', taskKey } satisfies MicroOutcome;
       }
