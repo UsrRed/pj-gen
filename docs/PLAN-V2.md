@@ -163,9 +163,29 @@ Code dans `v2/` (monorepo npm workspaces, Node 22, TypeScript exécuté directem
       `local/pj-gen:v2-essai` construite, tests et démarrage OK
 - [x] 5b — en prod le 2026-12-27 (`PJGEN_ENGINE_V2=micro` dans `.env`, main dfee03cc déployé) ; à observer sur les prochaines micro-modifications
 
+### Étape 6 — Atelier, première version (branche `v2/etape-6`, 2026-12-27)
+Fait avant qwen + banc (demande du user) ; section « Atelier » de l'appli existante
+(`web/src/pages/AtelierPage.tsx`, API `server/src/http/routes/atelier.ts`), pas une appli séparée.
+- [x] Exécutions : liste des runs du moteur (tous projets), détail par étape imbriquée
+      (foreach/boucles), essais, échecs, coût, journal du moteur ; rafraîchi tant que ça tourne
+- [x] Décisions : portes ouvertes (workflow, borne, garde, verdict incertain) répondues depuis
+      l'UI ; le projet attend en `paused_user` (plus d'arrêt du run, ancien écart 5c) et repart
+      seul une fois la dernière porte répondue (`answer(..., { drive: false })` + re-file)
+- [x] Workflow : schéma lisible de chaque workflow du bundle ; éditeur YAML avec vérification
+      (schéma, validateur, handlers connus de pj-gen, `build_micro` obligatoire), activation
+      (historique `<data>/v2/workflow/history/`), retour à la version d'origine ; une version
+      modifiée devenue invalide → repli automatique sur l'origine
+- [x] Garde : modifications refusées inter-origine (relais Aperçu) et tant que pj-gen est
+      exposé sur le LAN (pas d'authentification)
+- [x] Tests : 4 serveur (`atelier.test.ts`, dont porte ajoutée par édition → attente →
+      réponse → reprise), parité 7/7, v2 82/82, web 80/80 ; captures desktop/mobile sur
+      l'instance de simulation (`ux/app.sh up` active maintenant le moteur, `UX_ENGINE_V2`)
+- [ ] Reste : éditeur visuel (glisser/déposer) au lieu du YAML, passage de la boucle UX
+      à 90 %, suivi en direct par SSE au lieu du rafraîchissement
+
 ### Étapes suivantes
 - [ ] Migration pj-gen — **décision du 2026-12-27** : le moteur utilisera le jeton
       Claude partagé de l'infra (`infra claude jeton`, `CLAUDE_CODE_OAUTH_TOKEN`), via
       l'option `auth` de l'adaptateur
-- [ ] 3 qwen + 5 banc · [ ] 6 UI · [ ] ARCHITECTURE.md à la fusion · [ ] 3 qwen + 5 banc · [ ] 6 UI
+- [ ] 3 qwen + 5 banc · [ ] 6 UI (suite, voir plus haut) · [ ] ARCHITECTURE.md à la fusion
 - [ ] Monorepo, un paquet par module ; claude-core = base de l'adaptateur Claude

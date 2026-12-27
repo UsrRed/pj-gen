@@ -74,8 +74,10 @@ n'est chargé (`deps.v2` n'est pas construit).
 - **5b — essai en prod du flux micro**. On pose `PJGEN_ENGINE_V2=micro` dans
   `projects/pj-gen/.env`, puis on déploie. Retour arrière : retirer la variable et
   redémarrer. Les runs du moteur restent dans `<dataDir>/v2/` pour l'analyse.
-- **5c — portes dans l'UI** : afficher `openGates()` (action suspecte, verdict incertain)
-  et y répondre. Cela lève l'écart 1.
+- **5c — portes dans l'UI** : fait avec l'Atelier (étape 6, 2026-12-27). Une porte ouverte
+  met le projet en `paused_user` avec le message de la porte, le run reste ouvert ; la
+  réponse dans l'onglet Décisions le re-file et le moteur reprend où il s'était arrêté.
+  Cela lève l'écart 1.
 - **5d — adaptateur `claude-cli` (garde claude-core, jeton partagé)** à la place de
   `runnerAdapter.ts`. Il faut d'abord que ses événements alimentent step_runs et les
   journaux.

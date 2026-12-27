@@ -10,6 +10,7 @@ import { StatsPage } from './pages/StatsPage.js';
 import { GithubPage } from './pages/GithubPage.js';
 import { IssuePage } from './pages/IssuePage.js';
 import { ConsolePage } from './pages/ConsolePage.js';
+import { AtelierPage, AtelierRunPage } from './pages/AtelierPage.js';
 import { useStore } from './store/useStore.js';
 import { T } from './i18n/fr.js';
 import { Alert, Badge, Button, cx, Icon, type IconName } from './ui/index.js';
@@ -49,6 +50,7 @@ const NAV: { to: string; label: string; icon: IconName; match: (path: string, se
   { to: '/github', label: T.github, icon: 'github', match: (p) => p === '/github' },
   { to: '/console?debloquer=1', label: T.unblock, icon: 'wrench', title: T.consoleAssist, match: (p, s) => p === '/console' && s.includes('debloquer') },
   { to: '/console', label: T.console, icon: 'terminal', match: (p, s) => p === '/console' && !s.includes('debloquer') },
+  { to: '/atelier', label: T.atelier, icon: 'workflow', title: T.atelierTitle, match: (p) => p.startsWith('/atelier') },
   { to: '/stats', label: T.stats, icon: 'chart', match: (p) => p === '/stats' },
   { to: '/settings', label: T.settings, icon: 'settings', match: (p) => p === '/settings' },
 ];
@@ -180,6 +182,8 @@ export function App() {
             <Route path="/github" element={<GithubPage />} />
             <Route path="/stats" element={<StatsPage />} />
             <Route path="/console" element={<ConsolePage />} />
+            <Route path="/atelier" element={<AtelierPage />} />
+            <Route path="/atelier/runs/:projectId/:runId" element={<AtelierRunPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Routes>
         </ErrorBoundary>

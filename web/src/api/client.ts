@@ -2,7 +2,7 @@ import type { AccessDto, ConsoleStatusDto, AppStateDto, ArtifactNode, GithubRepo
 
 export const API_BASE = '';
 
-async function req<T>(path: string, init?: RequestInit): Promise<T> {
+export async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: { 'content-type': 'application/json' },
     ...init,

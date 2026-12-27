@@ -10,7 +10,8 @@
 #   ux/app.sh logs    journaux du serveur
 #   ux/app.sh check   typecheck + tests web de l'arbre de travail (conteneur jetable)
 #
-# Variables : UX_PORT (4390), UX_IMAGE (local/pj-gen:latest), UX_SEED (1).
+# Variables : UX_PORT (4390), UX_IMAGE (local/pj-gen:latest), UX_SEED (1),
+#   UX_ENGINE_V2 (micro ; vide = moteur v2 désactivé).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -70,6 +71,11 @@ seed() {
   api POST "/api/projects/$c/validate-spec" '{}' >/dev/null
   wait_status "$b" 'awaiting_deploy_approval|deployed|done' 120 || true
   wait_status "$c" 'failed' 120 || true
+  # 4. Une micro-modification sur le projet terminé : une exécution du moteur v2 (Atelier).
+  if api GET /api/v2/status | grep -q '"enabled":true'; then
+    api POST "/api/projects/$b/micro" '{"request":"Ajoute un bouton pour marquer une plante comme arrosée aujourd’hui."}' >/dev/null || true
+    wait_status "$b" 'awaiting_deploy_approval|deployed' 60 || true
+  fi
   api GET /api/projects | python3 -c '
 import sys,json
 for p in json.load(sys.stdin)["projects"]:
@@ -89,7 +95,7 @@ up() {
     --user root \
     -p "127.0.0.1:$PORT:$PORT" \
     -v "$SRC:/src:ro" \
-    -e PJGEN_FAKE_CLI=1 -e PJGEN_FAKE_FAIL_ONCE=echec \
+    -e PJGEN_FAKE_CLI=1 -e PJGEN_FAKE_FAIL_ONCE=echec -e PJGEN_ENGINE_V2="${UX_ENGINE_V2-micro}" \
     -e PJGEN_HOST=0.0.0.0 -e PJGEN_PORT="$PORT" \
     -e PJGEN_DATA_DIR=/tmp/ux/data -e PJGEN_WORKSPACE_ROOT=/tmp/ux/ws \
     -e PJGEN_TICK_MS=2000 -e PJGEN_REPO_SYNC_MS=0 \
