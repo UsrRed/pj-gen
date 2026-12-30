@@ -166,7 +166,9 @@ export class IssuePoller {
   ) {}
 
   start(): void {
-    this.stopped = false;
+    // `stopped` also mutes poke(): nothing may restart the loop behind the user's back.
+    this.stopped = !this.deps.config.issueAuto;
+    if (this.stopped) return;
     this.schedule();
     // Finalize promptly when a micro request settles (instead of waiting a full interval).
     this.deps.bus.subscribe({

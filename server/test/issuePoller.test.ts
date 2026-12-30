@@ -671,3 +671,15 @@ describe('IssuePoller: full iteration driven from the issue thread', () => {
     expect(c.repos.issues.byNumber(id, 21)!.decision).toBe('queued');
   });
 });
+
+it('PJGEN_ISSUE_AUTO=0: neither the timer nor an event starts the loop', async () => {
+  const { c } = await testContainer({ config: { issueAuto: false } });
+  let calls = 0;
+  c.github.status = (async () => { calls += 1; return { authOk: false }; }) as never;
+  c.issuePoller.start();
+  c.issuePoller.poke();
+  await new Promise((r) => setTimeout(r, 700));
+  await c.issuePoller.tick();
+  expect(calls).toBe(0);
+  c.close();
+});
