@@ -90,3 +90,12 @@ Second écouteur HTTP, actif seulement si `PJGEN_PREVIEW_PORT` est défini (lié
 - `GET /__pjgen/` → page d'index (aperçus en cours, saisie d'un port).
 Requêtes et upgrades (WebSocket HMR) relayés avec `Host`/`Origin` réécrits en `localhost:<port>` (Vite ≥5.4.12 refuse un Host inconnu), `X-Forwarded-Host` conservé, cookie `pjgen_preview` retiré, `Location` absolue vers le serveur de dev rendue relative. Le cookie ne distingue pas les ports : deux onglets sur deux aperçus différents se le partagent, la dernière sélection gagne.
 
+## Atelier — graphe du workflow
+
+- `StepSummary` (`server/src/v2/workflows.ts`, miroir `web/src/api/atelier.ts`) : `condition?` (le `when` de l'étape, en texte court) et `branches?: { to, when? }[]` (transitions dans l'ordre d'évaluation) s'ajoutent à `next`.
+- `GET /api/v2/runs/:projectId/:runId` renvoie aussi `workflows: WorkflowSummary[]`, ceux de la version épinglée par l'exécution (vide si elle n'est plus stockée).
+- `web/src/lib/workflowGraph.ts` : `buildGraph(wf, prefix?)` → nœuds placés et fils ; `runByNode(steps, openGates?)` → état par nœud. L'identifiant d'un nœud est la clé d'étape du moteur sans `[élément]` ni `#tour`.
+- `executedWorkflows(workflows, pipelines)` : workflows réellement exécutés par le moteur (`build_micro` et ceux qu'il appelle).
+- `SessionSpec.allowMcp` : une session `tools: 'none'` peut appeler les serveurs de `mcpConfig` (testeur UX). `browserMcp()` / `findBrowser()` : `server/src/v2/browserMcp.ts`.
+- `ConsoleStatusDto.assistCmd` : commande du bouton « Dépannage », avec les chemins de l'installation en cours (`assistCommand`, `server/src/console/consoleService.ts`).
+- Aperçu Docker Compose (`server/src/preview/compose.ts`) : `composeCommand` (retire `-d`, ajoute `--build`), `isolateCompose` (projet `pjgen-<slug>`, sans `container_name`), `findWebUrl` (premier port publié qui sert du HTML).

@@ -31,9 +31,9 @@ pj-gen pilote le CLI **Claude Code** en mode headless (`claude -p`), via l'**abo
 - Figé à la validation du SPEC ; un cap ou modèle réglé à la main n'est jamais écrasé par le gabarit.
 - Critère d'acceptation : `PATCH /api/projects/:id` refuse de changer `size` hors statut `draft`/`spec_ready` (409) ; les profils sont surchargeables via `SettingsDto.sizeProfiles`.
 
-### F6 — Gate de déploiement supervisé (HITL)
-- Le pipeline s'arrête à `awaiting_deploy_approval`. L'utilisateur fournit des consignes (`notes`) et approuve (`POST /api/projects/:id/approve-deploy`) → `DeployService` lance une session de déploiement conversationnelle (`--resume` entre tours de chat) → `POST /api/projects/:id/mark-deployed` clôt en `deployed`.
-- Critère d'acceptation : `DeployService.approve`/`runTurn`/`markDeployed` gèrent le cycle ; les accès requis doivent être fournis (sauf marqués « non nécessaires »).
+### F6 — Aperçu local
+- Un projet construit est « Terminé ». L'onglet Aperçu le lance en local (`stack.run_cmd`), donne son adresse et l'arrête. Un projet Docker Compose tourne sous le nom `pjgen-<slug>`, sans toucher aux autres conteneurs de la machine.
+- Le déploiement est hors de pj-gen : il se fait sur le serveur lui-même. Les routes `approve-deploy` et `mark-deployed` existent encore mais l'UI ne les propose plus.
 
 ### F7 — Reprise automatique de la limite 5 h (quota d'abonnement)
 - Chaque session émet un `rate_limit_event` (epoch de reset exact) capté par `claude/ndjson.ts`/`claude/failure.ts` ; en cas de limite : le run est marqué `paused_limit`, le projet aussi, un timer (`Scheduler.armResumeTimer`, avec jitter) reprend automatiquement **la même session** via `--resume` au reset.
@@ -46,9 +46,9 @@ pj-gen pilote le CLI **Claude Code** en mode headless (`claude -p`), via l'**abo
 
 ### F9 — Accès & secrets
 - Le cadrage identifie les accès nécessaires (SSH, domaine, base, clé API, SMTP, stockage objet) dans un inventaire typé (`AccessDto`, table `project_access`).
-- Valeurs **non secrètes** en base, alimentent les prompts d'architecture/déploiement. Valeurs **secrètes** jamais en base/API/chat : écrites directement dans le `.env` du workspace (0600, gitignored) ; le schéma DB et la validation zod rejettent tout champ nommé comme un secret.
+- Valeurs **non secrètes** en base, alimentent le prompt d'architecture. Valeurs **secrètes** jamais en base/API/chat : écrites directement dans le `.env` du workspace (0600, gitignored) ; le schéma DB et la validation zod rejettent tout champ nommé comme un secret.
 - Pour SSH : hôte/utilisateur/port/chemin de clé locale uniquement (jamais la clé elle-même). Bouton « Tester la connexion » (`POST /api/projects/:id/access/:accessId/test`, SSH+DNS via `access/accessTest.ts`).
-- Critère d'acceptation : `docs/ACCESS.md` commité avec noms de variables (jamais de valeurs) ; validation du SPEC avertit si accès manquants, approbation du déploiement les exige.
+- Critère d'acceptation : `docs/ACCESS.md` commité avec noms de variables (jamais de valeurs) ; validation du SPEC avertit si accès manquants.
 
 ### F10 — Maquette (design) automatique ou Claude Design
 - Étape `design` 100 % autonome par défaut : génère `docs/design/mockup.html` + `NOTES.md` depuis le SPEC (les projets sans interface CLI/API détectent l'inapplicabilité via `DesignOutputZ.applicable`).

@@ -4,11 +4,11 @@ pj-gen pilote le CLI **Claude Code** en mode headless (`claude -p`) via ton **ab
 
 1. **Cadrage interactif** — tu donnes un prompt initial, une session claude pose ses questions dans un chat, établit le **gabarit** du projet (petit / MVP / gros / entreprise) et l'**inventaire des accès** nécessaires (SSH, domaine, base, API…), puis une **SPEC** est générée et validée par toi.
 2. **Construction 100 % autonome** — architecture → découpage en tâches → scaffolding → implémentation tâche par tâche → durcissement des tests → revue/corrections → documentation → vérification finale. Chaque étape est une session `claude -p` **fraîche avec un contexte minimal** (économie de tokens : l'état vit dans des fichiers `docs/SPEC.md`, `docs/ARCHITECTURE.md`, `docs/tasks.json`, pas dans la conversation).
-3. **Gate de déploiement HITL** — le pipeline s'arrête à « prêt à déployer » ; tu approuves dans l'UI, fournis les consignes, et une session assistée exécute le déploiement.
+3. **Aperçu local** — à la fin, l'onglet **Aperçu** lance le projet sur ta machine (`npm run dev`, Docker Compose…). Le déploiement ne passe pas par pj-gen : il se fait sur le serveur lui-même.
 4. **Reprise automatique de la limite 5 h** — quand le quota d'abonnement est atteint, le build est parqué avec l'heure de reset exacte (événement `rate_limit_event` du stream, avec fallback sur les motifs texte), puis **reprend tout seul** via `claude -p --resume <session>`.
 5. **File d'attente** — cadrage illimité en parallèle ; **2 builds simultanés max** (réglable 1–4) sous un plafond global de sessions (4 par défaut, 1–8), FIFO pour les autres. À l'intérieur d'un projet, les tâches indépendantes peuvent s'implémenter **en parallèle** dans des arbres de travail git isolés (réglable 1–4, **1 par défaut**).
 
-Interface web (français) : dashboard (slots actifs, file, quota), page projet (chat de cadrage, pipeline avec logs temps réel, artefacts, déploiement), réglages. La consommation affichée est en **tokens** (total par projet et par run, détail entrée/sortie/cache au survol) — pas en dollars : en abonnement, ce sont les tokens qui comptent pour la limite 5 h. Le garde-fou `--max-budget-usd` des réglages reste un simple cap de sécurité par session.
+Interface web (français) : dashboard (slots actifs, file, quota), page projet (chat de cadrage, pipeline avec logs temps réel, artefacts, aperçu), réglages. La consommation affichée est en **tokens** (total par projet et par run, détail entrée/sortie/cache au survol) — pas en dollars : en abonnement, ce sont les tokens qui comptent pour la limite 5 h. Le garde-fou `--max-budget-usd` des réglages reste un simple cap de sécurité par session.
 
 ## Prérequis
 
@@ -39,7 +39,7 @@ Tests : `npm test` (46 tests — parsing NDJSON sur streams réels enregistrés,
 1. **Nouveau projet** → titre + prompt initial (+ modèle : opus par défaut, ou sonnet).
 2. Onglet **Cadrage** : réponds aux questions, puis **« Générer le SPEC »** ; relis-le dans **Artefacts**, ajuste par le chat si besoin.
 3. **« Valider et lancer la construction »** → le projet entre en file, se construit tout seul (suivi temps réel dans **Pipeline**).
-4. À la fin : onglet **Déploiement** → consignes → **« Approuver le déploiement »** → chat avec la session de déploiement → **« Marquer comme déployé »**.
+4. À la fin : onglet **Aperçu** → **« Lancer l’application »** pour essayer le résultat en local.
 
 Les projets générés vivent dans `~/pj-workspace/<slug>/` : dépôt git propre, commits atomiques par tâche, `docs/` complet.
 
@@ -49,7 +49,7 @@ Le pipeline commence par une étape **« Maquette » 100 % autonome** : une sess
 
 ### Itérations d'amélioration
 
-Un projet terminé (déployé, prêt à déployer, en échec ou annulé) peut être **rouvert** : bouton « 🔄 Améliorer » → décris les révisions → cadrage du delta (le chat connaît la SPEC actuelle) → SPEC révisée (section « Révision N ») → validation → le projet **rejoint la file autonome**. Le build d'itération est incrémental : architecture mise à jour (pas redessinée), scaffold sauté, seules les **nouvelles tâches** (T18, T19…) sont implémentées — puis finition, revue et audit de conformité repassent sur le produit complet. Tu peux ainsi enfiler le soir une série de builds et d'améliorations qui tourneront toute la nuit à travers les fenêtres de quota (reprise automatique).
+Un projet terminé (terminé, en échec ou annulé) peut être **rouvert** : bouton « 🔄 Améliorer » → décris les révisions → cadrage du delta (le chat connaît la SPEC actuelle) → SPEC révisée (section « Révision N ») → validation → le projet **rejoint la file autonome**. Le build d'itération est incrémental : architecture mise à jour (pas redessinée), scaffold sauté, seules les **nouvelles tâches** (T18, T19…) sont implémentées — puis finition, revue et audit de conformité repassent sur le produit complet. Tu peux ainsi enfiler le soir une série de builds et d'améliorations qui tourneront toute la nuit à travers les fenêtres de quota (reprise automatique).
 
 ### Jauge de la fenêtre 5 h & statistiques
 
@@ -104,7 +104,7 @@ Le cadrage identifie les accès nécessaires (serveur SSH, domaine, base de donn
 - Les valeurs **secrètes** ne sont jamais en base, jamais dans le chat, jamais relues par l'API : elles sont écrites directement dans le `.env` du workspace (non versionné, permissions 600). Le schéma de la base n'a aucune colonne pouvant les contenir, et le dépôt refuse tout champ dont le nom évoque un secret.
 - Pour SSH, on demande **hôte / utilisateur / port / chemin d'une clé locale** — jamais la clé : pj-gen tourne sur ta machine, l'agent SSH local suffit. Un bouton « Tester la connexion » vérifie l'accès (SSH et DNS).
 - `docs/ACCESS.md` est commité avec l'inventaire : clés, raisons et **noms** des variables `.env`, aucune valeur.
-- La validation du SPEC **avertit** si des accès manquent (un build nocturne ne doit pas être bloqué par un domaine pas encore acheté) ; l'approbation du **déploiement** les **exige**, sauf ceux marqués « non nécessaires ».
+- La validation du SPEC **avertit** si des accès manquent (un build nocturne ne doit pas être bloqué par un domaine pas encore acheté).
 
 ## Performance
 
@@ -165,10 +165,11 @@ L'UI est bindée sur `127.0.0.1` (pas d'authentification) : pour y accéder à d
 | `PJGEN_WORKSPACE_ROOT` | `~/pj-workspace` | Racine des projets générés |
 | `PJGEN_DATA_DIR` | `~/.pj-gen` | Base SQLite + lockfile |
 | `PJGEN_CLAUDE_BIN` | `claude` | Binaire claude |
+| `PJGEN_ISSUE_AUTO` | `1` | `0` : aucune issue GitHub traitée automatiquement (connexion, liste et envoi manuel restent disponibles) |
+| `PJGEN_BROWSER_PATH` | Chromium le plus récent de `~/.cache/ms-playwright` | Navigateur du testeur UX |
 | `PJGEN_FAKE_CLI` | — | `1` = mode simulation |
 
 ## Limitations connues
 
 - Une seule instance à la fois (lockfile) ; l'état de quota est global au compte.
-- Le déploiement assisté dépend de ce que la machine peut atteindre (credentials à fournir via `.env` dans le workspace, jamais dans le chat).
 - Si Anthropic change le format du stream, les lignes brutes sont conservées en base et une alerte de version s'affiche au boot ; `scripts/record-fixture.ts` ré-enregistre des fixtures réelles (~3 micro-sessions sonnet).

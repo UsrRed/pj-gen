@@ -15,7 +15,7 @@ pj-gen/
 │   ├── pipeline/            Engine (boucle d'étapes), Scheduler (FIFO+quota), steps.ts (12 étapes), sizing, taskBatch, worktree, workspace, verify
 │   ├── prompts/             construction de prompts (steps.ts) + schémas zod de sortie structurée (schemas.ts)
 │   ├── cadrage/             ChatService (dialogue), SpecService (génération/validation SPEC)
-│   ├── deploy/              DeployService (gate HITL)
+│   ├── deploy/              DeployService (en sommeil : plus d'accès dans l'UI)
 │   ├── micro/               MicroService (micro-modifications)
 │   ├── github/               GithubService (gh CLI), IssuePoller, issueAssets
 │   ├── access/               envFile (.env sécurisé, par workspace ET global via dataDir), integrationSecrets, accessTest (SSH/DNS)
@@ -28,7 +28,7 @@ pj-gen/
     ├── store/useStore.ts      état global zustand (SSE-driven)
     ├── api/client.ts          client REST typé + api/sse.ts (EventSource)
     ├── pages/                  Dashboard, Project, Settings, Stats, Github, Issue, Console (xterm.js)
-    ├── components/             panels (Chat, Pipeline, Artifacts, Deploy, Access, App, Quota…)
+    ├── components/             panels (Chat, Pipeline, Artifacts, Access, App, Quota…)
     └── ui/                     système de design (docs/DESIGN-SYSTEM.md) : tokens.css (@theme Tailwind 4),
                                 Icon (SVG locaux), Button, Card, Badge, Tabs, Dialog, Field, Toast… — index.ts ;
                                 ne dépend de rien d'autre dans web/src (libellés passés en props)
@@ -42,7 +42,7 @@ pj-gen/
 4. **Engine.runProject** parcourt `PIPELINE_ORDER` (ou `MICRO_PIPELINE_ORDER`), saute les étapes du profil de gabarit (`sizing.ts`), appelle la fonction d'étape correspondante (`pipeline/steps.ts`) via `runGenerationStep` (génération JSON, `--tools ""`) ou `runToolStep` (outillé, `--dangerously-skip-permissions`, vérif install/build/test).
 5. Chaque exécution passe par `executeClaudeRun` (`pipeline/stepRunner.ts`) : crée une ligne `step_runs`, spawn via `runner` (réel `claude/runner.ts` ou fake `claude/fakeRunner.ts`), bufferise les logs NDJSON vers SQLite + SSE, détecte les limites d'usage (`claude/failure.ts`), notifie le `Scheduler` (parking/reprise).
 6. **Parallélisme** : `runBatch`/`runInWorktree` créent des `git worktree` isolés par tâche, fusionnent sous `KeyedMutex`, requeue en série en cas de conflit.
-7. **Fin de pipeline** → `awaiting_deploy_approval` → `DeployService.approve`/`runTurn` (session conversationnelle `--resume`) → `markDeployed`.
+7. **Fin de pipeline** → `awaiting_deploy_approval` ou `deployed`, tous deux affichés « Terminé ». Essai local par `AppRunner` (`preview/compose.ts` pour Docker Compose). Déploiement hors de pj-gen.
 8. **Événements** : toute mutation d'état émet sur le `Bus` (append-only en DB `events`) → rediffusé via SSE (`/api/events`, `/api/projects/:id/events`) avec rejeu `Last-Event-ID` → le store zustand du front met à jour l'UI en direct.
 9. **Quota 5h** : chaque `rate_limit_event` du flux alimente `usageTracker` ; en cas de limite, `Scheduler.notifyQuotaLimit` arme un timer de reprise (avec jitter) qui relance `--resume <session>` à l'heure de reset.
 
