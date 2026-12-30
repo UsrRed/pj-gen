@@ -59,6 +59,8 @@ export interface RunDetail {
   steps: StepRow[];
   events: EventRow[];
   gates: Gate[];
+  /** workflows of the version this run is pinned to */
+  workflows: WorkflowSummary[];
 }
 
 export interface StepSummary {
@@ -72,8 +74,10 @@ export interface StepSummary {
   workflow?: string;
   evaluators?: string[];
   conditional?: boolean;
+  condition?: string;
   repeat?: string;
   next?: string[];
+  branches?: { to: string; when?: string }[];
   onFailure?: string;
   children?: StepSummary[];
 }

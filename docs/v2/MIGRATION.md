@@ -81,7 +81,22 @@ n'est chargé (`deps.v2` n'est pas construit).
 - **5d — adaptateur `claude-cli` (garde claude-core, jeton partagé)** à la place de
   `runnerAdapter.ts`. Il faut d'abord que ses événements alimentent step_runs et les
   journaux.
-- **5e — `build_full`**, puis le flux `issue`, puis le cadrage. `build_full` contient la boucle UX
-  (2026-12-27) : ses handlers `pjgen.ux.*` sont déjà implémentés et testés dans le pont, mais
-  le pont doit encore donner aux sessions du testeur le serveur MCP navigateur de la politique
-  `ux_browser` (Playwright headless, comme `ux/boucle.sh`).
+- **5e — `build_full`**, puis le flux `issue`, puis le cadrage. La boucle UX tourne déjà pour les
+  demandes classées `ux` (voir ci-dessous) ; le testeur reçoit son navigateur du pont.
+
+## Aiguillage des demandes (2026-12-30)
+
+`build_micro` a une partie commune (implémentation, contrôle de la demande, vérification finale) et
+une partie dynamique : `classify` donne la nature de la demande, puis un `call` lance le
+sous-workflow correspondant (`request_ux`, `request_bug`, `request_performance`). `other`, ou une
+classification ratée, va droit au contrôle commun. Un sous-workflow en échec ne bloque pas la demande.
+
+- L'aiguillage est dans `build_micro` et pas dans `issue` : c'est le seul workflow que pj-gen exécute
+  sur le moteur. Il vaut donc aussi pour les micro-modifications faites à la main. Une issue de
+  portée complète (« refonte », « nouvelle page »…) part toujours dans la construction complète, sans aiguillage.
+- **Ajouter une catégorie**, sans code : 1. la valeur dans `schemas.request_kind` ; 2. sa description
+  dans le prompt de `classify` ; 3. une branche `next` et une étape `call` ; 4. le sous-workflow.
+  Le modèle écrit dans une étape ajoutée est respecté (`ownModel` dans `runnerAdapter.ts`).
+- Les sous-workflows reçoivent la tâche reformulée, jamais le texte brut de l'issue.
+- Navigateur du testeur UX : `@playwright/mcp`, avec le Chromium le plus récent de
+  `~/.cache/ms-playwright` ou `PJGEN_BROWSER_PATH`. Sans navigateur, la boucle UX est sautée.

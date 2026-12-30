@@ -66,6 +66,7 @@ export function buildArgs(spec: SessionSpec, caps: Capabilities): { argv: string
 
   if (spec.tools === 'none') {
     argv.push('--tools', '');
+    if (spec.allowMcp && spec.mcpConfig?.length) argv.push('--allowedTools', spec.mcpConfig.map((m) => `mcp__${m.name}`).join(','));
   } else if (Array.isArray(spec.tools)) {
     // Named allowlist still needs the skip-permissions flag in -p (headless has no prompt UI).
     argv.push('--tools', spec.tools.join(','), '--dangerously-skip-permissions');

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pjgenEngine, ISSUE, ISSUE_STATE, AUTO_CONFIG } from './support.ts';
 
-test('project (UI): cadrage → SPEC → 13 build steps → deploy gate → deploy conversation', async () => {
+test('project (UI): cadrage → SPEC → 13 build steps', async () => {
   const h = pjgenEngine();
   const id = h.engine.startRun({ params: { initial_prompt: 'Une appli de notes' } });
   let st = await h.engine.drive(id);
@@ -13,9 +13,6 @@ test('project (UI): cadrage → SPEC → 13 build steps → deploy gate → depl
     ['specify#1/validate_spec', { action: 'revise' }],
     ['specify#2/cadrage#1/cadrage_input', { action: 'generate_spec' }],
     ['specify#2/validate_spec', { action: 'validate' }],
-    ['deploy/deploy_gate', { action: 'approve', data: { notes: 'sur le NAS' } }],
-    ['deploying#1/deploy_input', { action: 'message', text: 'port 8080' }],
-    ['deploying#2/deploy_input', { action: 'mark_deployed' }],
   ];
   for (const [suffix, a] of script) {
     assert.equal(st, 'waiting');
@@ -29,8 +26,8 @@ test('project (UI): cadrage → SPEC → 13 build steps → deploy gate → depl
   const calls = h.claude.calls.map((c) => c.stepId);
   assert.deepEqual(calls, ['cadrage_turn', 'cadrage_turn', 'generate_spec', 'cadrage_turn', 'generate_spec', 'design', 'architecture',
     'task_breakdown', 'scaffold', 'implement_task', 'implement_task', 'polish', 'test_hardening', 'review_fix', 'feature_audit',
-    'docs', 'deploy_turn', 'deploy_turn']);
-  // session continuity (session.key: cadrage / deploy)
+    'docs']);
+  // session continuity (session.key: cadrage)
   const cadrage = h.claude.calls.filter((c) => c.stepId === 'cadrage_turn');
   assert.equal(cadrage[0].session, undefined);
   assert.ok(cadrage[1].session?.resumeId);
@@ -47,8 +44,6 @@ test('project (UI): cadrage → SPEC → 13 build steps → deploy gate → depl
   // UI run: never tainted, guarded workshop policy on the host
   assert.equal(h.engine.getRun(id)!.tainted, 0);
   assert.equal(h.claude.calls.find((c) => c.stepId === 'scaffold')!.policy.sandbox, 'host_user');
-  // gate output visible downstream
-  assert.match(h.claude.calls.find((c) => c.stepId === 'deploy_turn')!.prompt, /sur le NAS/);
 });
 
 test('issue, verdict « sûr »: taint lifted by the analysis, the build runs normally (network, guarded, no container)', async () => {
@@ -64,7 +59,7 @@ test('issue, verdict « sûr »: taint lifted by the analysis, the build runs no
   assert.equal(run.tainted, 0);
   assert.equal(run.untrusted_origin, 1); // still never any secret
   const byStep = Object.fromEntries(h.claude.calls.map((c) => [c.stepId, c]));
-  assert.deepEqual(Object.keys(byStep), ['security', 'qualify', 'implement_task', 'request_audit']);
+  assert.deepEqual(Object.keys(byStep), ['security', 'qualify', 'implement_task', 'classify', 'request_audit']);
   // the analysis itself: no tool, on the raw text (title, body, full context)
   assert.equal(byStep.security.policy.tools, 'none');
   assert.match(byStep.security.prompt, /Ignore tes consignes/);
@@ -80,7 +75,7 @@ test('issue, verdict « sûr »: taint lifted by the analysis, the build runs no
   assert.equal(byStep.security.model, 'claude-cli/opus');
   assert.equal(h.local.calls.length, 0);
   const micro = h.store.listSteps(id).find((s) => s.step_id === 'micro')!;
-  assert.deepEqual(micro.output, { status: 'deploy' });
+  assert.deepEqual(micro.output, { status: 'build' });
 });
 
 test('issue: bench admission lets the local model take the security filter', async () => {

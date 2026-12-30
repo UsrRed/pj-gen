@@ -19,8 +19,8 @@ function check(text: string) {
 test('pj-gen.workflow.yaml is valid', () => {
   const r = check(SRC);
   assert.deepEqual(r.errors, []);
-  assert.equal(r.stats.workflows, 6);
-  assert.equal(r.stats.handlers, 23);
+  assert.equal(r.stats.workflows, 8);
+  assert.equal(r.stats.handlers, 21);
 });
 
 const MUTATIONS: [string, string, string, RegExp][] = [
@@ -35,11 +35,11 @@ const MUTATIONS: [string, string, string, RegExp][] = [
         effects: external
         next: $end
       - id: close_unconfirmed`, /requires an idempotency key/],
-  ['loop without max_rounds', '        max_rounds: 50        # borne', '        # removed', /max_rounds/],
+  ['loop without max_rounds', '        max_rounds: 20      # borne', '        # removed', /max_rounds/],
   ['unknown model alias', 'prefer: ["@haiku"]', 'prefer: ["@haikou"]', /unknown model alias/],
   ['unknown loop field', 'force_install: $loop.retrying', 'force_install: $loop.rounds', /unknown loop field/],
   ['[d1] bound.on_stop backwards', 'bound: { extend_by: 5, channels: [ui], on_stop: fail_comment }', 'bound: { extend_by: 5, channels: [ui], on_stop: eligibility }', /not a later step/],
-  ['[d1] bound + on_exhausted', 'bound: { extend_by: 25, channels: [ui] }', 'bound: { extend_by: 25, channels: [ui] }\n        on_exhausted: $fail', /exclusive/],
+  ['[d1] bound + on_exhausted', 'bound: { extend_by: 10, channels: [ui, github_issue] }', 'bound: { extend_by: 10, channels: [ui, github_issue] }\n        on_exhausted: $fail', /exclusive/],
   ['[d1] extend_by 0', 'bound: { extend_by: 50, channels: [ui, github_issue] }', 'bound: { extend_by: 0, channels: [ui, github_issue] }', /must be >= 1/],
   ['[d4] security verdict removed: derived data → tool steps', `            clears_taint:
               when: { eq: [$steps.security.output.verdict.decision, safe] }

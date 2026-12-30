@@ -5,12 +5,13 @@
 // identical sessions (same model routing, caps, tools, flags as the legacy loop). The
 // guarded adapter (claude-core guard, shared token) replaces this one in a later step,
 // once its events are shown in the UI as step_runs are today.
-import type { StepKey } from '@pjgen/shared';
+import { STEP_KEYS, type StepKey } from '@pjgen/shared';
 import type { CoreDeps } from '../core/deps.js';
 import type { FailureKind as LegacyFailureKind } from '@pjgen/shared';
 import { executeClaudeRun, newSessionId } from '../pipeline/stepRunner.js';
 import { capsFor, resolveModel } from '../pipeline/models.js';
 import { commonSystemPrompt } from '../prompts/common.js';
+import { BROWSER_MCP, browserMcp, findBrowser } from './browserMcp.js';
 import { snapshotHistory, undoPublishedRewrite } from '../pipeline/attribution.js';
 import type {
   ModelAdapter,
@@ -40,6 +41,8 @@ export interface CallLabel {
   taskKey: string | null;
   /** key of settings.stepCaps / step model routing */
   capKey: string;
+  /** a step only the workflow file knows: the model written there applies */
+  ownModel?: boolean;
   /** a task whose session starts: mark it in progress */
   task?: string;
 }
@@ -59,8 +62,12 @@ export function labelFor(req: RunRequest): CallLabel {
       return { stepKey: 'request_check', taskKey: `fix-${lower(item.task?.key)}-${round}`, capKey: 'implement_task' };
     case 'final_fix':
       return { stepKey: 'final_verify', taskKey: null, capKey: 'final_verify' };
+    case 'ux_fix':
+      return { stepKey: 'request_check', taskKey: `ux_fix-${round}`, capKey: 'implement_task' };
     default:
-      return { stepKey: req.stepId as StepKey, taskKey: null, capKey: req.stepId };
+      if ((STEP_KEYS as readonly string[]).includes(req.stepId)) return { stepKey: req.stepId as StepKey, taskKey: null, capKey: req.stepId };
+      // steps of the sub-workflows a request is routed to, including those added from the Atelier
+      return { stepKey: 'request_check', taskKey: req.stepId, capKey: req.mode === 'agentic' ? 'implement_task' : 'request_check', ownModel: true };
   }
 }
 
@@ -68,6 +75,12 @@ function toolsFor(req: RunRequest): 'none' | 'default' | string[] {
   if (req.policy.tools === 'read_only') return ['Read', 'Grep', 'Glob'];
   if (req.policy.tools === 'workshop') return 'default';
   return 'none';
+}
+
+/** `claude-cli/haiku` → haiku; anything pj-gen does not route is left to its own settings. */
+function modelOf(ref: string): string | null {
+  const name = ref.split('/').pop() ?? '';
+  return ['opus', 'sonnet', 'haiku'].includes(name) ? name : null;
 }
 
 const KIND: Partial<Record<LegacyFailureKind, FailureKind>> = {
@@ -108,7 +121,18 @@ export class PjgenRunnerAdapter implements ModelAdapter {
     const label = labelFor(req);
     this.hooks.onCall?.(label);
     // Same routing and caps as the legacy loop (operator settings, project overrides, size tier).
-    const { model, fallbackModel } = resolveModel(repos, project, label.capKey);
+    const routed = resolveModel(repos, project, label.capKey);
+    const own = label.ownModel ? modelOf(req.model) : null;
+    const model = own ?? routed.model;
+    const fallbackModel = own ? (own === 'sonnet' ? undefined : 'sonnet') : routed.fallbackModel;
+    const cwd = req.cwd ?? this.workspace;
+    const wantsBrowser = (req.policy.mcp ?? []).some((m) => m.server === BROWSER_MCP);
+    const browser = wantsBrowser ? findBrowser() : null;
+    if (wantsBrowser && !browser && !this.deps.config.fakeCli) {
+      const why = 'aucun Chromium pour le testeur UX (npx playwright install chromium, ou PJGEN_BROWSER_PATH)';
+      this.deps.bus.emitTransient('app.log', this.projectId, { lines: [`[ux] ${why}`] });
+      return failed('app_error', why, false);
+    }
     const caps = capsFor(repos, label.capKey, project);
     const settings = repos.settings.getAll();
     const sessionId = req.session?.resumeId ?? newSessionId();
@@ -129,7 +153,7 @@ export class PjgenRunnerAdapter implements ModelAdapter {
       session: { id: sessionId, resume, fork: req.session?.fork, kind: 'step' },
       signal,
       spec: {
-        cwd: req.cwd ?? this.workspace,
+        cwd,
         model,
         fallbackModel,
         appendSystemPrompt: commonSystemPrompt(caps),
@@ -140,6 +164,8 @@ export class PjgenRunnerAdapter implements ModelAdapter {
         prompt,
         tools: toolsFor(req),
         jsonSchema: req.outputSchema,
+        mcpConfig: browser ? [browserMcp(browser, cwd)] : undefined,
+        allowMcp: browser ? true : undefined,
       },
       // Hard stop whatever the prompt said (same as runToolStep): a session that rewrote
       // published history is undone, the rewritten branch kept aside.

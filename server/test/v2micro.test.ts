@@ -75,6 +75,7 @@ describe('micro pipeline on the v2 engine', () => {
     const fresh = c.repos.stepRuns.listForProject(id).filter((r) => !before.has(r.id));
     expect(fresh.map((r) => [r.step_key, r.task_key])).toEqual([
       ['implement_task', 'T04'],
+      ['request_check', 'classify'],
       ['request_check', 'check-t04'],
     ]);
     expect(c.repos.tasks.get(id, 'T04')!.status).toBe('done');

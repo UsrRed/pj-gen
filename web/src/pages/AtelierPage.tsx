@@ -1,9 +1,11 @@
 // Atelier (PLAN-V2 module 6): what the v2 workflow engine runs, what waits for the user,
 // and the workflow file itself (view as a diagram, edit, validate, activate, roll back).
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { atelierApi, type CheckResult, type Gate, type RunDetail, type RunInfo, type StepSummary, type V2Status, type WorkflowDoc } from '../api/atelier.js';
+import { atelierApi, type CheckResult, type Gate, type RunDetail, type RunInfo, type V2Status, type WorkflowDoc } from '../api/atelier.js';
+import { STEP_STATE, WorkflowGraph } from '../components/WorkflowGraph.js';
 import { fmtDateTime } from '../lib/format.js';
+import { executedWorkflows, findStepInYaml, runByNode } from '../lib/workflowGraph.js';
 import { A, WORKFLOW_LABELS } from '../i18n/fr.js';
 import {
   Alert,
@@ -27,8 +29,6 @@ import {
   Textarea,
   Toast,
   attentionCardClass,
-  type IconName,
-  type StepState,
   type Tone,
 } from '../ui/index.js';
 
@@ -45,18 +45,6 @@ const RUN_TONE: Record<string, Tone> = {
   queued: 'neutral',
   stopped: 'neutral',
 };
-const STEP_STATE: Record<string, StepState> = { succeeded: 'done', running: 'active', failed: 'failed', parked: 'paused', skipped: 'pending' };
-const KIND_ICON: Record<string, IconName> = {
-  generate: 'file',
-  agent: 'bot',
-  command: 'terminal',
-  gate: 'user',
-  evaluate: 'check',
-  loop: 'refresh',
-  foreach: 'menu',
-  call: 'workflow',
-};
-
 function Loading() {
   return (
     <div className="flex items-center gap-2 text-fg-muted" role="status">
@@ -202,73 +190,6 @@ function RunsTab() {
 
 // ── Workflow ───────────────────────────────────────────────────────────────────
 
-function StepNode({ s, depth }: { s: StepSummary; depth: number }) {
-  const repeat = s.kind === 'loop' && s.repeat ? A.repeatLoop(s.repeat) : s.kind === 'foreach' && s.repeat ? A.repeatEach(s.repeat) : null;
-  return (
-    <li className={cx('rounded-md', depth === 0 ? 'bg-surface-2 p-3' : 'border-l-2 border-line-strong py-2 pl-3')}>
-      <div className="flex flex-wrap items-center gap-2">
-        <Icon name={KIND_ICON[s.kind] ?? 'circle'} className="text-accent-fg" />
-        <span className="font-mono text-body font-semibold text-fg">{s.id}</span>
-        <Badge tone={s.kind === 'gate' ? 'warning' : 'neutral'}>{A.kind[s.kind] ?? s.kind}</Badge>
-        {repeat && <span className="text-caption text-fg-muted">{repeat}</span>}
-        {s.conditional && <Badge tone="info">{A.conditional}</Badge>}
-      </div>
-      {s.description && <p className="mt-1 max-w-prose text-caption text-fg-soft">{s.description}</p>}
-      <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-caption text-fg-muted">
-        {s.models && (
-          <div>
-            <dt className="inline">{A.model} : </dt>
-            <dd className="inline font-mono">{s.models.join(' → ')}</dd>
-          </div>
-        )}
-        {s.policy && (
-          <div>
-            <dt className="inline">{A.policy} : </dt>
-            <dd className="inline font-mono">{s.policy}</dd>
-          </div>
-        )}
-        {(s.handler || s.use) && (
-          <div>
-            <dt className="sr-only">Code</dt>
-            <dd className="inline font-mono">{s.handler ?? s.use}</dd>
-          </div>
-        )}
-        {s.workflow && (
-          <div>
-            <dt className="inline">{A.calls} : </dt>
-            <dd className="inline">{WORKFLOW_LABELS[s.workflow] ?? s.workflow}</dd>
-          </div>
-        )}
-        {s.evaluators && (
-          <div>
-            <dt className="inline">{A.checks} : </dt>
-            <dd className="inline font-mono">{s.evaluators.join(', ')}</dd>
-          </div>
-        )}
-        {s.next && (
-          <div>
-            <dt className="inline">{A.goesTo} : </dt>
-            <dd className="inline font-mono">{s.next.join(' | ')}</dd>
-          </div>
-        )}
-        {s.onFailure && (
-          <div>
-            <dt className="inline">{A.onFailure} : </dt>
-            <dd className="inline font-mono">{s.onFailure}</dd>
-          </div>
-        )}
-      </dl>
-      {s.children && (
-        <ol className="mt-2 space-y-1">
-          {s.children.map((c) => (
-            <StepNode key={c.id} s={c} depth={depth + 1} />
-          ))}
-        </ol>
-      )}
-    </li>
-  );
-}
-
 function CheckReport({ r }: { r: CheckResult }) {
   if (r.ok)
     return (
@@ -287,7 +208,7 @@ function CheckReport({ r }: { r: CheckResult }) {
   );
 }
 
-function WorkflowTab({ onActivated }: { onActivated: () => void }) {
+function WorkflowTab({ pipelines, onActivated }: { pipelines: string[]; onActivated: () => void }) {
   const [doc, setDoc] = useState<WorkflowDoc | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [wfId, setWfId] = useState<string>('build_micro');
@@ -297,6 +218,25 @@ function WorkflowTab({ onActivated }: { onActivated: () => void }) {
   const [busy, setBusy] = useState<'check' | 'activate' | 'reset' | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [toast, setToast] = useState('');
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const [jump, setJump] = useState<number | null>(null);
+
+  // « Modifier dans le YAML » : open the editor with the step's line selected and in view
+  useEffect(() => {
+    const el = editor.current;
+    if (jump === null || !el) return;
+    const eol = el.value.indexOf('\n', jump);
+    const line = el.value.slice(0, jump).split('\n').length - 1;
+    el.focus();
+    el.setSelectionRange(jump, eol < 0 ? el.value.length : eol);
+    el.scrollTop = Math.max(0, line - 4) * parseFloat(getComputedStyle(el).lineHeight);
+    setJump(null);
+  }, [jump, editing]);
+  const editStep = (id: string, step: string) => {
+    const at = findStepInYaml(draft, id, step);
+    setEditing(true);
+    if (at >= 0) setJump(at);
+  };
 
   const load = useCallback(() => {
     atelierApi
@@ -389,6 +329,7 @@ function WorkflowTab({ onActivated }: { onActivated: () => void }) {
               {(p) => (
                 <Textarea
                   {...p}
+                  ref={editor}
                   value={draft}
                   spellCheck={false}
                   wrap="off"
@@ -453,6 +394,7 @@ function WorkflowTab({ onActivated }: { onActivated: () => void }) {
       ) : (
         summary &&
         wf && (
+          <>
           <Section
             title={WORKFLOW_LABELS[wf.id] ? `${WORKFLOW_LABELS[wf.id]} (${wf.id})` : wf.id}
             description={wf.description}
@@ -470,13 +412,15 @@ function WorkflowTab({ onActivated }: { onActivated: () => void }) {
               </Field>
             }
           >
-            <p className="mb-3 text-caption text-fg-muted">{A.wfParams(wf.params)}</p>
-            <ol className="space-y-2">
-              {wf.steps.map((s) => (
-                <StepNode key={s.id} s={s} depth={0} />
-              ))}
-            </ol>
+            <p className="text-caption text-fg-muted">{A.wfParams(wf.params)}</p>
+            <div className="mt-2">
+              {executedWorkflows(summary.workflows, pipelines).has(wf.id) ? <Badge tone="success" icon="play">{A.executed}</Badge> : <p className="text-caption text-warning-fg">{A.describedOnly}</p>}
+            </div>
           </Section>
+          <div className="wf-wide">
+            <WorkflowGraph workflows={summary.workflows} root={wf.id} onEdit={editStep} />
+          </div>
+          </>
         )
       )}
       {confirmReset && (
@@ -541,7 +485,7 @@ export function AtelierPage() {
       <TabPanel id={tab} idPrefix="atelier">
         {tab === 'runs' && <RunsTab />}
         {tab === 'gates' && <GatesTab onChange={reload} />}
-        {tab === 'workflow' && <WorkflowTab onActivated={reload} />}
+        {tab === 'workflow' && <WorkflowTab pipelines={status.pipelines} onActivated={reload} />}
       </TabPanel>
     </div>
   );
@@ -588,6 +532,11 @@ export function AtelierRunPage() {
       .catch((e: Error) => setError(e.message));
   }, [projectId, runId]);
   useEffect(load, [load]);
+  const byNode = useMemo(() => runByNode(d?.steps ?? [], d?.gates.map((g) => g.key)), [d]);
+  // the 2 s refresh returns a new object each time: same version, same graph
+  const sha = d?.run.bundle_sha;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const workflows = useMemo(() => d?.workflows ?? [], [sha]);
   const live = d ? ACTIVE.has(d.run.status) : false;
   useEffect(() => {
     if (!live) return;
@@ -636,6 +585,11 @@ export function AtelierRunPage() {
             />
           ))}
         </ul>
+      )}
+      {workflows.length > 0 && (
+        <div className="wf-wide">
+          <WorkflowGraph workflows={workflows} root={d.run.workflow} runs={byNode} />
+        </div>
       )}
       <Section title={A.steps}>
         <ol className="space-y-1" aria-live="polite">

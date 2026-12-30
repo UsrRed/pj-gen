@@ -65,7 +65,7 @@ export const UX_COMPARE_SCHEMA = {
   },
 };
 
-export const testerPrompt = (url: string, profile: string, scenarios: string) => `Tu es le TESTEUR d'une boucle UX. Tu pilotes un navigateur headless via l'outil MCP du navigateur
+export const testerPrompt = (url: string, profile: string, scenarios: string, out = '/out') => `Tu es le TESTEUR d'une boucle UX. Tu pilotes un navigateur headless via l'outil MCP du navigateur
 (Playwright : browser_navigate, browser_snapshot, browser_click, browser_type, browser_take_screenshot…).
 L'application est à l'adresse ${url}. Profil : **${profile}**.
 
@@ -73,7 +73,7 @@ Exécute, dans l'ordre, les scénarios ci-dessous. Pour chacun : comporte-toi co
 découvre l'écran, cherche le chemin toi-même, ne devine pas d'URL interne (sauf l'adresse de départ).
 
 Règles :
-- Captures : browser_take_screenshot avec un filename absolu /out/<ID>-<nn>-<mot>.png, au minimum celles
+- Captures : browser_take_screenshot avec un filename absolu ${out}/<ID>-<nn>-<mot>.png, au minimum celles
   demandées par le scénario, plus une à chaque écran nouveau ou inattendu.
 - Compte chaque action utilisateur (clic, saisie validée, sélection).
 - Si une étape attend un traitement, attends par petites touches (3 s puis capture), 90 s maximum.
@@ -157,7 +157,7 @@ export const uxJudge: EvaluatorImpl = {
       mkdirSync(cap, { recursive: true });
       const out = must(await ctx.model({
         mode: 'agentic', policy: (w.tester_policy as string | Policy) ?? 'ux_browser', cwd: cap, label: `tester:${p}`,
-        prompt: testerPrompt(w.url, p, scen(p)), budget: { maxTurns: Number(w.max_turns ?? 60), timeoutMs: parseMs(w.timeout, 20 * 60_000) },
+        prompt: testerPrompt(w.url, p, scen(p), w.screenshot_dir === 'cwd' ? cap : '/out'), budget: { maxTurns: Number(w.max_turns ?? 60), timeoutMs: parseMs(w.timeout, 20 * 60_000) },
       }));
       writeFileSync(join(run, `journal-${p}.md`), out.text);
     }

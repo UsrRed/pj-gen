@@ -33,6 +33,8 @@ export interface SessionSpec {
    * (unchanged default behavior).
    */
   mcpConfig?: McpServerConfig[];
+  /** Let a `tools: 'none'` session call the servers above without a permission prompt. */
+  allowMcp?: boolean;
 }
 
 export interface Failure {

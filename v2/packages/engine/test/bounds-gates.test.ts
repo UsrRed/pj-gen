@@ -105,7 +105,7 @@ test('pj-gen: the gate timeout (cadrage_input 24h) applies its action once the d
 test('gate answers are checked: action, channel, input schema, precheck, accept_from', async () => {
   let complete = false;
   const h = pjgenEngine({
-    handlers: pjgenHandlers({ accessComplete: () => complete, repliers: ['author'] }),
+    handlers: pjgenHandlers({ repliers: ['author'] }),
     reply: (req) => (req.stepId === 'cadrage_turn' ? { structured: { message: 'Quelle base ?', ready_for_spec: false, open_questions: ['base'] } } : undefined),
   });
   const id = h.engine.startRun({ params: { initial_prompt: 'x', source: 'issue', issue: { id: 7, title: 't', body: 'b' } }, untrusted: ['initial_prompt'] });
@@ -120,12 +120,17 @@ test('gate answers are checked: action, channel, input schema, precheck, accept_
   await h.engine.answer(g.id, { action: 'message', text: 'merci', channel: 'github_issue', actor: 'author' });
   assert.equal(h.engine.getRun(id)!.tainted, 1);
 
-  // precheck on the deploy gate (pjgen.access.requireComplete)
-  const dep = pjgenEngine({ handlers: pjgenHandlers({ accessComplete: () => complete }) });
-  const r2 = dep.engine.startRun({ workflow: 'deploy', params: { source: 'ui' } });
+  // precheck of a gate: a handler may refuse the answer
+  const dep = miniEngine(mini({
+    main: { steps: [
+      { id: 'ok', kind: 'gate', gate: { type: 'approval', actions: ['approve'], channels: ['ui'], precheck: 't.poll' } },
+      { id: 'done', kind: 'command', handler: 't.mark' },
+    ] },
+  }), { handlers: { 't.poll': () => ({ pass: complete, detail: 'not ready' }) } });
+  const r2 = dep.engine.startRun();
   await dep.engine.drive(r2);
   [g] = dep.engine.openGates(r2);
   await assert.rejects(dep.engine.answer(g.id, { action: 'approve', channel: 'ui', actor: 'owner' }), /precheck refused/);
   complete = true;
-  assert.equal(await dep.engine.answer(g.id, { action: 'approve', channel: 'ui', actor: 'owner' }), 'waiting');
+  assert.equal(await dep.engine.answer(g.id, { action: 'approve', channel: 'ui', actor: 'owner' }), 'succeeded');
 });

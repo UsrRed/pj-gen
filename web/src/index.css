@@ -83,3 +83,60 @@ body {
 .prose-chat blockquote {
   @apply my-2 border-l-2 border-line-strong pl-3 text-fg-muted;
 }
+
+/* Workflow canvas (React Flow), on the design tokens. */
+.wf-canvas .react-flow {
+  --xy-background-color: var(--color-page);
+  --xy-background-pattern-color: var(--color-surface-3);
+  --xy-minimap-background-color: var(--color-surface-1);
+  --xy-minimap-mask-background-color: rgb(11 11 14 / 0.65);
+  --xy-minimap-node-background-color: var(--color-neutral-border);
+  --xy-attribution-background-color: transparent;
+}
+.wf-canvas .react-flow__panel {
+  margin: 12px;
+}
+.wf-canvas .react-flow__handle {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--color-page);
+  border-radius: 50%;
+  background: var(--color-fg-muted);
+}
+.wf-canvas .react-flow__handle.wf-handle-failure {
+  background: var(--color-danger-solid);
+}
+.wf-canvas .react-flow__controls {
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+.wf-canvas .react-flow__controls-button {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface-2);
+  color: var(--color-fg);
+}
+.wf-canvas .react-flow__controls-button:hover {
+  background: var(--color-surface-3);
+}
+.wf-canvas .react-flow__controls-button svg {
+  max-width: 14px;
+  fill: currentColor;
+}
+/* The canvas uses the window width, the rest of the page keeps its reading width. */
+.wf-wide {
+  position: relative;
+  left: 50%;
+  width: calc(100vw - 3rem);
+  margin-left: calc(-50vw + 1.5rem);
+}
+@media (max-width: 72rem) {
+  .wf-wide {
+    left: 0;
+    width: auto;
+    margin-left: 0;
+  }
+}

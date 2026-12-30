@@ -28,14 +28,15 @@ Objectif: aboutir rapidement à une spécification claire et réalisable du proj
   budgets et la durée de construction. Dans le doute, prends le gabarit le PLUS PETIT qui livre
   quand même les éléments différenciants.
 - ACCÈS: identifie DÈS LES PREMIERS ÉCHANGES les accès dont le projet aura besoin pour tourner
-  et pour être déployé — serveur SSH, nom de domaine, base de données, API tierces, SMTP,
-  stockage objet. Déclare-les dans access_requirements: clé stable, type, libellé, caractère
+  — base de données, API tierces, SMTP, stockage objet, serveur SSH que l'application pilote. Déclare-les dans access_requirements: clé stable, type, libellé, caractère
   obligatoire, RAISON, et le NOM des variables d'environnement secrètes. Réénonce la liste
   COMPLÈTE à chaque tour. Demande dans le chat les informations NON secrètes (hôte, utilisateur,
   port, domaine); ne demande JAMAIS dans le chat un mot de passe, une clé privée ou un jeton:
   l'opérateur les saisira dans le panneau « Accès & secrets », qui les écrit directement dans le
   fichier .env local. Pour un accès SSH, demande hôte / utilisateur / port / chemin de la clé —
   JAMAIS la clé elle-même. Si le projet est purement local, renvoie une liste vide.
+- DÉPLOIEMENT: hors sujet ici, il se fera plus tard, sur le serveur lui-même. Ne pose aucune question dessus et ne
+  déclare aucun accès qui ne servirait qu'à déployer. Le projet doit se lancer et s'essayer en local.
 - Quand tu as assez d'éléments, mets ready_for_spec à true et résume ta compréhension dans reply_markdown.`;
 
 /**
@@ -557,8 +558,27 @@ Consignes:
 - Commits \`fix(${task.key.toLowerCase()}): <sujet>\`.${retry}`;
 }
 
-/** Boucle UX (build_full) : scénarios de test tirés de la SPEC, pour le testeur navigateur. */
-export function uxScenariosPrompt(spec: string): string {
+/** Boucle UX : scénarios de test tirés de la SPEC, ou limités à une demande, pour le testeur navigateur. */
+export function uxScenariosPrompt(spec: string, request?: { title: string; description: string }): string {
+  if (request)
+    return `Tu prépares les SCÉNARIOS qui vérifieront UNE demande d'amélioration de l'interface d'une application web.
+Un testeur les jouera dans un navigateur headless en découvrant l'interface (il ne voit pas le code), puis un juge
+notera l'ergonomie et la qualité visuelle à partir de ses captures.
+
+=== DEMANDE ===
+${request.title}
+${request.description}
+
+Écris deux jeux en Markdown, limités aux écrans et au parcours concernés par la demande :
+- desktop : 1 à 3 scénarios S1, S2… ; mobile (390×844) : 1 ou 2 scénarios M1, M2….
+- Chacun : « ## S1 — <titre> », le but de l'utilisateur en une phrase, les étapes attendues du point de vue
+  de l'utilisateur (sans nom de route ni sélecteur), les captures à prendre, et ce qui compte comme réussi.
+- Rien qui exige un compte externe, un paiement ou un secret.
+- Partir de l'adresse d'accueil ; ne suppose pas de données existantes, sauf si l'appli en crée.
+
+=== SPEC (contexte) ===
+${spec}`;
+
   return `Tu prépares les SCÉNARIOS d'une boucle UX pour l'application web décrite par la SPEC ci-dessous. Un testeur
 les jouera dans un navigateur headless en découvrant l'interface (il ne voit pas le code), puis un juge notera
 l'ergonomie et la qualité visuelle à partir de ses captures.

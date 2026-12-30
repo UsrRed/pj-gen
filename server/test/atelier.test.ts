@@ -48,6 +48,10 @@ describe('Atelier API', () => {
     const micro = wf.check.summary.workflows.find((w: { id: string }) => w.id === 'build_micro');
     expect(micro.steps.map((s: { id: string }) => s.id)).toEqual(['implement', 'collect_requests', 'request_check', 'final_verify', 'final_commit', 'settle']);
     expect(micro.steps[0].children[0]).toMatchObject({ id: 'implement_task', kind: 'agent', evaluators: ['no_history_rewrite', 'new_commit', 'verify_stack'] });
+    const issue = wf.check.summary.workflows.find((w: { id: string }) => w.id === 'issue');
+    const security = issue.steps[0].children.find((s: { id: string }) => s.id === 'security');
+    expect(security.branches[0]).toEqual({ to: expect.any(String), when: expect.stringMatching(/^security\.verdict\.decision (=|parmi) /) });
+    expect(JSON.stringify(wf.check.summary)).not.toContain('[object Object]');
 
     const broken = (await app.inject({ method: 'POST', url: '/api/v2/workflow/check', payload: { source: 'workflows: [oops' } })).json();
     expect(broken.ok).toBe(false);
@@ -94,6 +98,9 @@ describe('Atelier API', () => {
     expect(detail.gates.map((g: { key: string }) => g.key)).toEqual([expect.stringContaining('owner_review')]);
     expect(detail.steps.some((s: { key: string }) => s.key.endsWith('/implement_task'))).toBe(true);
     expect(detail.events.length).toBeGreaterThan(5);
+    // the graph of the run comes from the version it is pinned to, here the edited one
+    const pinned = detail.workflows.find((w: { id: string }) => w.id === 'build_micro');
+    expect(pinned.steps.map((s: { id: string }) => s.id)).toContain('owner_review');
 
     const bad = await app.inject({ method: 'POST', url: `/api/v2/gates/${id}/${gates[0].id}`, payload: { action: 'nope' } });
     expect(bad.statusCode).toBe(400);

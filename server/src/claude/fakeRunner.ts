@@ -199,6 +199,9 @@ body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);margi
       },
     };
   }
+  if (props.has('kind') && props.has('reason')) {
+    return { delayMs: 300, result: { outcome: 'success', structured: { kind: 'other', reason: 'simulation' } } };
+  }
   if (props.has('tasks')) {
     return {
       delayMs: 900,

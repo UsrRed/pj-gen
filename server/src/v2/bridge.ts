@@ -24,7 +24,8 @@ import { toMicroDto, toTaskDto } from '../db/repos/index.js';
 import { PjgenRunnerAdapter, type CallLabel } from './runnerAdapter.js';
 import { Engine, Store, HandlerError, type CoreServices, type HandlerSpec, type PromptBuilder, type RunRow } from '../../../v2/packages/engine/src/index.ts';
 import { EVALUATORS, PJGEN_UX_RUBRIC } from '../../../v2/packages/evaluators/src/index.ts';
-import { WorkflowStore, BUNDLE_PATH, BUILDERS_FILE } from './workflows.js';
+import type { Bundle } from '../../../v2/packages/workflow/src/index.ts';
+import { WorkflowStore, BUNDLE_PATH, BUILDERS_FILE, summarize, type WorkflowSummary } from './workflows.js';
 
 const pexec = promisify(execFile);
 
@@ -68,7 +69,7 @@ async function servesHtml(url: string): Promise<{ ok: boolean; reason: string }>
 /** Handlers of the bundle that build_micro does not use yet: registered, but refuse to run. */
 const NOT_MIGRATED = [
   'pjgen.cadrage.applyReply', 'pjgen.spec.recordAccess', 'pjgen.spec.freeze', 'pjgen.sizing.resolveProfile',
-  'pjgen.access.requireComplete', 'pjgen.project.markDeployed', 'pjgen.tasks.apply', 'pjgen.audit.write',
+  'pjgen.tasks.apply', 'pjgen.audit.write',
   'pjgen.micro.tryEscalate', 'pjgen.micro.appendTask', 'pjgen.micro.markNeedsClarification',
   'pjgen.github.listOpenIssues', 'pjgen.github.issueRepliers', 'pjgen.checks.taskDag',
 ];
@@ -189,7 +190,14 @@ export class V2Bridge {
       steps: pe.engine.steps(runId),
       events: pe.engine.events(runId, afterSeq).slice(-800),
       gates: pe.store.openGates(runId),
+      // the version this run is pinned to, which may differ from the active one
+      workflows: this.runWorkflows(pe.store, run.bundle_sha),
     };
+  }
+
+  private runWorkflows(store: Store, sha: string): WorkflowSummary[] {
+    const bundle = store.getBundle<Bundle>(sha);
+    return bundle ? summarize(bundle).workflows : [];
   }
 
   openGates() {
@@ -364,7 +372,7 @@ export class V2Bridge {
         return requestFixPrompt({ key: task.key, title: task.title }, v.gaps as never, v.stack as StackInfo);
       },
       fixVerifyPrompt: (v) => fixVerifyPrompt(String(v.tail ?? ''), v.stack as StackInfo),
-      uxScenariosPrompt: (v) => uxScenariosPrompt(String(v.spec ?? '')),
+      uxScenariosPrompt: (v) => uxScenariosPrompt(String(v.spec ?? ''), v.title ? { title: String(v.title), description: String(v.description ?? '') } : undefined),
       uxFixPrompt: (v) => uxFixPrompt((v.findings as never) ?? [], typeof v.score === 'number' ? v.score : undefined, v.stack as StackInfo),
     };
   }
@@ -536,8 +544,9 @@ export class V2Bridge {
       } catch {
         /* no .git/info: nothing to protect */
       }
-      // one ratchet memory per build: never compared with an earlier iteration's screens
-      return { output: { web: true, url, reason: html.reason, memory_key: `ux-${c.runId.slice(0, 8)}` }, run: { ux_grid: uxGrid(), ux_best_head: config.fakeCli ? null : await ws.headSha(workspace) } };
+      // one ratchet memory per build, and per request: never compared with other screens
+      const request = /request_check\[([^\]]+)\]/.exec(c.stepKey)?.[1];
+      return { output: { web: true, url, reason: html.reason, memory_key: `ux-${c.runId.slice(0, 8)}${request ? `-r${request}` : ''}` }, run: { ux_grid: uxGrid(), ux_best_head: config.fakeCli ? null : await ws.headSha(workspace) } };
     };
 
     out['pjgen.ux.appStop'] = async () => {

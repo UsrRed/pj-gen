@@ -29,10 +29,14 @@ export interface StepSummary {
   workflow?: string;
   evaluators?: string[];
   conditional?: boolean;
+  /** the `when` of the step, in short readable form */
+  condition?: string;
   /** loop bound or foreach source, as written */
   repeat?: string;
   /** explicit transitions (`to` targets) */
   next?: string[];
+  /** same transitions with the condition of each one, tried in order */
+  branches?: { to: string; when?: string }[];
   onFailure?: string;
   children?: StepSummary[];
 }
@@ -78,6 +82,59 @@ function targets(n: unknown): string[] {
   return [show((n as { to?: unknown }).to ?? n)];
 }
 
+/** `{ eq: [$steps.a.output.verdict, safe] }` → `a.verdict = safe`. */
+export function showCondition(c: unknown): string {
+  const val = (v: unknown): string => {
+    if (typeof v === 'string') return v.replace(/^\$(steps|params|config|run)\./, '').replace('.output', '');
+    return Array.isArray(v) ? v.map(val).join(', ') : JSON.stringify(v);
+  };
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return val(c);
+  const parts = Object.entries(c as Record<string, unknown>).map(([op, v]) => {
+    const [a, b] = Array.isArray(v) ? v : [v, undefined];
+    switch (op) {
+      case 'all':
+        return (v as unknown[]).map(showCondition).join(' et ');
+      case 'any':
+        return (v as unknown[]).map(showCondition).join(' ou ');
+      case 'not':
+        return `pas (${showCondition(v)})`;
+      case 'exists':
+        return `${val(v)} existe`;
+      case 'eq':
+        return `${val(a)} = ${val(b)}`;
+      case 'ne':
+        return `${val(a)} ≠ ${val(b)}`;
+      case 'some':
+      case 'every':
+      case 'none': {
+        const q = v as { in: unknown; where: unknown };
+        const label = { some: 'au moins un', every: 'tous', none: 'aucun' }[op];
+        return `${label} dans ${val(q.in)} : ${showCondition(q.where)}`;
+      }
+      case 'lt':
+      case 'lte':
+      case 'gt':
+      case 'gte':
+        return `${val(a)} ${{ lt: '<', lte: '≤', gt: '>', gte: '≥' }[op]} ${val(b)}`;
+      case 'matches': // a list of regular expressions: the file has them, a graph has no room
+        return `${val(a)} contient un motif prévu`;
+      case 'in':
+        return `${val(a)} parmi ${val(b)}`;
+      default:
+        return b === undefined ? `${op} ${val(v)}` : `${val(a)} ${op} ${val(b)}`;
+    }
+  });
+  return parts.join(' et ');
+}
+
+function branches(n: unknown): { to: string; when?: string }[] {
+  return (Array.isArray(n) ? n : n ? [n] : []).map((b) => {
+    if (typeof b === 'string') return { to: b };
+    const { to, when } = b as { to?: unknown; when?: unknown };
+    return when === undefined ? { to: show(to) } : { to: show(to), when: showCondition(when) };
+  });
+}
+
 function summarizeStep(s: Step): StepSummary {
   const out: StepSummary = { id: s.id, kind: s.kind };
   if (s.description) out.description = s.description.trim();
@@ -89,11 +146,17 @@ function summarizeStep(s: Step): StepSummary {
   if (s.workflow) out.workflow = s.workflow;
   const ev = (s.evaluators ?? []).map((e) => e.use);
   if (ev.length) out.evaluators = ev;
-  if (s.when !== undefined) out.conditional = true;
+  if (s.when !== undefined) {
+    out.conditional = true;
+    out.condition = showCondition(s.when);
+  }
   if (s.kind === 'loop' && s.max_rounds !== undefined) out.repeat = show(s.max_rounds);
   if (s.kind === 'foreach' && s.foreach) out.repeat = show(s.foreach.items);
   const next = targets(s.next);
-  if (next.length) out.next = next;
+  if (next.length) {
+    out.next = next;
+    out.branches = branches(s.next);
+  }
   if (s.on_failure) out.onFailure = targets(s.on_failure).join(', ');
   if (s.body?.length) out.children = s.body.map(summarizeStep);
   return out;

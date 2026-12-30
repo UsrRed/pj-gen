@@ -40,7 +40,7 @@ export function pjgenReply(req: RunRequest, svc: FakeServices): FakeReply {
 }
 
 /** The 23 pjgen.* handlers, faked with the same contract (inputs, outputs, $run writes). */
-export function pjgenHandlers(o: { accessComplete?: () => boolean; repliers?: string[]; ux?: { web: boolean; calls: string[] } } = {}): Record<string, HandlerSpec['run']> {
+export function pjgenHandlers(o: { repliers?: string[]; ux?: { web: boolean; calls: string[] } } = {}): Record<string, HandlerSpec['run']> {
   return {
     'pjgen.cadrage.applyReply': (c) => {
       const prev = (c.run('messages') as any)?.cadrage ?? [];
@@ -52,8 +52,6 @@ export function pjgenHandlers(o: { accessComplete?: () => boolean; repliers?: st
       skip_steps: [], models: {}, cap_multiplier: 1, min_tasks: 1, max_tasks: 10, task_parallelism: 1,
       feature_audit_rounds: 2, scope_guidance: 'petit projet',
     } } }),
-    'pjgen.access.requireComplete': () => ({ pass: o.accessComplete ? o.accessComplete() : true, detail: 'missing access' }),
-    'pjgen.project.markDeployed': () => ({}),
     'pjgen.tasks.apply': (c) => ({ run: { tasks: ((c.output as any).breakdown.tasks as any[]).map((t) => ({ ...t, status: 'todo' })) } }),
     'pjgen.tasks.markDone': (c) => {
       const k = (c.item as any)?.task_key;

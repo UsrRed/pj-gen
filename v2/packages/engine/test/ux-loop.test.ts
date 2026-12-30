@@ -11,8 +11,6 @@ import type { RunRequest } from '../src/index.ts';
 const PROJECT_GATES: [string, any][] = [
   ['cadrage#1/cadrage_input', { action: 'generate_spec' }],
   ['specify#1/validate_spec', { action: 'validate' }],
-  ['deploy/deploy_gate', { action: 'approve', data: { notes: 'NAS' } }],
-  ['deploying#1/deploy_input', { action: 'mark_deployed' }],
 ];
 
 /** Judge notes per judgment, in call order: round 1 = 0.5, round 2 = 0 (worse), round 3 = 1 (×3, median). */
