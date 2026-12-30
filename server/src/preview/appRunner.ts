@@ -4,6 +4,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import type { AppStateDto, StackInfo } from '@pjgen/shared';
 import type { CoreDeps } from '../core/deps.js';
 import { toolEnv } from '../core/toolEnv.js';
+import { composeCommand, composePorts, findWebUrl, isolateCompose, runCompose, stopComposeDetached, type ComposeCtx } from './compose.js';
 
 const RING_MAX = 500;
 const LOG_FLUSH_MS = 300;
@@ -21,6 +22,8 @@ interface AppProc {
   flushTimer: NodeJS.Timeout | null;
   autoStop: NodeJS.Timeout;
   stopping: boolean;
+  /** `docker compose …` prefix when the app runs in containers: its address and its stop go through Docker. */
+  compose: ComposeCtx | null;
 }
 
 /**
@@ -77,22 +80,28 @@ export class AppRunner {
     const row = repos.projects.byId(projectId);
     if (!row) throw new Error('Projet introuvable');
     if (!opts.duringBuild && (row.status === 'building' || row.status === 'deploying')) {
-      throw new Error('Impossible de lancer l’aperçu pendant une construction ou un déploiement.');
+      throw new Error('Impossible de lancer l’aperçu pendant une construction.');
     }
     const stack = repos.projects.stackOf(row) as StackInfo | null;
     if (!stack?.run_cmd) throw new Error('Aucune commande de lancement (run_cmd) connue pour ce projet.');
+    if (!fs.existsSync(row.workspace_path)) throw new Error(`Dossier du projet introuvable : ${row.workspace_path}`);
 
     // First run: install dependencies when the stack declares an install step and it clearly never ran.
     const needsInstall = Boolean(stack.install_cmd) && !fs.existsSync(path.join(row.workspace_path, 'node_modules'));
-    const cmd = needsInstall ? `${stack.install_cmd} && ${stack.run_cmd}` : stack.run_cmd;
+    // Shared caches speed up the first-run install; CI is left OFF on purpose —
+    // the preview IS a watching dev server.
+    let env: NodeJS.ProcessEnv = { ...process.env, ...toolEnv(this.deps.config, { ci: false }), FORCE_COLOR: '0', NO_COLOR: '1' };
+    const up = composeCommand(stack.run_cmd);
+    const compose = up && isolateCompose({ base: up.base, cwd: row.workspace_path, env }, row.slug, path.join(this.deps.config.dataDir, 'preview'));
+    if (compose) env = compose.env;
+    const runCmd = up && compose ? up.run(compose.base) : stack.run_cmd;
+    const cmd = needsInstall ? `${stack.install_cmd} && ${runCmd}` : runCmd;
 
     const child = spawn('bash', ['-c', cmd], {
       cwd: row.workspace_path,
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
-      // Shared caches speed up the first-run install; CI is left OFF on purpose —
-      // the preview IS a watching dev server.
-      env: { ...process.env, ...toolEnv(this.deps.config, { ci: false }), FORCE_COLOR: '0', NO_COLOR: '1' },
+      env,
     });
     const pid = child.pid;
     if (!pid) throw new Error('Échec du lancement du process');
@@ -103,11 +112,12 @@ export class AppRunner {
       pid,
       url: null,
       startedAt: Date.now(),
-      lines: needsInstall ? [`$ ${stack.install_cmd}`, `$ ${stack.run_cmd}`] : [`$ ${stack.run_cmd}`],
+      lines: needsInstall ? [`$ ${stack.install_cmd}`, `$ ${runCmd}`] : [`$ ${runCmd}`],
       pending: [],
       flushTimer: null,
       autoStop: setTimeout(() => void this.stop(projectId).catch(() => undefined), AUTO_STOP_MS),
       stopping: false,
+      compose,
     };
     app.autoStop.unref?.();
     this.apps.set(projectId, app);
@@ -120,7 +130,8 @@ export class AppRunner {
         app.lines.push(clean);
         app.pending.push(clean);
         if (app.lines.length > RING_MAX) app.lines.splice(0, app.lines.length - RING_MAX);
-        if (!app.url) {
+        // A container announces its INNER port: only Docker knows the published one.
+        if (!app.url && !app.compose) {
           const m = URL_RE.exec(clean);
           if (m) {
             app.url = m[0];
@@ -140,8 +151,18 @@ export class AppRunner {
       this.finish(projectId, app, -1);
     });
 
+    if (app.compose) void this.watchCompose(projectId, app);
     this.emitStatus(projectId, app);
     return this.state(projectId);
+  }
+
+  /** Polls the published ports until one serves a web page, for as long as the app runs. */
+  private async watchCompose(projectId: string, app: AppProc): Promise<void> {
+    while (this.apps.get(projectId) === app && !app.stopping && !app.url) {
+      app.url = await findWebUrl(await composePorts(app.compose!));
+      if (app.url && this.apps.get(projectId) === app) this.emitStatus(projectId, app);
+      else await new Promise((r) => setTimeout(r, 1500));
+    }
   }
 
   /** Local URL the app announced on its output, or null if it exits or stays silent until the deadline. */
@@ -160,6 +181,9 @@ export class AppRunner {
     const app = this.apps.get(projectId);
     if (!app) return;
     app.stopping = true;
+    // Containers outlive the CLI that started them: stop them first (data volumes are kept).
+    if (app.compose) await runCompose(app.compose, 'stop').catch(() => undefined);
+    if (!this.apps.has(projectId)) return;
     try {
       process.kill(-app.pid, 'SIGTERM');
     } catch {
@@ -188,6 +212,7 @@ export class AppRunner {
   stopAll(): void {
     for (const [projectId, app] of this.apps) {
       app.stopping = true;
+      if (app.compose) stopComposeDetached(app.compose);
       try {
         process.kill(-app.pid, 'SIGTERM');
       } catch {
