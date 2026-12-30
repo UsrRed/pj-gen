@@ -1,4 +1,5 @@
 import os from 'node:os';
+import path from 'node:path';
 import type { Config } from '../config.js';
 import { toolEnv } from '../core/toolEnv.js';
 import { ghCredentialEnv } from '../github/githubService.js';
@@ -18,6 +19,17 @@ export interface PtyLike {
 export type PtySpawn = (file: string, args: string[], opts: { cols: number; rows: number; cwd: string; env: NodeJS.ProcessEnv }) => PtyLike;
 
 export type ConsoleEvent = { type: 'output'; data: string } | { type: 'started'; status: ConsoleStatusDto } | { type: 'exit'; status: ConsoleStatusDto };
+
+const APP_ROOT = path.resolve(import.meta.dirname, '../../..');
+const shellQuote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+
+/** Troubleshooting session: the paths come from the config, they differ between the container and a local run. */
+export function assistCommand(config: Pick<Config, 'dbPath' | 'port' | 'workspaceRoot'>): string {
+  const prompt =
+    `Lis docs/MAINTENANCE.md puis diagnostique ce qui bloque dans pj-gen et les projets (issues, builds, auth, push), explique-le moi et propose les correctifs. ` +
+    `Ici : base ${config.dbPath}, API http://127.0.0.1:${config.port}, projets dans ${config.workspaceRoot}.`;
+  return `cd ${shellQuote(APP_ROOT)} && claude ${shellQuote(prompt)}`;
+}
 
 /** Scrollback kept for a reconnecting (or freshly opened) page — enough for a login flow's output. */
 const SCROLLBACK_MAX = 256 * 1024;
@@ -65,6 +77,7 @@ export class ConsoleService {
       pid: this.pty?.pid ?? null,
       startedAt: this.startedAt,
       exitCode: this.exitCode,
+      assistCmd: assistCommand(this.config),
     };
   }
 

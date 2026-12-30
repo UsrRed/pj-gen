@@ -88,7 +88,7 @@ export function ChatPanel({ projectId, messages, kind, disabled, disabledHint, h
   const questions = lastAssistant?.structured?.open_questions ?? [];
 
   return (
-    <Card padding="none" as="section" aria-label={kind === 'cadrage' ? T.chatTitleCadrage : T.chatTitleDeploy}>
+    <Card padding="none" as="section" aria-label={T.chatTitleCadrage}>
       <div className="space-y-3 p-4">
         {list.length === 0 && <div className="py-6 text-center text-fg-muted">{emptyHint ?? T.emptyChat}</div>}
         {hiddenCount > 0 && (

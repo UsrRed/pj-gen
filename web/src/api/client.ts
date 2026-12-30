@@ -48,9 +48,6 @@ export const api = {
     ),
   reopen: (id: string, request: string, design?: { designContent?: string; designUrl?: string }) =>
     req<{ ok: boolean }>(`/api/projects/${id}/reopen`, { method: 'POST', body: JSON.stringify({ request, ...design }) }),
-  approveDeploy: (id: string, notes: string) =>
-    req<{ ok: boolean }>(`/api/projects/${id}/approve-deploy`, { method: 'POST', body: JSON.stringify({ notes }) }),
-  markDeployed: (id: string) => req<{ ok: boolean }>(`/api/projects/${id}/mark-deployed`, { method: 'POST', body: '{}' }),
   artifacts: (id: string) => req<{ tree: ArtifactNode[] }>(`/api/projects/${id}/artifacts`),
   openFolder: (id: string) => req<{ ok: boolean }>(`/api/projects/${id}/open-folder`, { method: 'POST', body: '{}' }),
   artifactFile: (id: string, path: string) =>

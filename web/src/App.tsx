@@ -44,12 +44,11 @@ function LiveIndicator({ connected, className }: { connected: boolean; className
   );
 }
 
-const NAV: { to: string; label: string; icon: IconName; match: (path: string, search: string) => boolean; title?: string }[] = [
+const NAV: { to: string; label: string; icon: IconName; match: (path: string) => boolean; title?: string }[] = [
   // Only the dashboard itself: a project page has its own title and breadcrumb, no tab is « current » there.
   { to: '/', label: T.dashboard, icon: 'home', match: (p) => p === '/' },
   { to: '/github', label: T.github, icon: 'github', match: (p) => p === '/github' },
-  { to: '/console?debloquer=1', label: T.unblock, icon: 'wrench', title: T.consoleAssist, match: (p, s) => p === '/console' && s.includes('debloquer') },
-  { to: '/console', label: T.console, icon: 'terminal', match: (p, s) => p === '/console' && !s.includes('debloquer') },
+  { to: '/console', label: T.console, icon: 'terminal', match: (p) => p === '/console' },
   { to: '/atelier', label: T.atelier, icon: 'workflow', title: T.atelierTitle, match: (p) => p.startsWith('/atelier') },
   { to: '/stats', label: T.stats, icon: 'chart', match: (p) => p === '/stats' },
   { to: '/settings', label: T.settings, icon: 'settings', match: (p) => p === '/settings' },
@@ -81,7 +80,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const resumeAll = () => void api.resumeAll().then(() => api.quota().then(setQuota)).catch(() => undefined);
   const links = (mobile: boolean) =>
     NAV.map((n) => {
-      const active = n.match(location.pathname, location.search);
+      const active = n.match(location.pathname);
       return (
         <Link
           key={n.to}

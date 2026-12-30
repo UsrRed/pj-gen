@@ -10,7 +10,7 @@ import { fmtCount } from '../lib/format.js';
 import { Button, EmptyState, Icon, PageHeader, Section } from '../ui/index.js';
 import type { ProjectStatus } from '@pjgen/shared';
 
-const URGENT: ProjectStatus[] = ['failed', 'deploy_failed', 'awaiting_deploy_approval', 'spec_ready', 'draft', 'interrupted', 'paused_user'];
+const URGENT: ProjectStatus[] = ['failed', 'deploy_failed', 'spec_ready', 'draft', 'interrupted', 'paused_user'];
 const urgency = (s: ProjectStatus) => {
   const i = URGENT.indexOf(s);
   return i === -1 ? URGENT.length : i;
@@ -36,7 +36,7 @@ export function DashboardPage() {
     void api.settings().then(setSettings);
   }, [setProjects, setQueue, setQuota, setSettings]);
 
-  // Projects waiting on the user first (failed, to approve, to answer), then by recency.
+  // Projects waiting on the user first (failed, to answer), then by recency.
   const all = useMemo(
     () => Object.values(projects).sort((a, b) => urgency(a.status) - urgency(b.status) || b.createdAt - a.createdAt),
     [projects],

@@ -242,6 +242,8 @@ export interface ConsoleStatusDto {
   startedAt: number | null;
   /** Exit code of the last shell, null while running or never started. */
   exitCode: number | null;
+  /** Shell line behind « Dépannage »: a claude session briefed with this install's real paths. */
+  assistCmd: string;
 }
 
 /** Live view of the current subscription rate-limit window. */

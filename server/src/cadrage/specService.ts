@@ -240,15 +240,15 @@ export class SpecService {
         size_source: project.size_source ?? 'default',
         error_message: null,
       });
-      // Warn, don't block: most accesses are only needed at DEPLOY time, and blocking an
+      // Warn, don't block: most accesses are only needed at run time, and blocking an
       // unattended overnight build over a domain that isn't bought yet would defeat the
-      // whole queue-it-tonight workflow. approveDeploy is the hard gate.
+      // whole queue-it-tonight workflow.
       const missing = repos.access.missing(projectId);
       if (missing.length) {
         this.chat.systemMessage(
           projectId,
           'cadrage',
-          `⚠️ Accès requis non fournis : ${missing.map((m) => m.label).join(', ')}. La construction peut démarrer ; le déploiement les exigera.`
+          `⚠️ Accès requis non fournis : ${missing.map((m) => m.label).join(', ')}. La construction peut démarrer ; les fonctions qui en dépendent ne marcheront qu’une fois ces accès fournis.`
         );
       }
 

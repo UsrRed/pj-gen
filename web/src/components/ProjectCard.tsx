@@ -12,7 +12,6 @@ const ACTION_HINTS: Partial<Record<ProjectSummary['status'], string>> = {
   spec_ready: 'Spécification à valider',
   failed: 'À relancer',
   deploy_failed: 'À relancer',
-  awaiting_deploy_approval: 'Déploiement à approuver',
   interrupted: 'À reprendre',
   paused_user: 'À reprendre',
 };

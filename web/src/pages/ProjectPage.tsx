@@ -11,7 +11,6 @@ import { ChatPanel } from '../components/ChatPanel.js';
 import { PipelinePanel } from '../components/PipelinePanel.js';
 import { ArtifactsPanel } from '../components/ArtifactsPanel.js';
 import { AppPanel } from '../components/AppPanel.js';
-import { DeployPanel } from '../components/DeployPanel.js';
 import { AccessPanel } from '../components/AccessPanel.js';
 import { MODEL_LABELS, SIZE_HINTS, SIZE_LABELS, STEP_LABELS, T } from '../i18n/fr.js';
 import { fmtTokens, tokensTitle } from '../lib/format.js';
@@ -42,14 +41,15 @@ import {
   Toast,
 } from '../ui/index.js';
 
-type Tab = 'cadrage' | 'pipeline' | 'artifacts' | 'apercu' | 'deploy';
+type Tab = 'cadrage' | 'pipeline' | 'artifacts' | 'apercu';
 
-const DEPLOY_STATUSES = ['awaiting_deploy_approval', 'deploying', 'deploy_failed', 'deployed'];
+/** Built. The deploy statuses stay in the model, but deployment happens on the server, outside pj-gen. */
+const DONE_STATUSES = ['awaiting_deploy_approval', 'deploying', 'deploy_failed', 'deployed'];
 
 /** Tab opened when arriving on the page. Never re-applied on status changes: the page must not switch tab on its own. */
 function initialTab(status: string): Tab {
   if (status === 'draft' || status === 'spec_ready') return 'cadrage';
-  return DEPLOY_STATUSES.includes(status) ? 'deploy' : 'pipeline';
+  return DONE_STATUSES.includes(status) ? 'apercu' : 'pipeline';
 }
 
 /** Read-only preview of docs/SPEC.md right in the Cadrage tab, so it can be reviewed before launching.
@@ -425,7 +425,6 @@ export function ProjectPage() {
     );
 
   const activeTab = tab ?? initialTab(detail.status);
-  const awaitingDeploy = detail.status === 'awaiting_deploy_approval';
   // A stale error from the previous attempt must not linger once the build is running again.
   const failure = detail.errorMessage && !['building', 'queued'].includes(detail.status) ? describeError(detail.errorMessage) : null;
 
@@ -508,7 +507,7 @@ export function ProjectPage() {
   ) : undefined;
   const hasSecondary = REOPENABLE_STATUSES.includes(detail.status) || ['building', 'queued', 'canceled'].includes(detail.status);
 
-  const TABS: Tab[] = ['cadrage', 'pipeline', 'artifacts', 'apercu', 'deploy'];
+  const TABS: Tab[] = ['cadrage', 'pipeline', 'artifacts', 'apercu'];
 
   return (
     <div className="space-y-4">
@@ -548,7 +547,7 @@ export function ProjectPage() {
                 {T.tokens} : {fmtTokens(detail.tokens)}
               </span>
             )}
-            {detail.currentStepKey && !DEPLOY_STATUSES.includes(detail.status) && (
+            {detail.currentStepKey && !DONE_STATUSES.includes(detail.status) && (
               <span className={cx(failedNow && 'text-danger-fg')}>
                 {/* A failed step is never « en cours »; the tag stays glued to its value when wrapping. */}
                 <span className="whitespace-nowrap">{failedNow ? T.failedStepTag : T.currentStepTag} :</span> {STEP_LABELS[detail.currentStepKey]}
@@ -605,23 +604,6 @@ export function ProjectPage() {
         {specFresh && detail.status === 'spec_ready' ? T.specReadyNotice : ''}
       </div>
 
-      {/* Same state header on every tab; the button only where it leads somewhere else. */}
-      {awaitingDeploy && (
-        <Alert
-          tone="success"
-          actions={
-            // Leads to the approval, never duplicates it: « Approuver » exists once, in the Déploiement tab.
-            activeTab !== 'deploy' ? (
-              <Button variant="primary" iconRight="arrow-right" onClick={() => setTab('deploy')}>
-                {T.buildDoneGo}
-              </Button>
-            ) : undefined
-          }
-        >
-          {T.buildDoneBanner}
-        </Alert>
-      )}
-
       <Tabs
         label={T.projectTabsLabel}
         idPrefix="project"
@@ -630,18 +612,15 @@ export function ProjectPage() {
         onChange={setTab}
         tabs={TABS.map((t) => ({
           id: t,
-          // The approval waits in « Déploiement »: on a phone that tab is scrolled into view.
-          attention: t === 'deploy' && awaitingDeploy,
           label: (
             <>
               {T.tabs[t]}
-              {t === 'deploy' && awaitingDeploy && <span className="sr-only"> ({T.tabDeployReady})</span>}
               {t === 'apercu' && appRunning && <span className="sr-only"> ({T.appRunning})</span>}
             </>
           ),
           indicator:
-            (t === 'deploy' && awaitingDeploy) || (t === 'apercu' && appRunning) ? (
-              <span aria-hidden="true" className={cx('h-2 w-2 rounded-full bg-success-solid', t === 'apercu' && 'animate-pulse')} />
+            t === 'apercu' && appRunning ? (
+              <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-success-solid" />
             ) : undefined,
         }))}
       />
@@ -735,7 +714,6 @@ export function ProjectPage() {
         )}
         {activeTab === 'artifacts' && <ArtifactsPanel projectId={id} workspacePath={detail.workspacePath} />}
         {activeTab === 'apercu' && <AppPanel detail={detail} />}
-        {activeTab === 'deploy' && <DeployPanel detail={detail} />}
       </TabPanel>
 
       {showImprove && (

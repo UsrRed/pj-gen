@@ -1178,7 +1178,7 @@ export async function stepFinalVerify(ctx: StepCtx): Promise<StepFlow> {
     problem = await check(true);
   }
   if (problem) return { status: 'failed', message: `vérification finale: ${problem}` };
-  ws.appendProgress(ctx.workspace, 'vérification finale OK — prêt à déployer');
+  ws.appendProgress(ctx.workspace, 'vérification finale OK — projet terminé');
   await ws.commitAll(ctx.workspace, 'chore: final verification passed');
   return { status: 'ok' };
 }

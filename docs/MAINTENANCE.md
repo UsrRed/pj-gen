@@ -1,7 +1,8 @@
-# Maintenance de pj-gen (session « Débloquer »)
+# Maintenance de pj-gen (session « Dépannage »)
 
-Lu par la session claude lancée depuis le bouton **🛠 Débloquer** (onglet Console). Tu tournes DANS le conteneur
-`pj-gen-app-1` (uid 1000), pas sur l'hôte. Réponds en français, sois direct.
+Lu par la session claude lancée depuis le bouton **Dépannage** (onglet Console). La consigne de lancement donne la base,
+l'API et le dossier des projets de CETTE installation : ils priment sur les chemins ci-dessous, qui sont ceux du serveur
+(conteneur `pj-gen-app-1`, uid 1000, pas l'hôte ; `/app` n'existe pas en local). Réponds en français, sois direct.
 
 ## Où est quoi
 - Base SQLite : `/root/.pj-gen/db.sqlite` (pas de CLI `sqlite3`). Lis-la avec un script `node` + `better-sqlite3`

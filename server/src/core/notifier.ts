@@ -62,7 +62,7 @@ export class Notifier {
     if (prev === p.status) return;
     const events = this.repos.settings.getAll().notifyEvents;
     if (p.status === 'awaiting_deploy_approval' && events.deployReady) {
-      this.deliver({ title: 'pj-gen — prêt à déployer', body: `✅ « ${p.title} » a terminé son build et attend ton approbation.`, tags: 'white_check_mark' });
+      this.deliver({ title: 'pj-gen — projet terminé', body: `✅ « ${p.title} » est construit : essaie-le dans l’onglet Aperçu.`, tags: 'white_check_mark' });
     } else if (p.status === 'failed' && events.buildFailed) {
       const reason = p.errorMessage ? ` : ${p.errorMessage.slice(0, 300)}` : '';
       this.deliver({ title: 'pj-gen — échec de build', body: `❌ « ${p.title} » est en échec${reason}`, tags: 'x' });

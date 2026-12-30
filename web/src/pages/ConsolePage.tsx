@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -17,10 +16,6 @@ const QUICK_COMMANDS: { label: string; cmd: string }[] = [
   { label: 'claude auth login', cmd: 'claude auth login' },
   { label: 'claude auth status', cmd: 'claude auth status' },
 ];
-
-/** Interactive claude session pre-briefed with docs/MAINTENANCE.md (DB, API, repos, method). */
-const MAINTENANCE_CMD =
-  "cd /app && claude 'Lis /app/docs/MAINTENANCE.md puis diagnostique ce qui bloque dans pj-gen et les projets (issues, builds, auth, push), explique-le moi et propose/applique les correctifs.'";
 
 /** On-screen keys for touch/mobile: a phone keyboard has no arrows (claude's trust/permission menus need them). */
 const KEYS: { label: string; icon?: IconName; seq: string; title: string }[] = [
@@ -51,8 +46,6 @@ export function ConsolePage() {
   const [error, setError] = useState<string | null>(null);
   const [authMsg, setAuthMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pasteBox, setPasteBox] = useState<string | null>(null);
-  const [params, setParams] = useSearchParams();
-  const assistPending = useRef(params.get('debloquer') === '1');
 
   const start = useCallback(() => {
     const term = termRef.current;
@@ -152,16 +145,6 @@ export function ConsolePage() {
 
   const running = status?.running ?? false;
 
-  // « Dépannage » (header) lands here with ?debloquer=1: launch the maintenance session once the shell is up.
-  useEffect(() => {
-    if (!assistPending.current || !running) return;
-    assistPending.current = false;
-    setParams({}, { replace: true });
-    // Small delay: the freshly spawned bash must be ready to read the line.
-    const t = setTimeout(() => void api.consoleInput(`${MAINTENANCE_CMD}\r`).catch((e: Error) => setError(e.message)), 400);
-    return () => clearTimeout(t);
-  }, [running, setParams]);
-
   const type = (cmd: string) => {
     void api.consoleInput(`${cmd}\r`).catch((e: Error) => setError(e.message));
     termRef.current?.focus();
@@ -219,7 +202,7 @@ export function ConsolePage() {
         }
         primaryAction={
           running ? (
-            <Button variant="primary" icon="wrench" title={T.consoleAssist} onClick={() => type(MAINTENANCE_CMD)}>
+            <Button variant="primary" icon="wrench" title={T.consoleAssist} onClick={() => status && type(status.assistCmd)}>
               {T.unblock}
             </Button>
           ) : (
